@@ -1,0 +1,427 @@
+[
+  {
+    "id": "overworld-spawn",
+    "url": "http://127.0.0.1:5173/?debugOverlays=1",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "zoom": 1,
+    "overlay": {
+      "scene": "overworld",
+      "viewport": "1440 x 900 @ 1x",
+      "nearby": "-",
+      "focused": "-",
+      "magnifier": "0",
+      "vehicle": "-",
+      "hidden": "none",
+      "generic": "5",
+      "static": "4",
+      "npc": "0",
+      "hud": "1",
+      "vehicle hud": "0",
+      "cutscene": "0"
+    },
+    "screenshotPath": "D:\\00_Projects\\pig-game\\artifacts\\overlay-audit\\screenshots\\overworld-spawn.png"
+  },
+  {
+    "id": "overworld-near-solglantan",
+    "url": "http://127.0.0.1:5173/?debugOverlays=1",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "zoom": 1,
+    "overlay": {
+      "scene": "overworld",
+      "viewport": "1440 x 900 @ 1x",
+      "nearby": "ow-travel-sol",
+      "focused": "ow-travel-sol",
+      "magnifier": "0",
+      "vehicle": "-",
+      "hidden": "none",
+      "generic": "6",
+      "static": "4",
+      "npc": "0",
+      "hud": "1",
+      "vehicle hud": "0",
+      "cutscene": "0"
+    },
+    "screenshotPath": "D:\\00_Projects\\pig-game\\artifacts\\overlay-audit\\screenshots\\overworld-near-solglantan.png"
+  },
+  {
+    "id": "overworld-in-volvo",
+    "url": "http://127.0.0.1:5173/?debugOverlays=1",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "zoom": 1,
+    "overlay": {
+      "scene": "overworld",
+      "viewport": "1440 x 900 @ 1x",
+      "nearby": "-",
+      "focused": "-",
+      "magnifier": "0",
+      "vehicle": "ow-volvo",
+      "hidden": "none",
+      "generic": "5",
+      "static": "4",
+      "npc": "0",
+      "hud": "1",
+      "vehicle hud": "1",
+      "cutscene": "0"
+    },
+    "screenshotPath": "D:\\00_Projects\\pig-game\\artifacts\\overlay-audit\\screenshots\\overworld-in-volvo.png"
+  },
+  {
+    "id": "solglantan-spawn",
+    "url": "http://127.0.0.1:5173/?debugOverlays=1",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "zoom": 1,
+    "overlay": {
+      "scene": "solglantan-farm",
+      "viewport": "1440 x 900 @ 1x",
+      "nearby": "-",
+      "focused": "-",
+      "magnifier": "0",
+      "vehicle": "-",
+      "hidden": "none",
+      "generic": "11",
+      "static": "2",
+      "npc": "3",
+      "hud": "1",
+      "vehicle hud": "0",
+      "cutscene": "0"
+    },
+    "screenshotPath": "D:\\00_Projects\\pig-game\\artifacts\\overlay-audit\\screenshots\\solglantan-spawn.png"
+  },
+  {
+    "id": "solglantan-track-off",
+    "url": "http://127.0.0.1:5173/?debugOverlays=1",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "zoom": 1,
+    "overlay": {
+      "scene": "solglantan-farm",
+      "viewport": "1440 x 900 @ 1x",
+      "nearby": "sol-track-hoof",
+      "focused": "sol-track-hoof",
+      "magnifier": "0",
+      "vehicle": "-",
+      "hidden": "none",
+      "generic": "12",
+      "static": "2",
+      "npc": "3",
+      "hud": "1",
+      "vehicle hud": "0",
+      "cutscene": "0"
+    },
+    "screenshotPath": "D:\\00_Projects\\pig-game\\artifacts\\overlay-audit\\screenshots\\solglantan-track-off.png"
+  },
+  {
+    "id": "solglantan-track-on",
+    "url": "http://127.0.0.1:5173/?debugOverlays=1",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "zoom": 1,
+    "overlay": {
+      "scene": "solglantan-farm",
+      "viewport": "1440 x 900 @ 1x",
+      "nearby": "sol-track-hoof",
+      "focused": "sol-track-hoof",
+      "magnifier": "1",
+      "vehicle": "-",
+      "hidden": "none",
+      "generic": "13",
+      "static": "2",
+      "npc": "3",
+      "hud": "1",
+      "vehicle hud": "0",
+      "cutscene": "0"
+    },
+    "screenshotPath": "D:\\00_Projects\\pig-game\\artifacts\\overlay-audit\\screenshots\\solglantan-track-on.png"
+  },
+  {
+    "id": "solglantan-in-volvo",
+    "url": "http://127.0.0.1:5173/?debugOverlays=1",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "zoom": 1,
+    "overlay": {
+      "scene": "solglantan-farm",
+      "viewport": "1440 x 900 @ 1x",
+      "nearby": "-",
+      "focused": "-",
+      "magnifier": "0",
+      "vehicle": "sol-volvo",
+      "hidden": "none",
+      "generic": "11",
+      "static": "2",
+      "npc": "3",
+      "hud": "1",
+      "vehicle hud": "1",
+      "cutscene": "0"
+    },
+    "screenshotPath": "D:\\00_Projects\\pig-game\\artifacts\\overlay-audit\\screenshots\\solglantan-in-volvo.png"
+  },
+  {
+    "id": "kvallsviken-spawn",
+    "url": "http://127.0.0.1:5173/?debugOverlays=1",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "zoom": 1,
+    "overlay": {
+      "scene": "kvallsviken-farm",
+      "viewport": "1440 x 900 @ 1x",
+      "nearby": "-",
+      "focused": "-",
+      "magnifier": "0",
+      "vehicle": "-",
+      "hidden": "none",
+      "generic": "11",
+      "static": "5",
+      "npc": "3",
+      "hud": "1",
+      "vehicle hud": "0",
+      "cutscene": "0"
+    },
+    "screenshotPath": "D:\\00_Projects\\pig-game\\artifacts\\overlay-audit\\screenshots\\kvallsviken-spawn.png"
+  },
+  {
+    "id": "granbacka-spawn",
+    "url": "http://127.0.0.1:5173/?debugOverlays=1",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "zoom": 1,
+    "overlay": {
+      "scene": "granbacka-farm",
+      "viewport": "1440 x 900 @ 1x",
+      "nearby": "-",
+      "focused": "-",
+      "magnifier": "0",
+      "vehicle": "-",
+      "hidden": "none",
+      "generic": "11",
+      "static": "5",
+      "npc": "3",
+      "hud": "1",
+      "vehicle hud": "0",
+      "cutscene": "0"
+    },
+    "screenshotPath": "D:\\00_Projects\\pig-game\\artifacts\\overlay-audit\\screenshots\\granbacka-spawn.png"
+  },
+  {
+    "id": "reveal-overlay",
+    "url": "http://127.0.0.1:5173/?debugOverlays=1",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "zoom": 1,
+    "overlay": {
+      "scene": "solglantan-reveal",
+      "viewport": "1440 x 900 @ 1x",
+      "nearby": "-",
+      "focused": "-",
+      "magnifier": "0",
+      "vehicle": "-",
+      "hidden": "none",
+      "generic": "0",
+      "static": "0",
+      "npc": "0",
+      "hud": "0",
+      "vehicle hud": "0",
+      "cutscene": "1"
+    },
+    "screenshotPath": "D:\\00_Projects\\pig-game\\artifacts\\overlay-audit\\screenshots\\reveal-overlay.png"
+  },
+  {
+    "id": "solglantan-tablet",
+    "url": "http://127.0.0.1:5173/?debugOverlays=1",
+    "viewport": {
+      "width": 1024,
+      "height": 768
+    },
+    "zoom": 1,
+    "overlay": {
+      "scene": "solglantan-farm",
+      "viewport": "1024 x 768 @ 1x",
+      "nearby": "-",
+      "focused": "-",
+      "magnifier": "0",
+      "vehicle": "-",
+      "hidden": "none",
+      "generic": "11",
+      "static": "2",
+      "npc": "3",
+      "hud": "1",
+      "vehicle hud": "0",
+      "cutscene": "0"
+    },
+    "screenshotPath": "D:\\00_Projects\\pig-game\\artifacts\\overlay-audit\\screenshots\\solglantan-tablet.png"
+  },
+  {
+    "id": "solglantan-mobile",
+    "url": "http://127.0.0.1:5173/?debugOverlays=1",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "zoom": 1,
+    "overlay": {
+      "scene": "solglantan-farm",
+      "viewport": "390 x 844 @ 1x",
+      "nearby": "-",
+      "focused": "-",
+      "magnifier": "0",
+      "vehicle": "-",
+      "hidden": "none",
+      "generic": "11",
+      "static": "2",
+      "npc": "3",
+      "hud": "1",
+      "vehicle hud": "0",
+      "cutscene": "0"
+    },
+    "screenshotPath": "D:\\00_Projects\\pig-game\\artifacts\\overlay-audit\\screenshots\\solglantan-mobile.png"
+  },
+  {
+    "id": "solglantan-zoom-125",
+    "url": "http://127.0.0.1:5173/?debugOverlays=1",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "zoom": 1.25,
+    "overlay": {
+      "scene": "solglantan-farm",
+      "viewport": "1152 x 720 @ 1.25x",
+      "nearby": "-",
+      "focused": "-",
+      "magnifier": "0",
+      "vehicle": "-",
+      "hidden": "none",
+      "generic": "11",
+      "static": "2",
+      "npc": "3",
+      "hud": "1",
+      "vehicle hud": "0",
+      "cutscene": "0"
+    },
+    "screenshotPath": "D:\\00_Projects\\pig-game\\artifacts\\overlay-audit\\screenshots\\solglantan-zoom-125.png"
+  },
+  {
+    "id": "solglantan-hide-generic",
+    "url": "http://127.0.0.1:5173/?debugOverlays=1&hideOverlaySources=generic",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "zoom": 1,
+    "overlay": {
+      "scene": "solglantan-farm",
+      "viewport": "1440 x 900 @ 1x",
+      "nearby": "-",
+      "focused": "-",
+      "magnifier": "0",
+      "vehicle": "-",
+      "hidden": "generic",
+      "generic": "0",
+      "static": "2",
+      "npc": "3",
+      "hud": "1",
+      "vehicle hud": "0",
+      "cutscene": "0"
+    },
+    "screenshotPath": "D:\\00_Projects\\pig-game\\artifacts\\overlay-audit\\screenshots\\solglantan-hide-generic.png"
+  },
+  {
+    "id": "solglantan-hide-static",
+    "url": "http://127.0.0.1:5173/?debugOverlays=1&hideOverlaySources=static",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "zoom": 1,
+    "overlay": {
+      "scene": "solglantan-farm",
+      "viewport": "1440 x 900 @ 1x",
+      "nearby": "-",
+      "focused": "-",
+      "magnifier": "0",
+      "vehicle": "-",
+      "hidden": "static",
+      "generic": "11",
+      "static": "0",
+      "npc": "3",
+      "hud": "1",
+      "vehicle hud": "0",
+      "cutscene": "0"
+    },
+    "screenshotPath": "D:\\00_Projects\\pig-game\\artifacts\\overlay-audit\\screenshots\\solglantan-hide-static.png"
+  },
+  {
+    "id": "solglantan-hide-npc",
+    "url": "http://127.0.0.1:5173/?debugOverlays=1&hideOverlaySources=npc",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "zoom": 1,
+    "overlay": {
+      "scene": "solglantan-farm",
+      "viewport": "1440 x 900 @ 1x",
+      "nearby": "-",
+      "focused": "-",
+      "magnifier": "0",
+      "vehicle": "-",
+      "hidden": "npc",
+      "generic": "11",
+      "static": "2",
+      "npc": "0",
+      "hud": "1",
+      "vehicle hud": "0",
+      "cutscene": "0"
+    },
+    "screenshotPath": "D:\\00_Projects\\pig-game\\artifacts\\overlay-audit\\screenshots\\solglantan-hide-npc.png"
+  },
+  {
+    "id": "solglantan-hide-hud",
+    "url": "http://127.0.0.1:5173/?debugOverlays=1&hideOverlaySources=hud",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "zoom": 1,
+    "overlay": {
+      "scene": "solglantan-farm",
+      "viewport": "1440 x 900 @ 1x",
+      "nearby": "-",
+      "focused": "-",
+      "magnifier": "0",
+      "vehicle": "-",
+      "hidden": "hud",
+      "generic": "11",
+      "static": "2",
+      "npc": "3",
+      "hud": "0",
+      "vehicle hud": "0",
+      "cutscene": "0"
+    },
+    "screenshotPath": "D:\\00_Projects\\pig-game\\artifacts\\overlay-audit\\screenshots\\solglantan-hide-hud.png"
+  }
+]

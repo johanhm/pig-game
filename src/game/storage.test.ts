@@ -1,0 +1,193 @@
+import { defaultGameState } from "./gameReducer";
+import { loadSaveData, STORAGE_KEY, toSaveData } from "./storage";
+import type { GameState } from "./types";
+
+describe("storage helpers", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  it("serializes the active 3D scene checkpoint and discovered world data", () => {
+    const state: GameState = {
+      ...defaultGameState,
+      selectedCharacterId: "johan",
+      screen: "reveal",
+      activeSceneId: "granbacka-reveal",
+      currentCaseId: "granbacka",
+      cluesByCase: { granbacka: ["gra-steam"] },
+      talkedToByCase: { granbacka: ["ulla"] },
+      discoveredInteractablesByScene: { "granbacka-farm": ["gra-npc-ulla"] },
+      playerPositionsByScene: {
+        "granbacka-farm": { x: -8, y: 0, z: 4 },
+      },
+      seenCutsceneIds: ["solglantan-onki-reveal", "kvallsviken-onki-reveal"],
+      audioEnabled: false,
+    };
+
+    const saveData = toSaveData(state);
+
+    expect(saveData.version).toBe(2);
+    expect(saveData.checkpoint).toEqual({
+      screen: "reveal",
+      currentCaseId: "granbacka",
+      activeSceneId: "granbacka-reveal",
+    });
+    expect(saveData.discoveredInteractablesByScene).toEqual({
+      "granbacka-farm": ["gra-npc-ulla"],
+    });
+    expect(saveData.playerPositionsByScene["granbacka-farm"]).toEqual({
+      x: -8,
+      y: 0,
+      z: 4,
+    });
+    expect(saveData.audioEnabled).toBe(false);
+    expect(saveData.magnifierEnabled).toBe(false);
+  });
+
+  it("loads valid v2 save data and rejects old or malformed saves", () => {
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        version: 2,
+        selectedCharacterId: "hamna",
+        unlockedCaseIds: ["solglantan", "kvallsviken", "granbacka"],
+        solvedCaseIds: ["solglantan", "kvallsviken"],
+        cluesByCase: { granbacka: ["gra-lantern"] },
+        talkedToByCase: { granbacka: ["signe"] },
+        discoveredInteractablesByScene: { "granbacka-farm": ["gra-clue-lantern"] },
+        playerPositionsByScene: {
+          "granbacka-farm": { x: 0, y: 0, z: -7 },
+        },
+        seenCutsceneIds: ["solglantan-onki-reveal", "kvallsviken-onki-reveal"],
+        checkpoint: {
+          screen: "farm",
+          currentCaseId: "granbacka",
+          activeSceneId: "granbacka-farm",
+        },
+        stats: {
+          wrongGuesses: 2,
+          toiletTrips: 2,
+        },
+        audioEnabled: true,
+      }),
+    );
+
+    expect(loadSaveData()).toMatchObject({
+      selectedCharacterId: "hamna",
+      checkpoint: {
+        screen: "farm",
+        currentCaseId: "granbacka",
+        activeSceneId: "granbacka-farm",
+      },
+      playerPositionsByScene: {
+        "granbacka-farm": { x: 0, y: 0, z: -7 },
+      },
+      magnifierEnabled: false,
+    });
+
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+      }),
+    );
+    expect(loadSaveData()).toBeNull();
+
+    window.localStorage.setItem(STORAGE_KEY, "{");
+    expect(loadSaveData()).toBeNull();
+  });
+
+  it("drops broken non-finite saved positions instead of restoring them", () => {
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        version: 2,
+        selectedCharacterId: "johan",
+        unlockedCaseIds: ["solglantan", "kvallsviken", "granbacka"],
+        solvedCaseIds: [],
+        cluesByCase: {},
+        talkedToByCase: {},
+        observedOnkiMomentsByCase: {},
+        discoveredInteractablesByScene: {},
+        playerPositionsByScene: {
+          "solglantan-farm": { x: "NaN", y: 0, z: 4 },
+          "granbacka-farm": { x: Number.NaN, y: 0, z: 2 },
+        },
+        seenCutsceneIds: [],
+        checkpoint: {
+          screen: "overworld",
+          currentCaseId: null,
+          activeSceneId: "overworld",
+        },
+        stats: {
+          wrongGuesses: 0,
+          toiletTrips: 0,
+        },
+        audioEnabled: true,
+        magnifierEnabled: false,
+      }),
+    );
+
+    expect(loadSaveData()?.playerPositionsByScene).toEqual({});
+  });
+
+  it("accepts Stella and Ture in saved character selections", () => {
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        version: 2,
+        selectedCharacterId: "stella",
+        unlockedCaseIds: ["solglantan", "kvallsviken", "granbacka"],
+        solvedCaseIds: [],
+        cluesByCase: {},
+        talkedToByCase: {},
+        observedOnkiMomentsByCase: {},
+        discoveredInteractablesByScene: {},
+        playerPositionsByScene: {},
+        seenCutsceneIds: [],
+        checkpoint: {
+          screen: "overworld",
+          currentCaseId: null,
+          activeSceneId: "overworld",
+        },
+        stats: {
+          wrongGuesses: 0,
+          toiletTrips: 0,
+        },
+        audioEnabled: true,
+        magnifierEnabled: false,
+      }),
+    );
+
+    expect(loadSaveData()?.selectedCharacterId).toBe("stella");
+
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        version: 2,
+        selectedCharacterId: "ture",
+        unlockedCaseIds: ["solglantan", "kvallsviken", "granbacka"],
+        solvedCaseIds: [],
+        cluesByCase: {},
+        talkedToByCase: {},
+        observedOnkiMomentsByCase: {},
+        discoveredInteractablesByScene: {},
+        playerPositionsByScene: {},
+        seenCutsceneIds: [],
+        checkpoint: {
+          screen: "overworld",
+          currentCaseId: null,
+          activeSceneId: "overworld",
+        },
+        stats: {
+          wrongGuesses: 0,
+          toiletTrips: 0,
+        },
+        audioEnabled: true,
+        magnifierEnabled: false,
+      }),
+    );
+
+    expect(loadSaveData()?.selectedCharacterId).toBe("ture");
+  });
+});
