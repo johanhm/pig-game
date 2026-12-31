@@ -10,9 +10,18 @@ import type {
 } from "../domain/model";
 import { useGame } from "./GameProvider";
 import { buildFollowUpConversation, getObjectiveText } from "../application/selectors";
-import { availableCharacters, dialogueEnhancements, selectGameView } from "../application/gameView";
+import {
+  availableCharacters,
+  availableEnvironmentAssets,
+  dialogueEnhancements,
+  selectGameView,
+  detectiveHint,
+  evaluateDeduction,
+  evidenceDiscoveryCue,
+} from "../application/gameView";
 import { resolveWorldInteraction } from "../application/interaction";
-import { type CSSProperties, useEffect, useMemo, useState } from "react";
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
+import { usePropManifest } from "../platform/usePropManifest";
 import { useGameAudio } from "../platform/audio/useGameAudio";
 import { isOverlayDebugSourceHidden, parseOverlayDebugParams } from "../rendering/overlayDebug";
 import { TopBar } from "../ui/TopBar";
@@ -21,6 +30,8 @@ import { FinaleScreen } from "../ui/screens/FinaleScreen";
 import { MagnifierButton, WorldLayout } from "../ui/WorldLayout";
 import { WorldViewport } from "../rendering/WorldViewport";
 import { RevealOverlay } from "../ui/RevealOverlay";
+import { DetectiveNotebook } from "../ui/detective/DetectiveNotebook";
+import { DetectiveInterviews } from "../ui/detective/DetectiveInterviews";
 
 function getSoundtrack(screen: string): SoundtrackMood {
   switch (screen) {
@@ -42,11 +53,20 @@ function getSoundtrack(screen: string): SoundtrackMood {
 export default function App() {
   const { state, dispatch } = useGame();
   const view = useMemo(() => selectGameView(state), [state]);
+  const propManifest = usePropManifest(state.screen !== "landing");
+  const assets = useMemo(
+    () => [...availableEnvironmentAssets, ...propManifest.assets],
+    [propManifest.assets],
+  );
   const {
+    notebook,
+    interviews,
+    storyReveal,
     character,
     avatarConfig,
     scene,
     renderScene,
+    worldView,
     activeCase,
     activeProgress,
     observedOnkiNotes,
@@ -56,13 +76,23 @@ export default function App() {
     playerPosition,
     isLastReveal,
   } = view;
+  const [notebookOpen, setNotebookOpen] = useState(false);
   const [revealReady, setRevealReady] = useState(false);
   const [dialogueMomentVersion, setDialogueMomentVersion] = useState(0);
   const soundtrack = renderScene?.soundtrack ?? getSoundtrack(state.screen);
-  const { playEffect, signalInteraction, setVehicleEngineState } = useGameAudio(
-    state.audioEnabled,
-    soundtrack,
-  );
+  const {
+    playEffect,
+    playPassiveEffect,
+    setEnabledFromGesture,
+    signalInteraction,
+    setVehicleEngineState,
+  } = useGameAudio(state.audioEnabled, soundtrack);
+  const previousEvidence = useRef(state.detective.evidenceIds);
+  useEffect(() => {
+    const cue = evidenceDiscoveryCue(previousEvidence.current, state.detective.evidenceIds);
+    previousEvidence.current = state.detective.evidenceIds;
+    if (cue) playPassiveEffect(cue);
+  }, [state.detective.evidenceIds, playPassiveEffect]);
   const overlayDebugConfig = useMemo(
     () =>
       parseOverlayDebugParams(
@@ -127,7 +157,7 @@ export default function App() {
   }
 
   function playOnkiCue(soundCue: OnkiSoundCue) {
-    playEffect(soundCue === "pig-reveal" ? "pigReveal" : "pigRustle");
+    playPassiveEffect(soundCue === "pig-reveal" ? "pigReveal" : "pigRustle");
   }
 
   function handleOnkiObservation(observation: OnkiObservation) {
@@ -150,7 +180,10 @@ export default function App() {
 
   function handleWorldInteractable(interactable: WorldInteractable) {
     const command = resolveWorldInteraction(state, view, interactable);
-    if (command) runAction(command.action, command.effect);
+    if (command) {
+      playPassiveEffect(command.effect);
+      dispatch(command.action);
+    }
   }
 
   function handleDialogueFollowUp(npc: NPCDialogue, topic: DialogueFollowUpOption) {
@@ -184,7 +217,10 @@ export default function App() {
         audioEnabled={state.audioEnabled}
         wrongGuesses={state.stats.wrongGuesses}
         toiletTrips={state.stats.toiletTrips}
-        onToggleAudio={() => runAction({ type: "toggleAudio" }, "click")}
+        onToggleAudio={() => {
+          setEnabledFromGesture(!state.audioEnabled);
+          dispatch({ type: "toggleAudio" });
+        }}
         onRestart={handleRestart}
       />
 
@@ -210,20 +246,19 @@ export default function App() {
       character &&
       avatarConfig &&
       renderScene &&
+      worldView &&
       playerPosition ? (
         <WorldLayout
           character={character}
           sceneTitle={renderScene.title}
-          objective={renderScene.objective ?? getObjectiveText(state)}
-          clueTitles={activeProgress.clues.map((clue) => clue.title)}
+          objective={notebook.stage?.objective ?? renderScene.objective ?? getObjectiveText(state)}
+          clueTitles={notebook.evidence.map((card) => card.title)}
           talkedNpcIds={activeProgress.talkedNpcIds.map((npcId) => {
             const npc = activeCase?.npcs.find((item) => item.id === npcId);
             return npc?.name ?? npcId;
           })}
           onkiObservationTitles={observedOnkiNotes.map((observation) => observation.title)}
           transcriptLines={transcriptLines}
-          onBackToOverworld={() => runAction({ type: "returnToOverworld" }, "travel")}
-          showBackToOverworld={state.screen === "farm" || state.screen === "toilet"}
           showMagnifier={state.screen === "farm" && sceneHasTracks}
           magnifierEnabled={state.magnifierEnabled}
           onToggleMagnifier={() => runAction({ type: "toggleMagnifier" }, "click")}
@@ -232,6 +267,29 @@ export default function App() {
           npcActors={renderScene.npcActors}
           lastDialogueNpcId={state.lastDialogue?.npcId ?? null}
           onFollowUpChoice={handleDialogueFollowUp}
+          showLegacyFollowups={false}
+          extraTranscript={
+            <DetectiveInterviews
+              options={interviews}
+              onSelect={(interviewId) => {
+                if (state.activeSceneId && state.lastDialogue)
+                  runAction(
+                    {
+                      type: "interviewEvidence",
+                      sceneId: state.activeSceneId,
+                      npcId: state.lastDialogue.npcId,
+                      interviewId,
+                    },
+                    "talk",
+                  );
+              }}
+            />
+          }
+          notebookButton={
+            <button type="button" className="ghost-button" onClick={() => setNotebookOpen(true)}>
+              Anteckningsboken
+            </button>
+          }
         >
           {state.screen === "farm" && sceneHasTracks ? (
             <div className="world-floating-tool">
@@ -243,6 +301,17 @@ export default function App() {
           ) : null}
           <WorldViewport
             scene={renderScene}
+            worldView={worldView}
+            assets={assets}
+            controlsPaused={notebookOpen || !!storyReveal || state.screen === "toilet"}
+            onUserGesture={signalInteraction}
+            onFootstep={(surface) =>
+              playPassiveEffect(surface === "grass" ? "footstepGrass" : "footstepGravel")
+            }
+            worldVehicle={state.worldVehicle}
+            onWorldVehicleChange={(position, vehicle) =>
+              dispatch({ type: "moveInWorld", position, vehicle })
+            }
             character={character}
             avatarConfig={avatarConfig}
             activeCase={activeCase}
@@ -252,8 +321,8 @@ export default function App() {
             playerPosition={playerPosition}
             magnifierEnabled={state.magnifierEnabled}
             observedOnkiMomentIds={activeProgress.observedOnkiMomentIds}
-            onPlayerPositionChange={(sceneId, position) =>
-              dispatch({ type: "setPlayerPosition", sceneId, position })
+            onPlayerPositionChange={(_sceneId, position) =>
+              dispatch({ type: "moveInWorld", position })
             }
             onInteractable={handleWorldInteractable}
             onOnkiObservation={handleOnkiObservation}
@@ -266,11 +335,50 @@ export default function App() {
             activeDialogueId={state.lastDialogue?.npcId ?? null}
             activeDialogueVersion={dialogueMomentVersion}
           />
+          {propManifest.error ? (
+            <p role="status" className="placeholder-copy">
+              Detaljmodeller kunde inte läsas in. Utredningen fungerar ändå.
+            </p>
+          ) : null}
+          {notebookOpen ? (
+            <div className="detective-notebook-overlay">
+              <DetectiveNotebook
+                notebook={notebook}
+                issues={state.deductionIssues}
+                getHint={(questionId, level) => detectiveHint(state, questionId, level)}
+                onClose={() => setNotebookOpen(false)}
+                onSubmit={(submission) => {
+                  const accepted = evaluateDeduction(state, submission);
+                  runAction(
+                    { type: "submitDeduction", submission },
+                    accepted ? "success" : "error",
+                  );
+                  if (accepted) setNotebookOpen(false);
+                }}
+              />
+            </div>
+          ) : null}
+          {storyReveal ? (
+            <RevealOverlay
+              title={storyReveal.title}
+              text={storyReveal.text}
+              buttonLabel="Fortsätt utforska"
+              onContinue={() => runAction({ type: "dismissStoryReveal" }, "travel")}
+            />
+          ) : null}
+          {state.screen === "toilet" ? (
+            <RevealOverlay
+              title="Toalettpaus"
+              text="Fel gömställe. Ta ett djupt andetag och fortsätt undersöka gården."
+              buttonLabel="Fortsätt"
+              onContinue={() => runAction({ type: "finishToiletSequence" }, "travel")}
+            />
+          ) : null}
           {revealOverlayVisible ? (
             <RevealOverlay
               title={revealCutscene?.overlayTitle ?? "Onki hittad"}
               text={revealCutscene?.overlayText ?? ""}
-              buttonLabel={isLastReveal ? "Till slutet" : "Till overworlden"}
+              buttonLabel={isLastReveal ? "Till slutet" : "Fortsätt utforska"}
               onContinue={() =>
                 runAction(
                   {

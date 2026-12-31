@@ -9,9 +9,19 @@ import type {
   VehicleEngineState,
   WorldInteractable,
   WorldLevelConfig,
+  WorldVehiclePose,
 } from "../../domain/model";
 
+import type { AssetManifestEntry, OpenWorldRenderView } from "../../domain/world/types";
+
 export interface WorldViewportProps {
+  worldView: OpenWorldRenderView;
+  assets: readonly AssetManifestEntry[];
+  controlsPaused: boolean;
+  onUserGesture?: () => void;
+  onFootstep?: (surface: "grass" | "gravel") => void;
+  worldVehicle: WorldVehiclePose | null;
+  onWorldVehicleChange: (position: Vector3Like, vehicle: WorldVehiclePose) => void;
   scene: WorldLevelConfig;
   character: PlayerCharacter;
   avatarConfig: PlayerAvatarConfig;

@@ -1,276 +1,239 @@
+// @vitest-environment node
 import { toSaveData } from "../platform/storage";
 import { farmCases } from "../content/gameContent";
+import { campaign } from "../content/story/campaign";
+import { getActiveStage, getAvailableEvidence, getAvailableInterviews } from "../domain/detective";
+import type { GameState, SceneId, WorldInteractable } from "../domain/model";
 import { createInitialState, defaultGameState, gameReducer } from "./progression";
+import { evidenceDiscoveryCue } from "./gameView";
+import { selectOpenWorldView } from "./openWorldView";
 
-describe("gameReducer", () => {
-  it("starts a new 3D game in the overworld with the selected character", () => {
-    const nextState = gameReducer(defaultGameState, {
-      type: "startGame",
-      characterId: "johan",
-    });
+const start = () => gameReducer(defaultGameState, { type: "startGame", characterId: "johan" });
+function move(state: GameState, position: { x: number; y: number; z: number }) {
+  return gameReducer(state, { type: "moveInWorld", position });
+}
+function target(state: GameState, sceneId: SceneId, id: string): WorldInteractable {
+  const view = selectOpenWorldView(
+    state,
+    state.worldPosition,
+    state.worldRegionId,
+    getActiveStage(campaign, state.detective)?.id,
+  );
+  const ids = new Set(
+    view.interactionBindings
+      .filter((binding) => binding.legacySceneId === sceneId)
+      .map((binding) => binding.interactableId),
+  );
+  const item = view.worldScene.interactables.find(
+    (item) => ids.has(item.id) && (item.clueId === id || item.npcId === id),
+  );
+  if (!item) throw new Error(`Missing target ${id}`);
+  return item;
+}
+function discoverStage(initial: GameState) {
+  let state = initial;
+  const stage = getActiveStage(campaign, state.detective)!;
+  for (let pass = 0; pass < 3; pass++)
+    for (const sceneId of stage.sceneIds) {
+      for (const card of getAvailableEvidence(campaign, state.detective, sceneId)) {
+        if (card.discovery.kind === "inspect") {
+          const record = target(state, sceneId, card.discovery.targetId);
+          state = move(state, record.position);
+          if (record.requiresMagnifier && !state.magnifierEnabled)
+            state = gameReducer(state, { type: "toggleMagnifier" });
+          state = gameReducer(state, {
+            type: "inspectEvidence",
+            sceneId,
+            targetId: card.discovery.targetId,
+            interactableId: record.id,
+          });
+        }
+        if (card.discovery.kind === "interview") {
+          const npcId = card.discovery.npcId;
+          const record = target(state, sceneId, npcId);
+          state = move(state, record.position);
+          state = gameReducer(state, {
+            type: "openInterview",
+            sceneId,
+            npcId,
+            interactableId: record.id,
+          });
+          for (const entry of getAvailableInterviews(campaign, state.detective, sceneId, npcId))
+            state = gameReducer(state, {
+              type: "interviewEvidence",
+              sceneId,
+              npcId,
+              interviewId: entry.id,
+            });
+        }
+      }
+    }
+  return state;
+}
 
-    expect(nextState.screen).toBe("overworld");
-    expect(nextState.activeSceneId).toBe("overworld");
-    expect(nextState.selectedCharacterId).toBe("johan");
-    expect(nextState.unlockedCaseIds).toEqual(farmCases.map((farmCase) => farmCase.id));
+describe("continuous world and campaign", () => {
+  it("starts in global overworld, all farms unlocked independently of story", () => {
+    const state = start();
+    expect(state.screen).toBe("overworld");
+    expect(state.selectedCharacterId).toBe("johan");
+    expect(state.unlockedCaseIds).toEqual(farmCases.map((f) => f.id));
   });
-
-  it("stores npc progress, clue unlocks and scene discovery", () => {
-    const startedState = gameReducer(defaultGameState, {
-      type: "startGame",
-      characterId: "jennie",
-    });
-    const caseState = gameReducer(startedState, {
-      type: "enterScene",
-      screen: "farm",
-      sceneId: "solglantan-farm",
-      caseId: "solglantan",
-    });
-    const talkedState = gameReducer(caseState, {
-      type: "talkToNpc",
-      caseId: "solglantan",
-      sceneId: "solglantan-farm",
-      npcId: "marta",
-      interactableId: "sol-npc-marta",
-      revealClueIds: ["sol-blue-bag", "sol-echo"],
-      lines: [],
-    });
-
-    expect(talkedState.talkedToByCase.solglantan).toEqual(["marta"]);
-    expect(talkedState.cluesByCase.solglantan).toEqual(["sol-blue-bag", "sol-echo"]);
-    expect(talkedState.discoveredInteractablesByScene["solglantan-farm"]).toEqual([
-      "sol-npc-marta",
-    ]);
-  });
-
-  it("toggles the magnifier in farm mode and clears it when leaving the scene flow", () => {
-    const startedState = gameReducer(defaultGameState, {
-      type: "startGame",
-      characterId: "jennie",
-    });
-    const farmState = gameReducer(startedState, {
-      type: "enterScene",
-      screen: "farm",
-      sceneId: "solglantan-farm",
-      caseId: "solglantan",
-    });
-    const magnifierState = gameReducer(farmState, {
-      type: "toggleMagnifier",
-    });
-    const overworldState = gameReducer(magnifierState, {
-      type: "returnToOverworld",
-    });
-
-    expect(magnifierState.magnifierEnabled).toBe(true);
-    expect(overworldState.magnifierEnabled).toBe(false);
-  });
-
-  it("routes a wrong hideout choice through the matching toilet scene and back to the farm", () => {
-    const startedState = gameReducer(defaultGameState, {
-      type: "startGame",
-      characterId: "henny",
-    });
-    const unlockedState = {
-      ...startedState,
-      unlockedCaseIds: ["solglantan", "kvallsviken"],
+  it("enforces range, real source and magnifier; grants only the current investigation", () => {
+    const initial = start();
+    const item = target(initial, "solglantan-farm", "sol-hoofprints");
+    const action = {
+      type: "inspectEvidence" as const,
+      sceneId: "solglantan-farm" as const,
+      targetId: "sol-hoofprints",
+      interactableId: item.id,
     };
-    const caseState = gameReducer(unlockedState, {
-      type: "enterScene",
-      screen: "farm",
-      sceneId: "kvallsviken-farm",
-      caseId: "kvallsviken",
-    });
-    const wrongState = gameReducer(caseState, {
-      type: "inspectHideout",
-      caseId: "kvallsviken",
-      sceneId: "kvallsviken-farm",
-      hideoutId: "kva-net-shed",
-    });
-    const returnedState = gameReducer(wrongState, {
-      type: "finishToiletSequence",
-    });
-
-    expect(wrongState.screen).toBe("toilet");
-    expect(wrongState.activeSceneId).toBe("kvallsviken-toilet");
-    expect(wrongState.pendingToilet).toEqual({
-      caseId: "kvallsviken",
-      hideoutId: "kva-net-shed",
-    });
-    expect(wrongState.stats.wrongGuesses).toBe(1);
-    expect(wrongState.stats.toiletTrips).toBe(1);
-    expect(returnedState.screen).toBe("farm");
-    expect(returnedState.activeSceneId).toBe("kvallsviken-farm");
-    expect(returnedState.currentCaseId).toBe("kvallsviken");
-    expect(returnedState.pendingToilet).toBeNull();
+    expect(gameReducer(initial, action)).toBe(initial);
+    const near = move(initial, item.position);
+    expect(gameReducer(near, action).detective).toEqual(near.detective);
+    expect(gameReducer(near, action).lastDialogue?.lines[0].text).toContain("forstoringsglaset");
+    const magnified = gameReducer(near, { type: "toggleMagnifier" });
+    expect(gameReducer(magnified, { ...action, interactableId: "forged" })).toBe(magnified);
+    expect(gameReducer(magnified, action).detective.evidenceIds).toContain("sol-hoofprints");
+    expect(move(magnified, { x: 0, y: 0, z: 0 }).magnifierEnabled).toBe(false);
   });
-
-  it("unlocks the next farms and only reaches finale after the last reveal", () => {
-    const startedState = gameReducer(defaultGameState, {
-      type: "startGame",
-      characterId: "johan",
+  it("retains every found card after an unsupported deduction and requires evidence for all six stages", () => {
+    let state = start();
+    for (const stage of campaign.stages) {
+      state = discoverStage(state);
+      expect(getActiveStage(campaign, state.detective)?.id).toBe(stage.id);
+      const wrong = gameReducer(state, {
+        type: "submitDeduction",
+        submission: { stageId: stage.id, answers: [] },
+      });
+      expect(wrong.detective.evidenceIds).toEqual(state.detective.evidenceIds);
+      expect(wrong.deductionIssues.length).toBeGreaterThan(0);
+      const pose = state.worldPosition;
+      state = gameReducer(wrong, {
+        type: "submitDeduction",
+        submission: {
+          stageId: stage.id,
+          answers: stage.questions.map((q) => ({
+            questionId: q.id,
+            optionId: q.answerId,
+            evidenceIds: q.proofSets[0],
+          })),
+        },
+      });
+      expect(state.detective.completedStageIds).toContain(stage.id);
+      expect(state.worldPosition).toEqual(pose);
+      if (state.screen === "reveal") {
+        const save = createInitialState(toSaveData(state));
+        expect(save.screen).toBe("reveal");
+        expect(save.worldPosition).toEqual(pose);
+        state = gameReducer(save, {
+          type: "completeRevealCutscene",
+          cutsceneId: `${stage.id}-onki-reveal`,
+        });
+      } else {
+        expect(state.pendingStoryStageId).toBe(stage.id);
+        state = createInitialState(toSaveData(state));
+        expect(state.pendingStoryStageId).toBe(stage.id);
+        state = gameReducer(state, { type: "dismissStoryReveal" });
+      }
+    }
+    expect(getActiveStage(campaign, state.detective)).toBeNull();
+    expect(state.detective.completedStageIds).toHaveLength(6);
+    expect(state.screen).not.toBe("finale");
+    expect(move(state, { x: 0, y: 0, z: 0 }).screen).toBe("overworld");
+  });
+  it("preserves parked Volvo across region changes and reloads", () => {
+    const road = move(start(), { x: 0, y: 0, z: -62 });
+    expect(road.worldRegionId).toBeNull();
+    const farm = move(road, { x: 0, y: 0, z: -65 });
+    expect(farm.worldRegionId).toBe("solglantan");
+    expect(farm.activeSceneId).toBe("solglantan-farm");
+    const vehicle = { position: farm.worldPosition, rotationY: 1.2, occupied: false };
+    const parked = gameReducer(farm, {
+      type: "moveInWorld",
+      position: { x: 1, y: 0, z: -66 },
+      vehicle,
     });
-    const caseState = gameReducer(startedState, {
-      type: "enterScene",
-      screen: "farm",
-      sceneId: "solglantan-farm",
-      caseId: "solglantan",
-    });
-    const revealState = gameReducer(caseState, {
-      type: "inspectHideout",
-      caseId: "solglantan",
-      sceneId: "solglantan-farm",
-      hideoutId: "sol-cellar",
-    });
-    const overworldAfterSol = gameReducer(revealState, {
-      type: "completeRevealCutscene",
-      cutsceneId: "solglantan-onki-reveal",
-    });
-    const kvallsvikenState = gameReducer(overworldAfterSol, {
-      type: "enterScene",
-      screen: "farm",
-      sceneId: "kvallsviken-farm",
-      caseId: "kvallsviken",
-    });
-    const kvallsvikenReveal = gameReducer(kvallsvikenState, {
-      type: "inspectHideout",
-      caseId: "kvallsviken",
-      sceneId: "kvallsviken-farm",
-      hideoutId: "kva-boat-hall",
-    });
-    const overworldAfterKva = gameReducer(kvallsvikenReveal, {
-      type: "completeRevealCutscene",
-      cutsceneId: "kvallsviken-onki-reveal",
-    });
-    const granbackaState = gameReducer(overworldAfterKva, {
-      type: "enterScene",
-      screen: "farm",
-      sceneId: "granbacka-farm",
-      caseId: "granbacka",
-    });
-    const granbackaReveal = gameReducer(granbackaState, {
-      type: "inspectHideout",
-      caseId: "granbacka",
-      sceneId: "granbacka-farm",
-      hideoutId: "gra-bastu-barn",
-    });
-    const finaleState = gameReducer(granbackaReveal, {
-      type: "completeRevealCutscene",
-      cutsceneId: "granbacka-onki-reveal",
-    });
-
-    expect(revealState.screen).toBe("reveal");
-    expect(revealState.activeSceneId).toBe("solglantan-reveal");
-    expect(revealState.solvedCaseIds).toContain("solglantan");
-    expect(revealState.unlockedCaseIds).toContain("kvallsviken");
-    expect(overworldAfterSol.screen).toBe("overworld");
-    expect(kvallsvikenReveal.activeSceneId).toBe("kvallsviken-reveal");
-    expect(kvallsvikenReveal.unlockedCaseIds).toContain("granbacka");
-    expect(overworldAfterKva.screen).toBe("overworld");
-    expect(granbackaReveal.activeSceneId).toBe("granbacka-reveal");
-    expect(finaleState.screen).toBe("finale");
-    expect(finaleState.seenCutsceneIds).toContain("solglantan-onki-reveal");
-    expect(finaleState.seenCutsceneIds).toContain("kvallsviken-onki-reveal");
-    expect(finaleState.seenCutsceneIds).toContain("granbacka-onki-reveal");
-    expect(finaleState.solvedCaseIds).toEqual(farmCases.map((farmCase) => farmCase.id));
+    expect(createInitialState(toSaveData(parked)).worldVehicle).toEqual(vehicle);
+    expect(move(parked, { x: 0, y: 0, z: -60 }).worldVehicle).toEqual(vehicle);
   });
 });
 
-describe("checkpoint recovery and invariant guards", () => {
-  const start = () => gameReducer(defaultGameState, { type: "startGame", characterId: "johan" });
-  const farm = () =>
-    gameReducer(start(), {
-      type: "enterScene",
-      screen: "farm",
-      sceneId: "kvallsviken-farm",
-      caseId: "kvallsviken",
-    });
-  it("resumes an unfinished toilet sequence and does not count the mistake twice", () => {
-    const wrong = gameReducer(farm(), {
-      type: "inspectHideout",
-      sceneId: "kvallsviken-farm",
-      caseId: "kvallsviken",
-      hideoutId: "kva-net-shed",
-    });
-    const resumed = createInitialState(toSaveData(wrong));
-    expect(resumed.pendingToilet).toEqual(wrong.pendingToilet);
+describe("versioned checkpoint recovery", () => {
+  function legacyFarm() {
+    const state = move(start(), { x: -86, y: 0, z: 4 });
+    const save = toSaveData(state);
+    save.version = 2;
+    delete save.detective;
+    save.playerPositionsByScene["kvallsviken-farm"] = { x: -8, y: 0, z: 4 };
+    return save;
+  }
+  it("migrates local v2 farm coordinates and distrusts mismatched case ID", () => {
+    const save = legacyFarm();
+    save.checkpoint.currentCaseId = "solglantan";
+    save.solvedCaseIds = ["missing", "solglantan", "solglantan"];
+    const resumed = createInitialState(save);
+    expect(resumed.worldPosition).toEqual({ x: -86, y: 0, z: 4 });
+    expect(resumed.currentCaseId).toBe("kvallsviken");
+    expect(resumed.solvedCaseIds).toEqual(["solglantan"]);
+    expect(resumed.detective.completedStageIds).toEqual(["solglantan"]);
+  });
+  it("resumes unfinished legacy toilet and preserves its statistics, or safely resumes farm without old pending state", () => {
+    const save = legacyFarm();
+    save.checkpoint = {
+      screen: "toilet",
+      currentCaseId: "kvallsviken",
+      activeSceneId: "kvallsviken-toilet",
+    };
+    save.pendingToilet = { caseId: "kvallsviken", hideoutId: "kva-net-shed" };
+    save.stats = { wrongGuesses: 1, toiletTrips: 1 };
+    const resumed = createInitialState(save);
+    expect(resumed.pendingToilet).toEqual(save.pendingToilet);
     expect(gameReducer(resumed, { type: "finishToiletSequence" })).toMatchObject({
       screen: "farm",
       activeSceneId: "kvallsviken-farm",
-      stats: { wrongGuesses: 1, toiletTrips: 1 },
+      stats: save.stats,
     });
-  });
-  it("recovers older v2 toilet saves that never contained pending state", () => {
-    const wrong = gameReducer(farm(), {
-      type: "inspectHideout",
-      sceneId: "kvallsviken-farm",
-      caseId: "kvallsviken",
-      hideoutId: "kva-net-shed",
-    });
-    const save = toSaveData(wrong);
     delete save.pendingToilet;
-    const resumed = createInitialState(save);
-    expect(resumed).toMatchObject({
+    expect(createInitialState(save)).toMatchObject({
       screen: "farm",
       activeSceneId: "kvallsviken-farm",
       pendingToilet: null,
-      stats: { wrongGuesses: 1, toiletTrips: 1 },
+      stats: save.stats,
     });
   });
-  it("resumes the last reveal even though every case has been solved", () => {
-    const reveal = {
-      ...start(),
-      screen: "reveal" as const,
-      activeSceneId: "granbacka-reveal" as const,
+  it("resumes a final legacy farm reveal, then opens the motive investigation rather than ending the world", () => {
+    const save = legacyFarm();
+    save.checkpoint = {
+      screen: "reveal",
       currentCaseId: "granbacka",
-      solvedCaseIds: farmCases.map(({ id }) => id),
+      activeSceneId: "granbacka-reveal",
     };
-    const resumed = createInitialState(toSaveData(reveal));
-    expect(resumed.screen).toBe("reveal");
-    expect(
-      gameReducer(resumed, { type: "completeRevealCutscene", cutsceneId: "granbacka-onki-reveal" })
-        .screen,
-    ).toBe("finale");
-  });
-  it("uses authored scene ownership instead of corrupted case id and filters unknown/duplicate solved cases", () => {
-    const save = toSaveData(farm());
-    save.checkpoint.currentCaseId = "solglantan";
-    save.solvedCaseIds = ["does-not-exist", "solglantan", "solglantan"];
+    save.solvedCaseIds = farmCases.map((f) => f.id);
     const resumed = createInitialState(save);
-    expect(resumed.currentCaseId).toBe("kvallsviken");
-    expect(resumed.solvedCaseIds).toEqual(["solglantan"]);
+    expect(resumed.screen).toBe("reveal");
+    const next = gameReducer(resumed, {
+      type: "completeRevealCutscene",
+      cutsceneId: "granbacka-onki-reveal",
+    });
+    expect(next.screen).not.toBe("finale");
+    expect(getActiveStage(campaign, next.detective)?.id).toBe("pig-why");
   });
-  it("preserves muted preference across a fresh landing reload", () => {
+  it("rejects invalid movement and premature reveal completion; retains muted preference", () => {
+    const state = start();
+    expect(move(state, { x: NaN, y: 0, z: 0 })).toBe(state);
+    expect(
+      gameReducer(state, { type: "completeRevealCutscene", cutsceneId: "kvallsviken-onki-reveal" }),
+    ).toBe(state);
     expect(
       createInitialState(toSaveData({ ...defaultGameState, audioEnabled: false })).audioEnabled,
     ).toBe(false);
   });
-  it("rejects stale scene callbacks, invalid destinations, nonexistent hideouts and premature reveal completion", () => {
-    const state = farm();
-    expect(
-      gameReducer(state, {
-        type: "setPlayerPosition",
-        sceneId: "overworld",
-        position: { x: 1, y: 0, z: 0 },
-      }),
-    ).toBe(state);
-    expect(
-      gameReducer(state, {
-        type: "enterScene",
-        screen: "farm",
-        sceneId: "granbacka-farm",
-        caseId: "solglantan",
-      }),
-    ).toBe(state);
-    expect(
-      gameReducer(state, {
-        type: "inspectHideout",
-        caseId: "kvallsviken",
-        sceneId: "kvallsviken-farm",
-        hideoutId: "not-a-hideout",
-      }),
-    ).toBe(state);
-    expect(
-      gameReducer(state, { type: "completeRevealCutscene", cutsceneId: "kvallsviken-onki-reveal" }),
-    ).toBe(state);
-  });
+});
+
+it("emits discovery audio only for committed new physical findings", () => {
+  expect(evidenceDiscoveryCue([], [])).toBeNull();
+  expect(evidenceDiscoveryCue(["sol-hoofprints"], ["sol-hoofprints"])).toBeNull();
+  expect(evidenceDiscoveryCue([], ["sol-hoofprints"])).toBe("trackFound");
+  expect(evidenceDiscoveryCue([], ["sol-apple"])).toBe("clueFound");
+  expect(evidenceDiscoveryCue([], ["sol-echo", "sol-voluntary"])).toBeNull();
 });

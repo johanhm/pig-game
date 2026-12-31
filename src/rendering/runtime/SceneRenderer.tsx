@@ -1,3 +1,4 @@
+import { advanceFootsteps, initialFootstepState } from "../simulation/footsteps";
 import { stepVehicle } from "../simulation/vehicleDynamics";
 import type { WorldViewportProps } from "../shared/viewportTypes";
 import { isOverlayDebugSourceHidden, type OverlayDebugConfig } from "../overlayDebug";
@@ -44,15 +45,22 @@ import { ActorFigure } from "../actors/ActorFigure";
 import { WorldHtmlLabel } from "../overlays/WorldHtmlLabel";
 import { getSceneBaseColors } from "../scenery/palette";
 import { GroundPlane } from "../scenery/Nature";
-import { WorldSceneGeometry } from "../scenery/WorldSceneGeometry";
+import { OpenWorldScenery } from "../scenery/OpenWorldScenery";
 import { OnkiActorEntity } from "../actors/OnkiActorEntity";
 import { InteractiveLabels } from "../overlays/InteractiveLabels";
-import { Html } from "@react-three/drei";
+import { ScreenSpaceHtml } from "../overlays/ScreenSpaceHtml";
 import { MagnifierFocusOverlay } from "../overlays/MagnifierFocusOverlay";
 import { TulipCuddleMoment } from "../scenery/TulipCuddleMoment";
 
 export function SceneRenderer({
   scene,
+  worldView,
+  assets,
+  controlsPaused,
+  onUserGesture,
+  onFootstep,
+  worldVehicle,
+  onWorldVehicleChange,
   character,
   avatarConfig,
   discoveredInteractableIds,
@@ -78,6 +86,7 @@ export function SceneRenderer({
   const currentPositionRef = useRef(vec3(playerPosition));
   const movementTargetRef = useRef<THREE.Vector3 | null>(null);
   const pendingInteractionRef = useRef<WorldInteractable | null>(null);
+  const footstepRef = useRef(initialFootstepState);
   const revealStartedRef = useRef<number | null>(null);
   const revealSoundPlayedRef = useRef(false);
   const revealDoneRef = useRef(false);
@@ -118,9 +127,10 @@ export function SceneRenderer({
   const vehicleStatesRef = useRef<Record<string, VehicleActorState>>(
     createVehicleStateMap(scene.vehicleActors),
   );
-  const [activeVehicleId, setActiveVehicleId] = useState<string | null>(null);
+  const initialVehicleId = worldVehicle?.occupied ? (scene.vehicleActors?.[0]?.id ?? null) : null;
+  const [activeVehicleId, setActiveVehicleId] = useState<string | null>(initialVehicleId);
   const [tulipCuddleActive, setTulipCuddleActive] = useState(false);
-  const activeVehicleIdRef = useRef<string | null>(null);
+  const activeVehicleIdRef = useRef<string | null>(initialVehicleId);
   const vehicleCameraYawRef = useRef(0);
   const nearbyInteractable =
     scene.interactables.find((item) => item.id === nearbyInteractableId) ?? null;
@@ -151,7 +161,10 @@ export function SceneRenderer({
   }, [onVehicleAudioChange]);
 
   useEffect(() => {
-    if (scene.sceneId !== "tulpanfarmen-farm" || activeDialogueId !== "tulip-sommarskuggan-fun") {
+    if (
+      worldView.currentRegionId !== "tulpanfarmen" ||
+      activeDialogueId !== "tulip-sommarskuggan-fun"
+    ) {
       setTulipCuddleActive(false);
       return;
     }
@@ -164,7 +177,7 @@ export function SceneRenderer({
     return () => {
       window.clearTimeout(timeoutId);
     };
-  }, [activeDialogueId, activeDialogueVersion, scene.sceneId]);
+  }, [activeDialogueId, activeDialogueVersion, worldView.currentRegionId]);
 
   useEffect(() => {
     if (!overlayDebugConfig.enabled) {
@@ -292,7 +305,7 @@ export function SceneRenderer({
   }
 
   function requestJump() {
-    if (scene.kind === "reveal" || activeVehicleIdRef.current) {
+    if (controlsPaused || scene.kind === "reveal" || activeVehicleIdRef.current) {
       return;
     }
 
@@ -322,7 +335,11 @@ export function SceneRenderer({
     vehicleCameraYawRef.current = vehicleState.rotationY;
     syncActiveVehicleId(vehicle.id);
     setIsKeyboardMoving(false);
-    onPlayerPositionChange(scene.sceneId, toVectorLike(vehicleState.position));
+    onWorldVehicleChange(toVectorLike(vehicleState.position), {
+      position: toVectorLike(vehicleState.position),
+      rotationY: vehicleState.rotationY,
+      occupied: true,
+    });
     vehicleAudioChangeRef.current?.({
       active: true,
       speedNormalized: 0,
@@ -366,7 +383,11 @@ export function SceneRenderer({
     pendingInteractionRef.current = null;
     clearDirectionalControls();
     syncActiveVehicleId(null);
-    onPlayerPositionChange(scene.sceneId, clampedExitPosition);
+    onWorldVehicleChange(clampedExitPosition, {
+      position: toVectorLike(vehicleState.position),
+      rotationY: vehicleState.rotationY,
+      occupied: false,
+    });
     vehicleAudioChangeRef.current?.(inactiveVehicleEngineState);
   }
 
@@ -411,16 +432,22 @@ export function SceneRenderer({
 
   // This component is keyed by sceneId in WorldViewport: the mount snapshot is
   // authoritative, while subsequent position updates must not reset movement.
-  const initialSceneRef = useRef({ playerPosition, scene, onPlayerPositionChange });
+  const initialSceneRef = useRef({
+    playerPosition,
+    scene,
+    onPlayerPositionChange,
+    initialVehicleId,
+  });
   useEffect(() => {
-    const { playerPosition, scene, onPlayerPositionChange } = initialSceneRef.current;
+    const { playerPosition, scene, onPlayerPositionChange, initialVehicleId } =
+      initialSceneRef.current;
     const initialPosition = getSafeScenePosition(playerPosition, scene.bounds, scene.spawnPosition);
     currentPositionRef.current = vec3(initialPosition);
     movementTargetRef.current = null;
     pendingInteractionRef.current = null;
     vehicleStatesRef.current = createVehicleStateMap(scene.vehicleActors);
-    activeVehicleIdRef.current = null;
-    setActiveVehicleId(null);
+    activeVehicleIdRef.current = initialVehicleId;
+    setActiveVehicleId(initialVehicleId);
     setWaypoints([]);
     setFocusedInteractableId(null);
     setNearbyInteractableId(null);
@@ -441,6 +468,19 @@ export function SceneRenderer({
     }
   }, []);
 
+  const cutsceneId = scene.cutscene?.id;
+  useEffect(() => {
+    revealStartedRef.current = null;
+    revealSoundPlayedRef.current = false;
+    revealDoneRef.current = false;
+    if (cutsceneId) {
+      keyStateRef.current = { up: false, down: false, left: false, right: false, handbrake: false };
+      movementTargetRef.current = null;
+      pendingInteractionRef.current = null;
+      setWaypoints([]);
+    }
+  }, [cutsceneId]);
+
   useEffect(() => {
     return () => {
       vehicleAudioChangeRef.current?.(inactiveVehicleEngineState);
@@ -452,6 +492,7 @@ export function SceneRenderer({
     setDirectionalControl,
     syncFootMovementState,
     onVehicleHorn,
+    onUserGesture,
     onToggleMagnifier,
   });
   useEffect(() => {
@@ -460,11 +501,12 @@ export function SceneRenderer({
       setDirectionalControl,
       syncFootMovementState,
       onVehicleHorn,
+      onUserGesture,
       onToggleMagnifier,
     };
   });
   useEffect(() => {
-    if (scene.kind === "reveal") {
+    if (scene.kind === "reveal" || controlsPaused) {
       return;
     }
 
@@ -481,6 +523,25 @@ export function SceneRenderer({
       )
         return;
 
+      if (
+        [
+          "w",
+          "a",
+          "s",
+          "d",
+          "arrowup",
+          "arrowdown",
+          "arrowleft",
+          "arrowright",
+          "e",
+          "enter",
+          "f",
+          " ",
+          "h",
+        ].includes(key) &&
+        !event.repeat
+      )
+        inputHandlersRef.current.onUserGesture?.();
       if (key === "arrowup" || key === "w") {
         event.preventDefault();
         inputHandlersRef.current.setDirectionalControl("up", true);
@@ -596,7 +657,7 @@ export function SceneRenderer({
       window.removeEventListener("blur", clearHeldKeys);
       clearHeldKeys();
     };
-  }, [hasTrackInteractables, scene.kind]);
+  }, [hasTrackInteractables, scene.kind, controlsPaused]);
 
   function queueMovement(destinationNodeId: string, interaction?: WorldInteractable) {
     if (activeVehicleIdRef.current) {
@@ -624,7 +685,7 @@ export function SceneRenderer({
   }
 
   function handleGroundClick(position: Vector3Like) {
-    if (scene.kind === "reveal" || activeVehicleIdRef.current) {
+    if (controlsPaused || scene.kind === "reveal" || activeVehicleIdRef.current) {
       return;
     }
 
@@ -651,7 +712,15 @@ export function SceneRenderer({
       safeCurrentPosition.z,
     );
 
-    if (jumpRequestedRef.current && scene.kind !== "reveal" && !activeVehicleIdRef.current) {
+    const beforeX = currentPositionRef.current.x,
+      beforeZ = currentPositionRef.current.z;
+    const wasOccupied = !!activeVehicleIdRef.current;
+    if (
+      jumpRequestedRef.current &&
+      !controlsPaused &&
+      scene.kind !== "reveal" &&
+      !activeVehicleIdRef.current
+    ) {
       jumpRequestedRef.current = false;
       jumpVelocityRef.current = 4.9;
     }
@@ -697,13 +766,13 @@ export function SceneRenderer({
 
       camera.position.lerp(cameraPosition, scene.camera.lerp);
       camera.lookAt(focusPoint);
-      currentPositionRef.current.lerp(vec3(scene.spawnPosition), 0.05);
+      // Camera moves independently. Never teleport the player for a reveal.
 
       if (progress >= 1 && !revealDoneRef.current) {
         revealDoneRef.current = true;
         onRevealReady();
       }
-    } else {
+    } else if (!controlsPaused) {
       const keyboardVector = new THREE.Vector3(
         (keyStateRef.current.right ? 1 : 0) - (keyStateRef.current.left ? 1 : 0),
         0,
@@ -742,7 +811,11 @@ export function SceneRenderer({
             const enoughTimePassed = clock.elapsedTime - lastPersistedAtRef.current > 0.14;
 
             if (movedSincePersist && enoughTimePassed) {
-              onPlayerPositionChange(scene.sceneId, currentPosition);
+              onWorldVehicleChange(currentPosition, {
+                position: currentPosition,
+                rotationY: vehicleState.rotationY,
+                occupied: true,
+              });
               lastPersistedPositionRef.current = currentPosition;
               lastPersistedAtRef.current = clock.elapsedTime;
             }
@@ -845,6 +918,23 @@ export function SceneRenderer({
       }
     }
 
+    const horizontalDistance = Math.hypot(
+      currentPositionRef.current.x - beforeX,
+      currentPositionRef.current.z - beforeZ,
+    );
+    const step = advanceFootsteps(
+      footstepRef.current,
+      horizontalDistance,
+      clock.elapsedTime,
+      !controlsPaused &&
+        scene.kind !== "reveal" &&
+        !wasOccupied &&
+        !activeVehicleIdRef.current &&
+        jumpHeightRef.current === 0 &&
+        horizontalDistance > 0,
+    );
+    footstepRef.current = step.state;
+    if (step.emit) onFootstep?.(worldView.currentRegionId ? "grass" : "gravel");
     playerGroupRef.current.position.set(
       currentPositionRef.current.x,
       currentPositionRef.current.y + jumpHeightRef.current,
@@ -959,44 +1049,49 @@ export function SceneRenderer({
     );
   });
 
-  const npcActors = scene.npcActors.map((npc) => {
-    const interactable = scene.interactables.find((item) => item.npcId === npc.npcId);
+  const npcActors = scene.npcActors
+    .filter(
+      (npc) =>
+        distanceBetweenPosition(npc.position, scene.cutscene?.focusEnd ?? playerPosition) < 52,
+    )
+    .map((npc) => {
+      const interactable = scene.interactables.find((item) => item.npcId === npc.npcId);
 
-    return (
-      <group
-        key={npc.npcId}
-        position={[npc.position.x, npc.position.y, npc.position.z]}
-        onClick={(event) => {
-          event.stopPropagation();
-          if (interactable) {
-            queueMovement(interactable.navigationNodeId, interactable);
+      return (
+        <group
+          key={npc.npcId}
+          position={[npc.position.x, npc.position.y, npc.position.z]}
+          onClick={(event) => {
+            event.stopPropagation();
+            if (interactable) {
+              queueMovement(interactable.navigationNodeId, interactable);
+            }
+          }}
+          onPointerOver={() => setFocusedInteractableId(interactable?.id ?? null)}
+          onPointerOut={() =>
+            setFocusedInteractableId((current) => (current === interactable?.id ? null : current))
           }
-        }}
-        onPointerOver={() => setFocusedInteractableId(interactable?.id ?? null)}
-        onPointerOut={() =>
-          setFocusedInteractableId((current) => (current === interactable?.id ? null : current))
-        }
-      >
-        <ActorFigure
-          primaryColor={npc.primaryColor}
-          characterId={npc.npcId}
-          secondaryColor={npc.secondaryColor}
-          isWalking={false}
-          avatarStyle="human"
-        />
-        <WorldHtmlLabel
-          hidden={
-            hideNpcLabels ||
-            !shouldShowNpcLabel(interactable?.id, focusedInteractableId, nearbyInteractableId)
-          }
-          position={[0, npc.bubbleOffsetY, 0]}
-          className="world-chip"
         >
-          {npc.displayName}
-        </WorldHtmlLabel>
-      </group>
-    );
-  });
+          <ActorFigure
+            primaryColor={npc.primaryColor}
+            characterId={npc.npcId}
+            secondaryColor={npc.secondaryColor}
+            isWalking={false}
+            avatarStyle="human"
+          />
+          <WorldHtmlLabel
+            hidden={
+              hideNpcLabels ||
+              !shouldShowNpcLabel(interactable?.id, focusedInteractableId, nearbyInteractableId)
+            }
+            position={[0, npc.bubbleOffsetY, 0]}
+            className="world-chip"
+          >
+            {npc.displayName}
+          </WorldHtmlLabel>
+        </group>
+      );
+    });
 
   return (
     <>
@@ -1016,16 +1111,16 @@ export function SceneRenderer({
         shadow-bias={-0.0004}
       />
       <GroundPlane
-        scene={scene}
+        scene={worldView.worldScene}
         onGroundClick={handleGroundClick}
-        focusPosition={toVectorLike(currentPositionRef.current)}
+        focusPosition={scene.cutscene?.focusEnd ?? toVectorLike(currentPositionRef.current)}
       />
-      <WorldSceneGeometry
-        scene={scene}
-        interactables={scene.interactables}
+      <OpenWorldScenery
+        worldView={worldView}
+        assets={assets}
         discoveredInteractableIds={discoveredInteractableIds}
         magnifierEnabled={magnifierEnabled}
-        focusPosition={toVectorLike(currentPositionRef.current)}
+        focusPosition={scene.cutscene?.focusEnd ?? toVectorLike(currentPositionRef.current)}
         focusedInteractableId={focusedInteractableId}
         nearbyInteractableId={nearbyInteractableId}
         hideStaticLabels={hideStaticLabels}
@@ -1036,6 +1131,7 @@ export function SceneRenderer({
         }
       />
       <OnkiActorEntity
+        key={scene.cutscene?.id ?? worldView.currentRegionId ?? "road"}
         scene={scene}
         playerPositionRef={currentPositionRef}
         observedOnkiMomentIds={observedOnkiMomentIds}
@@ -1056,7 +1152,7 @@ export function SceneRenderer({
         hideHud={hideHud}
       />
       {activeVehicle && !hideVehicleHud ? (
-        <Html fullscreen>
+        <ScreenSpaceHtml>
           <div className="vehicle-hud">
             <div className="world-chip world-hud-card">
               {`${activeVehicle.label}: WASD eller pilar styr, Shift eller Sladda drar handbromsen, H eller Tuta later hornet och Enter hoppar ur igen.`}
@@ -1124,7 +1220,7 @@ export function SceneRenderer({
               </button>
             </div>
           </div>
-        </Html>
+        </ScreenSpaceHtml>
       ) : null}
       {magnifierEnabled && scene.kind === "farm" && !activeVehicleId && !hideMagnifierOverlay ? (
         <MagnifierFocusOverlay focusTrack={magnifierFocusTrack} />

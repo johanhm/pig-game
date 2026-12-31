@@ -34,22 +34,27 @@ export function WorldViewport(props: WorldViewportProps) {
   const [webGLAvailable] = useState(supportsWebGL);
   if (!webGLAvailable) {
     return (
-      <FallbackSceneView
-        key={props.scene.sceneId}
-        scene={props.scene}
-        character={props.character}
-        interactables={props.scene.interactables}
-        onInteractable={props.onInteractable}
-        onPlayerPositionChange={props.onPlayerPositionChange}
-        onVehicleAudioChange={props.onVehicleAudioChange}
-        onVehicleHorn={props.onVehicleHorn}
-        onRevealReady={props.onRevealReady}
-      />
+      <div onPointerDownCapture={props.onUserGesture}>
+        <FallbackSceneView
+          key={props.scene.sceneId}
+          scene={props.scene}
+          worldView={props.worldView}
+          worldVehicle={props.worldVehicle}
+          onWorldVehicleChange={props.onWorldVehicleChange}
+          character={props.character}
+          interactables={props.scene.interactables}
+          onInteractable={props.onInteractable}
+          onPlayerPositionChange={props.onPlayerPositionChange}
+          onVehicleAudioChange={props.onVehicleAudioChange}
+          onVehicleHorn={props.onVehicleHorn}
+          onRevealReady={props.onRevealReady}
+        />
+      </div>
     );
   }
 
   return (
-    <div className="world-canvas-shell">
+    <div className="world-canvas-shell" onPointerDownCapture={props.onUserGesture}>
       <Canvas
         shadows
         dpr={[1, 1.5]}

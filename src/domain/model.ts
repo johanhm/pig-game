@@ -1,3 +1,9 @@
+import type {
+  DetectiveProgress,
+  DetectiveStageId,
+  DeductionIssue,
+  DeductionSubmission,
+} from "./detectiveState";
 export type DialogueVoiceId = "johan" | "jennie" | "hamna" | "henny";
 export type PlayerCharacterId = DialogueVoiceId | "stella" | "ture";
 export type PlayerAvatarStyle = "human" | "hen" | "unicorn" | "trex";
@@ -338,8 +344,19 @@ export interface GameStats {
   toiletTrips: number;
 }
 
+export type WorldRegionId = "solglantan" | "kvallsviken" | "granbacka" | "tulpanfarmen";
+export interface WorldVehiclePose {
+  position: Vector3Like;
+  rotationY: number;
+  occupied: boolean;
+}
+
 export interface SaveData {
-  version: 2;
+  version: 2 | 3;
+  worldPosition?: Vector3Like;
+  worldVehicle?: WorldVehiclePose | null;
+  detective?: DetectiveProgress;
+  pendingStoryStageId?: DetectiveStageId | null;
   selectedCharacterId: PlayerCharacterId | null;
   unlockedCaseIds: string[];
   solvedCaseIds: string[];
@@ -362,6 +379,12 @@ export interface SaveData {
 }
 
 export interface GameState {
+  worldPosition: Vector3Like;
+  worldRegionId: WorldRegionId | null;
+  worldVehicle: WorldVehiclePose | null;
+  detective: DetectiveProgress;
+  deductionIssues: readonly DeductionIssue[];
+  pendingStoryStageId: DetectiveStageId | null;
   screen: Screen;
   activeSceneId: SceneId | null;
   selectedCharacterId: PlayerCharacterId | null;
@@ -392,27 +415,12 @@ export interface GameState {
 export type GameAction =
   | { type: "startGame"; characterId: PlayerCharacterId }
   | { type: "restartGame" }
-  | { type: "enterScene"; screen: Screen; sceneId: SceneId; caseId?: string | null }
-  | { type: "returnToOverworld" }
-  | { type: "setPlayerPosition"; sceneId: SceneId; position: Vector3Like }
-  | {
-      type: "inspectClue";
-      caseId: string;
-      sceneId: SceneId;
-      clueId: string;
-      interactableId: string;
-      lines: DialogueLine[];
-    }
-  | {
-      type: "talkToNpc";
-      caseId: string;
-      sceneId: SceneId;
-      npcId: string;
-      interactableId: string;
-      revealClueIds: string[];
-      lines: DialogueLine[];
-    }
-  | { type: "inspectHideout"; caseId: string; sceneId: SceneId; hideoutId: string }
+  | { type: "inspectEvidence"; sceneId: SceneId; targetId: string; interactableId: string }
+  | { type: "openInterview"; sceneId: SceneId; npcId: string; interactableId: string }
+  | { type: "interviewEvidence"; sceneId: SceneId; npcId: string; interviewId: string }
+  | { type: "submitDeduction"; submission: DeductionSubmission }
+  | { type: "dismissStoryReveal" }
+  | { type: "moveInWorld"; position: Vector3Like; vehicle?: WorldVehiclePose }
   | {
       type: "showSystemDialogue";
       sceneId: SceneId;
@@ -440,4 +448,6 @@ export type SoundEffect =
   | "horn"
   | "shadowRustle"
   | "pigRustle"
-  | "pigReveal";
+  | "pigReveal"
+  | "clueFound"
+  | "trackFound";

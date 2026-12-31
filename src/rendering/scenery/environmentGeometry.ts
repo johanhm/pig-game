@@ -1,6 +1,8 @@
 import * as THREE from "three";
+import type { AssetManifestEntry } from "../../domain/world/types";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
+export type EnvironmentLod = AssetManifestEntry["lods"][number]["level"];
 type Vec3 = [number, number, number];
 type Part = { geometry: THREE.BufferGeometry; color: string };
 
@@ -155,6 +157,86 @@ export function createTreeGeometry(kind: "spruce" | "birch", seed: number): THRE
       );
     }
   }
+  return combine(parts);
+}
+
+// The orchard combines a recognizable wide, low deciduous crown and visible
+// red fruit. Each tier uses one merged body, with identical ground-center
+// pivot and trunk footprint. Leaf and fruit density varies, not placement.
+export function createAppleTreeGeometry(lod: EnvironmentLod, seed: number): THREE.BufferGeometry {
+  const safeSeed = Number.isFinite(seed) ? seed : 0;
+  const parts: Part[] = [
+    painted(
+      new THREE.CylinderGeometry(0.095, 0.19, 1.77, lod === "high" ? 12 : 8),
+      "#715139",
+      [0, 0.885, 0],
+    ),
+  ];
+  const branchTips: Vec3[] = [
+    [-0.64, 2.12, 0.07],
+    [0.64, 2.15, 0.12],
+    [0.01, 2.36, -0.35],
+    [0.1, 2.0, 0.48],
+  ];
+  const branchCount = lod === "low" ? 2 : lod === "medium" ? 3 : 4;
+  branchTips.slice(0, branchCount).forEach((tip, index) => {
+    parts.push(taperedBranch([0, 1.02 + index * 0.12, 0], tip, 0.095 - index * 0.012, "#79563b"));
+  });
+  const crowns: { position: Vec3; scale: Vec3; color: string }[] = [
+    { position: [-0.46, 2.05, 0], scale: [0.68, 0.61, 0.73], color: "#68934c" },
+    { position: [0.46, 2.05, 0.02], scale: [0.68, 0.59, 0.73], color: "#769c4e" },
+    { position: [0, 2.39, -0.1], scale: [0.73, 0.55, 0.7], color: "#8aac59" },
+    { position: [0.03, 1.83, 0.42], scale: [0.61, 0.49, 0.55], color: "#5c8645" },
+    { position: [-0.12, 2.17, -0.45], scale: [0.63, 0.51, 0.54], color: "#72974f" },
+  ];
+  // Keep each silhouette-defining lobe even at low detail; reduce tessellation
+  // and small branches/fruit instead of shrinking the crown footprint.
+  crowns.forEach(({ position, scale, color }, index) => {
+    parts.push(
+      painted(
+        new THREE.IcosahedronGeometry(1, lod === "high" ? 1 : 0),
+        color,
+        position,
+        [0.03, Math.sin(safeSeed + index) * 0.2, 0.02],
+        scale,
+      ),
+    );
+  });
+  // Every tier retains red fruit at exposed outer-crown anchors, so this
+  // never becomes an indistinguishable decorative broadleaf at distance.
+  const fruitAnchors: Vec3[] = [
+    [-0.88, 1.8, 0.48],
+    [0.83, 1.84, 0.59],
+    [-0.25, 1.72, 0.92],
+    [0.22, 2.38, 0.68],
+    [1.01, 2.05, -0.15],
+    [-0.94, 2.3, -0.3],
+    [0.4, 1.84, -0.88],
+    [-0.42, 2.2, -0.84],
+  ];
+  const fruitCount = lod === "high" ? 8 : lod === "medium" ? 6 : 4;
+  fruitAnchors.slice(0, fruitCount).forEach((position, index) => {
+    const shade = Math.sin(safeSeed + index * 1.81) > 0 ? "#d84d3e" : "#b83229";
+    const size = 0.137 + 0.009 * Math.sin(safeSeed * 0.7 + index * 1.17);
+    parts.push(
+      painted(
+        new THREE.IcosahedronGeometry(size, lod === "high" ? 1 : 0),
+        shade,
+        position,
+        [0.05, 0.18, 0.08],
+        [1, 0.93, 1],
+      ),
+    );
+    if (lod === "high")
+      parts.push(
+        painted(
+          new THREE.CylinderGeometry(0.012, 0.014, 0.055, 5),
+          "#765336",
+          [position[0], position[1] + size, position[2]],
+          [0, 0, 0.22],
+        ),
+      );
+  });
   return combine(parts);
 }
 
@@ -398,6 +480,112 @@ export function createGardenHouseGeometry(): THREE.BufferGeometry {
   parts.push(board([2.12, 0.14, 0.74], "#e7dcc3", [0, 0.22, 2.05]));
   parts.push(board([1.65, 0.1, 0.42], "#cebea4", [0, 0.13, 2.45]));
   return combine(parts);
+}
+
+/** A distinct orchard greenhouse, not the existing lodge. The +Z front doorway
+ * stays physically open in every tier. The glass is a separate translucent
+ * surface batch; the timber/frame and foundation form one opaque batch. */
+export function createGreenhouseGeometry(lod: EnvironmentLod): {
+  frame: THREE.BufferGeometry;
+  glass: THREE.BufferGeometry;
+} {
+  const frame: Part[] = [];
+  const glass: Part[] = [];
+  const timber = "#e4d8b9";
+  const trim = "#78917c";
+  const base = "#a69b83";
+  const pane = "#a8d1c8";
+  const halfX = 2.1,
+    eave = 2.02,
+    rise = 0.84;
+  const pitch = Math.atan2(rise, halfX),
+    slope = Math.hypot(halfX, rise);
+  const entranceHalfWidth = 0.5;
+  // Four foundation runs; front has an uninterrupted 1 m walking opening.
+  for (const x of [-2.03, 2.03]) frame.push(board([0.14, 0.14, 3.2], base, [x, 0.07, 0]));
+  frame.push(board([4.2, 0.14, 0.14], base, [0, 0.07, -1.53]));
+  for (const side of [-1, 1])
+    frame.push(
+      board([halfX - entranceHalfWidth, 0.14, 0.14], base, [
+        (side * (halfX + entranceHalfWidth)) / 2,
+        0.07,
+        1.53,
+      ]),
+    );
+  // A small flush entrance sill can be stepped over; it is not an enclosed wall.
+  frame.push(board([1.0, 0.025, 0.11], base, [0, 0.0125, 1.53]));
+  for (const x of [-2.03, 2.03]) {
+    for (const z of [-1.53, 1.53]) frame.push(board([0.12, eave, 0.12], timber, [x, eave / 2, z]));
+    frame.push(board([0.11, 0.11, 3.14], trim, [x, eave, 0]));
+    // Long side glass. Its frame spans from floor rail to eaves.
+    glass.push(board([0.027, 1.82, 3.02], pane, [x, 1.11, 0]));
+  }
+  for (const z of [-1.53, 1.53]) frame.push(board([4.15, 0.11, 0.11], trim, [0, eave, z]));
+  for (const side of [-1, 1]) {
+    const x = (side * (halfX + entranceHalfWidth)) / 2;
+    frame.push(board([0.095, 1.95, 0.12], timber, [side * 0.55, 0.975, 1.53]));
+    glass.push(board([1.46, 1.82, 0.027], pane, [x, 1.11, 1.53]));
+    frame.push(board([1.48, 0.065, 0.105], trim, [x, 0.18, 1.53]));
+  }
+  frame.push(board([1.14, 0.11, 0.12], trim, [0, 1.94, 1.53]));
+  frame.push(board([4.06, 0.065, 0.105], trim, [0, 0.18, -1.53]));
+  glass.push(board([4.02, 1.82, 0.027], pane, [0, 1.11, -1.53]));
+  // Actual high / medium / low construction details; same exterior envelope,
+  // same opening and structural silhouette at every tier.
+  const postsZ = lod === "high" ? [-0.77, 0, 0.77] : lod === "medium" ? [0] : [];
+  for (const x of [-2.03, 2.03]) {
+    for (const z of postsZ) frame.push(board([0.077, 1.86, 0.077], timber, [x, 1.11, z]));
+    if (lod !== "low") frame.push(board([0.077, 0.07, 3.04], trim, [x, 1.1, 0]));
+  }
+  const rearPosts =
+    lod === "high" ? [-1.38, -0.69, 0, 0.69, 1.38] : lod === "medium" ? [-1.02, 0, 1.02] : [0];
+  for (const x of rearPosts) frame.push(board([0.071, 1.86, 0.077], timber, [x, 1.11, -1.53]));
+  for (const side of [-1, 1]) {
+    if (lod !== "low") frame.push(board([0.071, 1.86, 0.077], timber, [side * 1.28, 1.11, 1.53]));
+    if (lod === "high") frame.push(board([1.46, 0.07, 0.105], trim, [side * 1.28, 1.1, 1.53]));
+  }
+  if (lod !== "low") frame.push(board([4.02, 0.07, 0.105], trim, [0, 1.1, -1.53]));
+  for (const side of [-1, 1]) {
+    // Two glazed slopes, no opaque roof. Rafters identify the silhouette.
+    glass.push(
+      board(
+        [slope, 0.025, 3.12],
+        pane,
+        [(side * halfX) / 2, eave + rise / 2, 0],
+        [0, 0, -side * pitch],
+      ),
+    );
+    const rafters =
+      lod === "high"
+        ? [-1.55, -0.78, 0, 0.78, 1.55]
+        : lod === "medium"
+          ? [-1.55, 0, 1.55]
+          : [-1.55, 1.55];
+    for (const z of rafters)
+      frame.push(
+        board(
+          [slope, 0.085, 0.075],
+          timber,
+          [(side * halfX) / 2, eave + rise / 2, z],
+          [0, 0, -side * pitch],
+        ),
+      );
+    if (lod === "high")
+      frame.push(
+        board([0.055, 0.07, 3.11], trim, [(side * halfX) / 2, eave + rise / 2 + 0.035, 0]),
+      );
+  }
+  frame.push(board([0.11, 0.105, 3.25], trim, [0, eave + rise, 0]));
+  const gable = new THREE.Shape();
+  gable.moveTo(-2.04, 0);
+  gable.lineTo(2.04, 0);
+  gable.lineTo(0, rise);
+  gable.closePath();
+  for (const z of [-1.53, 1.53]) {
+    glass.push(painted(new THREE.ShapeGeometry(gable), pane, [0, eave, z]));
+    frame.push(board([0.075, rise, 0.08], timber, [0, eave + rise / 2, z]));
+  }
+  return { frame: combine(frame), glass: combine(glass) };
 }
 
 export function createGroundGeometry(

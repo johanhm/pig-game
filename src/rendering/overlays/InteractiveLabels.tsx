@@ -1,7 +1,7 @@
 import type { WorldInteractable, WorldLevelConfig } from "../../domain/model";
 import { shouldShowGenericInteractableLabel } from "./visibility";
 import { WorldHtmlLabel } from "./WorldHtmlLabel";
-import { Html } from "@react-three/drei";
+import { ScreenSpaceHtml } from "./ScreenSpaceHtml";
 
 export function InteractiveLabels({
   scene,
@@ -61,7 +61,7 @@ export function InteractiveLabels({
             ))
         : null}
       {scene.kind === "farm" && !hideHud ? (
-        <Html fullscreen>
+        <ScreenSpaceHtml>
           <div className="world-hud">
             <div className="world-chip world-hud-card">
               {activeVehicleLabel
@@ -84,10 +84,10 @@ export function InteractiveLabels({
               </div>
             ) : null}
           </div>
-        </Html>
+        </ScreenSpaceHtml>
       ) : null}
       {scene.kind === "overworld" && !hideHud ? (
-        <Html fullscreen>
+        <ScreenSpaceHtml>
           <div className="world-hud">
             <div className="world-chip world-hud-card">
               {activeVehicleLabel
@@ -104,10 +104,10 @@ export function InteractiveLabels({
               </div>
             ) : null}
           </div>
-        </Html>
+        </ScreenSpaceHtml>
       ) : null}
       {scene.kind === "toilet" && !hideHud ? (
-        <Html fullscreen>
+        <ScreenSpaceHtml>
           <div className="world-hud">
             <div className="world-chip world-hud-card">
               Ga med pilarna eller WASD, hoppa med Space och tryck Enter vid dassdorren.
@@ -120,7 +120,7 @@ export function InteractiveLabels({
               </div>
             ) : null}
           </div>
-        </Html>
+        </ScreenSpaceHtml>
       ) : null}
       {nearbyInteractable && scene.kind !== "reveal" && !hideGenericLabels ? (
         <WorldHtmlLabel

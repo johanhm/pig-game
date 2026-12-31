@@ -1,7 +1,10 @@
+// @vitest-environment node
 import * as THREE from "three";
 import {
   createBarnGeometry,
+  createAppleTreeGeometry,
   createGardenHouseGeometry,
+  createGreenhouseGeometry,
   createGroundGeometry,
   createTreeGeometry,
   createTulipBloomGeometry,
@@ -42,6 +45,57 @@ describe("original environment geometry", () => {
     }
   });
 
+  it("retains recognizable red orchard fruit and stable envelopes while reducing real triangles across three tiers", () => {
+    for (const seed of [-35, 0, 4, 125]) {
+      const limits = { high: 1800, medium: 700, low: 350 } as const;
+      const counts: number[] = [];
+      const boxes: THREE.Box3[] = [];
+      for (const lod of ["high", "medium", "low"] as const) {
+        const model = createAppleTreeGeometry(lod, seed);
+        const bounds = verifyGeometry(model, limits[lod]);
+        expect(bounds.min.y).toBeCloseTo(0, 4);
+        expect(bounds.max.y).toBeGreaterThan(2.7);
+        expect(bounds.max.y).toBeLessThan(3.05);
+        expect(
+          Math.max(Math.abs(bounds.min.x), bounds.max.x, Math.abs(bounds.min.z), bounds.max.z),
+        ).toBeLessThan(1.19);
+        const colors = model.getAttribute("color");
+        expect(
+          Array.from({ length: colors.count }, (_, i) => i).some(
+            (i) =>
+              colors.getX(i) > 0.3 &&
+              colors.getX(i) > colors.getY(i) * 2 &&
+              colors.getX(i) > colors.getZ(i) * 2,
+          ),
+        ).toBe(true);
+        counts.push(triangleCount(model));
+        boxes.push(bounds.clone());
+        model.dispose();
+      }
+      expect(counts[0]).toBeGreaterThan(counts[1]);
+      expect(counts[1]).toBeGreaterThan(counts[2]);
+      for (const box of boxes.slice(1)) {
+        expect(
+          box.getCenter(new THREE.Vector3()).distanceTo(boxes[0].getCenter(new THREE.Vector3())),
+        ).toBeLessThan(0.18);
+        expect(
+          box.getSize(new THREE.Vector3()).distanceTo(boxes[0].getSize(new THREE.Vector3())),
+        ).toBeLessThan(0.42);
+      }
+    }
+  });
+
+  it("uses deterministic apple geometry for the same orchard seed", () => {
+    const a = createAppleTreeGeometry("high", 3);
+    const b = createAppleTreeGeometry("high", 3);
+    const c = createAppleTreeGeometry("high", 4);
+    expect(a.getAttribute("position").array).toEqual(b.getAttribute("position").array);
+    expect(a.getAttribute("position").array).not.toEqual(c.getAttribute("position").array);
+    a.dispose();
+    b.dispose();
+    c.dispose();
+  });
+
   it("keeps barn footprint, ridge and door axis, and garden house silhouette", () => {
     const barn = createBarnGeometry("#ab5f41", "#6d3d30");
     const bbox = verifyGeometry(barn, 1300);
@@ -57,6 +111,50 @@ describe("original environment geometry", () => {
     expect(box.max.z).toBeLessThan(2.7);
     expect(box.max.y).toBeLessThan(4.05);
     lodge.dispose();
+  });
+
+  it("keeps the orchard greenhouse entrance genuinely open in all three LODs", () => {
+    const counts: number[] = [];
+    for (const lod of ["high", "medium", "low"] as const) {
+      const model = createGreenhouseGeometry(lod);
+      const bounds = verifyGeometry(model.frame, 950)
+        .clone()
+        .union(verifyGeometry(model.glass, 120));
+      expect(bounds.min.y).toBeCloseTo(0, 4);
+      expect(bounds.max.y).toBeGreaterThan(2.85);
+      expect(bounds.max.y).toBeLessThan(2.95);
+      expect(bounds.min.x).toBeGreaterThan(-2.16);
+      expect(bounds.max.x).toBeLessThan(2.16);
+      expect(bounds.min.z).toBeGreaterThan(-1.66);
+      expect(bounds.max.z).toBeLessThan(1.66);
+      // Direct mesh ray oracle independent of collision metadata. At door height
+      // the centered entrance must remain passable through the front face.
+      const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+      const meshes = [new THREE.Mesh(model.frame, material), new THREE.Mesh(model.glass, material)];
+      for (const mesh of meshes) mesh.updateMatrixWorld(true);
+      for (const x of [-0.34, 0, 0.34]) {
+        const ray = new THREE.Raycaster(
+          new THREE.Vector3(x, 1, 3),
+          new THREE.Vector3(0, 0, -1),
+          0,
+          3,
+        );
+        expect(ray.intersectObjects(meshes, false)).toEqual([]);
+      }
+      const glazedPane = new THREE.Raycaster(
+        new THREE.Vector3(1.2, 1.3, 3),
+        new THREE.Vector3(0, 0, -1),
+        0,
+        3,
+      );
+      expect(glazedPane.intersectObject(meshes[1], false).length).toBeGreaterThan(0);
+      counts.push(triangleCount(model.frame) + triangleCount(model.glass));
+      model.frame.dispose();
+      model.glass.dispose();
+      material.dispose();
+    }
+    expect(counts[0]).toBeGreaterThan(counts[1]);
+    expect(counts[1]).toBeGreaterThan(counts[2]);
   });
 
   it("produces a detailed but bounded tulip model with two material batches", () => {

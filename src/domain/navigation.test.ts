@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { clampPositionToBounds, findNearestNodeId, findShortestPath } from "./navigation";
 import type { NavigationNode } from "./model";
 

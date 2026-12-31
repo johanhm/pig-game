@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { worldLevels } from "../../content/worldContent";
 import { createVehicleStateMap } from "../shared/vehicleState";
 import { stepVehicle, type VehicleControls } from "./vehicleDynamics";

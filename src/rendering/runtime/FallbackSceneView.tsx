@@ -5,7 +5,9 @@ import type {
   VehicleEngineState,
   WorldInteractable,
   WorldLevelConfig,
+  WorldVehiclePose,
 } from "../../domain/model";
+import type { OpenWorldRenderView } from "../../domain/world/types";
 import { useEffect, useState } from "react";
 import {
   applyYawToOffset,
@@ -19,6 +21,9 @@ import { toVectorLike, vec3 } from "../shared/math";
 
 export function FallbackSceneView({
   scene,
+  worldView,
+  worldVehicle,
+  onWorldVehicleChange,
   character,
   interactables,
   onInteractable,
@@ -28,6 +33,9 @@ export function FallbackSceneView({
   onRevealReady,
 }: {
   scene: WorldLevelConfig;
+  worldView: OpenWorldRenderView;
+  worldVehicle: WorldVehiclePose | null;
+  onWorldVehicleChange: (position: Vector3Like, vehicle: WorldVehiclePose) => void;
   character: PlayerCharacter;
   interactables: WorldInteractable[];
   onInteractable: (interactable: WorldInteractable) => void;
@@ -42,7 +50,9 @@ export function FallbackSceneView({
     }
   }, [onRevealReady, scene.kind]);
 
-  const [activeVehicleId, setActiveVehicleId] = useState<string | null>(null);
+  const [activeVehicleId, setActiveVehicleId] = useState<string | null>(
+    worldVehicle?.occupied ? (scene.vehicleActors?.[0]?.id ?? null) : null,
+  );
   const [jumpMessage, setJumpMessage] = useState<string | null>(null);
   const [vehicleStates, setVehicleStates] = useState<Record<string, VehicleActorState>>(() =>
     createVehicleStateMap(scene.vehicleActors),
@@ -65,9 +75,15 @@ export function FallbackSceneView({
     });
   }, [activeVehicleId, onVehicleAudioChange]);
 
-  const sortedInteractables = [...interactables].sort((left, right) =>
-    left.label.localeCompare(right.label),
+  const regionId = worldView.currentRegionId;
+  const localInteractions = new Set(
+    worldView.interactionBindings
+      .filter((binding) => binding.regionId === regionId)
+      .map((binding) => binding.interactableId),
   );
+  const sortedInteractables = interactables
+    .filter((item) => localInteractions.has(item.id) || item.interactionType === "vehicle")
+    .sort((left, right) => left.label.localeCompare(right.label));
   const activeVehicle =
     scene.vehicleActors?.find((vehicle) => vehicle.id === activeVehicleId) ?? null;
 
@@ -109,7 +125,7 @@ export function FallbackSceneView({
       reverseLightAmount: action === "reverse" ? 1 : 0,
     };
 
-    onPlayerPositionChange(scene.sceneId, clamped);
+    onWorldVehicleChange(clamped, { position: clamped, rotationY: nextRotation, occupied: true });
     onVehicleAudioChange?.({
       active: true,
       speedNormalized: action === "reverse" ? 0.18 : action === "handbrake" ? 0.46 : 0.34,
@@ -139,7 +155,7 @@ export function FallbackSceneView({
           Reveal-laget kor som en liten fallback-scen. Overlayn fortsatter nar Onki ar redo.
         </p>
       ) : null}
-      {activeVehicle ? (
+      {scene.kind === "reveal" || scene.kind === "toilet" ? null : activeVehicle ? (
         <div className="world-fallback-actions">
           <button
             type="button"
@@ -196,7 +212,12 @@ export function FallbackSceneView({
                     scene.bounds,
                   )
                 : activeVehicle.position;
-              onPlayerPositionChange(scene.sceneId, exitPosition);
+              if (currentVehicleState)
+                onWorldVehicleChange(exitPosition, {
+                  position: toVectorLike(currentVehicleState.position),
+                  rotationY: currentVehicleState.rotationY,
+                  occupied: false,
+                });
               setActiveVehicleId(null);
               onVehicleAudioChange?.(inactiveVehicleEngineState);
             }}
@@ -213,10 +234,48 @@ export function FallbackSceneView({
           >
             Hoppa
           </button>
+          {worldView.regions
+            .filter((region) => region.id !== regionId)
+            .map((region) => (
+              <button
+                type="button"
+                className="world-action-button"
+                key={region.id}
+                data-region-id={region.id}
+                onClick={() =>
+                  onPlayerPositionChange(scene.sceneId, {
+                    x: region.origin.x + region.localScene.spawnPosition.x,
+                    y: 0,
+                    z: region.origin.z + region.localScene.spawnPosition.z,
+                  })
+                }
+              >
+                {region.id === "tulpanfarmen"
+                  ? "Besok Tulpanfarmen"
+                  : `Res till ${region.localScene.title.replace(" i 3D", "")}`}
+              </button>
+            ))}
+          {regionId ? (
+            <button
+              type="button"
+              className="world-action-button"
+              onClick={() => {
+                const region = worldView.regions.find((region) => region.id === regionId)!;
+                onPlayerPositionChange(scene.sceneId, {
+                  x: region.origin.x,
+                  y: 0,
+                  z: region.bounds.maxZ + 3,
+                });
+              }}
+            >
+              Ga genom grinden
+            </button>
+          ) : null}
           {sortedInteractables.length > 0 ? (
             sortedInteractables.map((interactable) => (
               <button
                 key={interactable.id}
+                data-interactable-id={interactable.id}
                 type="button"
                 className="world-action-button"
                 onClick={() => {
@@ -227,6 +286,11 @@ export function FallbackSceneView({
 
                     if (vehicle) {
                       setActiveVehicleId(vehicle.id);
+                      onWorldVehicleChange(vehicle.position, {
+                        position: vehicle.position,
+                        rotationY: vehicle.rotationY,
+                        occupied: true,
+                      });
                     }
                   }
 

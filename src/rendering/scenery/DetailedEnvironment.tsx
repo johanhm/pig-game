@@ -2,8 +2,11 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import {
   createBarnGeometry,
+  createAppleTreeGeometry,
+  type EnvironmentLod,
   createGroundGeometry,
   createGardenHouseGeometry,
+  createGreenhouseGeometry,
   createTreeGeometry,
   createTulipBloomGeometry,
   createTulipFoliageGeometry,
@@ -41,6 +44,50 @@ export function DetailedTreeBody({ kind, seed }: { kind: "spruce" | "birch"; see
     <mesh geometry={geometry} castShadow receiveShadow>
       <meshStandardMaterial vertexColors roughness={0.95} side={THREE.DoubleSide} />
     </mesh>
+  );
+}
+
+export function DetailedAppleTreeBody({
+  seed,
+  lod = "high",
+}: {
+  seed: number;
+  lod?: EnvironmentLod;
+}) {
+  const geometry = useMemo(() => createAppleTreeGeometry(lod, seed), [lod, seed]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  return (
+    <mesh geometry={geometry} castShadow={lod !== "low"} receiveShadow>
+      <meshStandardMaterial vertexColors roughness={0.92} />
+    </mesh>
+  );
+}
+
+export function DetailedGreenhouseBody({ lod = "high" }: { lod?: EnvironmentLod }) {
+  const geometry = useMemo(() => createGreenhouseGeometry(lod), [lod]);
+  useEffect(
+    () => () => {
+      geometry.frame.dispose();
+      geometry.glass.dispose();
+    },
+    [geometry],
+  );
+  return (
+    <>
+      <mesh geometry={geometry.frame} castShadow={lod !== "low"} receiveShadow>
+        <meshStandardMaterial vertexColors roughness={0.86} />
+      </mesh>
+      <mesh geometry={geometry.glass}>
+        <meshStandardMaterial
+          vertexColors
+          transparent
+          opacity={0.28}
+          depthWrite={false}
+          roughness={0.22}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+    </>
   );
 }
 

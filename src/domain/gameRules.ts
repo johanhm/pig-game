@@ -1,10 +1,38 @@
-import type { FarmCase, GameAction, GameState, SaveData, SceneId, WorldLevelConfig } from "./model";
+import {
+  createDetectiveProgress,
+  inspectEvidence,
+  interviewEvidence,
+  getAvailableInterviews,
+  submitDeduction,
+  migrateLegacyDetectiveProgress,
+  type CampaignDefinition,
+} from "./detective";
+import type {
+  FarmCase,
+  GameAction,
+  GameState,
+  SaveData,
+  SceneId,
+  WorldLevelConfig,
+  Vector3Like,
+  WorldRegionId,
+} from "./model";
 
 /** Read-only content lookup port. The domain never imports a concrete catalog. */
 export interface GameCatalog {
   caseIds: readonly string[];
+  campaign: CampaignDefinition;
+  interactionTarget(
+    sceneId: SceneId,
+    targetId: string,
+    interactableId?: string,
+  ): { position: Vector3Like; radius: number; requiresMagnifier?: boolean } | undefined;
+  worldLocation(
+    position: Vector3Like,
+    previousRegion?: WorldRegionId | null,
+  ): { position: Vector3Like; regionId: WorldRegionId | null; sceneId: SceneId };
+  legacyWorldPosition(sceneId: SceneId, position?: Vector3Like): Vector3Like;
   getFarmCaseById(caseId: string): FarmCase | null;
-  getNextCaseId(caseId: string): string | null;
   getWorldLevelById(sceneId: SceneId): WorldLevelConfig | null;
   getCaseSceneIds(caseId: string): { farm: SceneId; toilet: SceneId; reveal: SceneId } | null;
 }
@@ -12,9 +40,15 @@ export interface GameCatalog {
 const overworldSceneId: SceneId = "overworld";
 export function createGameRules(catalog: GameCatalog) {
   const allCaseIds = [...catalog.caseIds];
-  const { getFarmCaseById, getNextCaseId, getWorldLevelById, getCaseSceneIds } = catalog;
+  const { getFarmCaseById, getWorldLevelById, getCaseSceneIds } = catalog;
 
   const defaultGameState: GameState = {
+    worldPosition: catalog.legacyWorldPosition("overworld"),
+    worldRegionId: null,
+    worldVehicle: null,
+    detective: createDetectiveProgress(),
+    deductionIssues: [],
+    pendingStoryStageId: null,
     screen: "landing",
     activeSceneId: null,
     selectedCharacterId: null,
@@ -42,10 +76,6 @@ export function createGameRules(catalog: GameCatalog) {
     return [...new Set(values)];
   }
 
-  function hasSolvedAllCases(solvedCaseIds: string[]) {
-    return allCaseIds.every((caseId) => solvedCaseIds.includes(caseId));
-  }
-
   function mergeSceneDiscovery(state: GameState, sceneId: SceneId, interactableId: string) {
     return {
       ...state.discoveredInteractablesByScene,
@@ -67,7 +97,30 @@ export function createGameRules(catalog: GameCatalog) {
     const solvedCaseIds = uniqueStrings(
       saveData.solvedCaseIds.filter((id) => allCaseIds.includes(id)),
     );
-    const allSolved = hasSolvedAllCases(solvedCaseIds);
+    const legacy = migrateLegacyDetectiveProgress(
+      catalog.campaign,
+      solvedCaseIds,
+      saveData.cluesByCase,
+    );
+    const present = saveData.detective;
+    const detective = present
+      ? {
+          completedStageIds: catalog.campaign.stages
+            .filter((stage) => present.completedStageIds.includes(stage.id))
+            .map((stage) => stage.id),
+          evidenceIds: uniqueStrings(
+            present.evidenceIds.filter((id) =>
+              catalog.campaign.evidence.some((card) => card.id === id),
+            ),
+          ),
+          attempts: present.attempts,
+        }
+      : legacy;
+    const pendingStoryStageId =
+      saveData.pendingStoryStageId &&
+      detective.completedStageIds.includes(saveData.pendingStoryStageId)
+        ? saveData.pendingStoryStageId
+        : null;
     const checkpointScene = saveData.checkpoint.activeSceneId;
     let safeLevel = checkpointScene ? getWorldLevelById(checkpointScene) : null;
     let pendingToilet: GameState["pendingToilet"] = null;
@@ -100,16 +153,44 @@ export function createGameRules(catalog: GameCatalog) {
       !!safeLevel.cutscene &&
       !saveData.seenCutsceneIds.includes(safeLevel.cutscene.id);
     if (safeLevel?.kind === "reveal" && !unfinishedReveal) safeLevel = null;
-    const safeScreen: GameState["screen"] =
-      allSolved && !unfinishedReveal ? "finale" : (safeLevel?.kind ?? "overworld");
 
+    const farmId = safeLevel?.farmCaseId;
+    const legacyScene =
+      farmId && safeLevel?.kind !== "farm"
+        ? (getCaseSceneIds(farmId)?.farm ?? overworldSceneId)
+        : (safeLevel?.sceneId ?? overworldSceneId);
+    const location = catalog.worldLocation(
+      saveData.version === 3 && saveData.worldPosition
+        ? saveData.worldPosition
+        : catalog.legacyWorldPosition(legacyScene, saveData.playerPositionsByScene[legacyScene]),
+    );
+    const safeScreen: GameState["screen"] = unfinishedReveal
+      ? "reveal"
+      : pendingToilet
+        ? "toilet"
+        : location.regionId
+          ? "farm"
+          : "overworld";
+    const logicalScene =
+      safeScreen === "reveal" || safeScreen === "toilet"
+        ? (safeLevel?.sceneId ?? overworldSceneId)
+        : location.sceneId;
+    const vehicle = saveData.worldVehicle;
     return {
+      detective,
+      deductionIssues: [],
+      pendingStoryStageId,
+      worldPosition: location.position,
+      worldRegionId: location.regionId,
+      worldVehicle: vehicle
+        ? { ...vehicle, position: catalog.worldLocation(vehicle.position).position }
+        : null,
       screen: safeScreen,
-      activeSceneId: safeScreen === "finale" ? null : (safeLevel?.sceneId ?? overworldSceneId),
+      activeSceneId: logicalScene,
       selectedCharacterId: saveData.selectedCharacterId,
       currentCaseId:
         safeScreen === "farm" || safeScreen === "toilet" || safeScreen === "reveal"
-          ? (safeLevel?.farmCaseId ?? null)
+          ? (getWorldLevelById(logicalScene)?.farmCaseId ?? null)
           : null,
       unlockedCaseIds: [...allCaseIds],
       solvedCaseIds,
@@ -126,6 +207,28 @@ export function createGameRules(catalog: GameCatalog) {
       audioEnabled: saveData.audioEnabled,
       magnifierEnabled: safeScreen === "farm" && saveData.magnifierEnabled,
     };
+  }
+
+  function canInteract(
+    state: GameState,
+    sceneId: SceneId,
+    targetId: string,
+    interactableId?: string,
+  ) {
+    if (
+      (state.screen !== "farm" && state.screen !== "overworld") ||
+      state.activeSceneId !== sceneId
+    )
+      return false;
+    const target = catalog.interactionTarget(sceneId, targetId, interactableId);
+    if (!target) return false;
+    return (
+      Math.hypot(
+        target.position.x - state.worldPosition.x,
+        target.position.z - state.worldPosition.z,
+      ) <=
+      target.radius + 0.8
+    );
   }
 
   function gameReducer(state: GameState, action: GameAction): GameState {
@@ -145,118 +248,219 @@ export function createGameRules(catalog: GameCatalog) {
           audioEnabled: state.audioEnabled,
         };
 
-      case "enterScene": {
-        const level = getWorldLevelById(action.sceneId);
-        if (
-          !level ||
-          level.kind !== action.screen ||
-          (level.farmCaseId ?? null) !== (action.caseId ?? null)
-        ) {
+      case "moveInWorld": {
+        if (state.screen !== "farm" && state.screen !== "overworld") return state;
+        if (![action.position.x, action.position.y, action.position.z].every(Number.isFinite))
           return state;
-        }
+        const location = catalog.worldLocation(action.position, state.worldRegionId);
+        const logical = getWorldLevelById(location.sceneId);
         return {
           ...state,
-          screen: action.screen,
-          activeSceneId: action.sceneId,
-          currentCaseId: action.caseId ?? null,
-          lastDialogue: null,
-          recentSolvedCaseId: null,
-          pendingToilet: action.screen === "toilet" ? state.pendingToilet : null,
+          worldPosition: location.position,
+          worldRegionId: location.regionId,
+          worldVehicle: action.vehicle
+            ? {
+                ...action.vehicle,
+                position: catalog.worldLocation(action.vehicle.position).position,
+              }
+            : state.worldVehicle,
+          screen: location.regionId ? "farm" : "overworld",
+          activeSceneId: location.sceneId,
+          currentCaseId: logical?.farmCaseId ?? null,
+          lastDialogue: location.regionId === state.worldRegionId ? state.lastDialogue : null,
+          magnifierEnabled: !!location.regionId && state.magnifierEnabled,
         };
       }
-
-      case "returnToOverworld":
-        return {
-          ...state,
-          screen: "overworld",
-          activeSceneId: overworldSceneId,
-          currentCaseId: null,
-          lastDialogue: null,
-          pendingToilet: null,
-          recentSolvedCaseId: null,
-          magnifierEnabled: false,
-        };
-
-      case "setPlayerPosition":
-        if (
-          state.activeSceneId !== action.sceneId ||
-          ![action.position.x, action.position.y, action.position.z].every(Number.isFinite)
-        ) {
+      case "inspectEvidence": {
+        if (!canInteract(state, action.sceneId, action.targetId, action.interactableId))
           return state;
-        }
+        const physical = catalog.interactionTarget(
+          action.sceneId,
+          action.targetId,
+          action.interactableId,
+        );
+        if (physical?.requiresMagnifier && !state.magnifierEnabled)
+          return {
+            ...state,
+            lastDialogue: {
+              caseId: state.currentCaseId,
+              npcId: action.interactableId,
+              lines: [
+                {
+                  speaker: "Spaning",
+                  text: "Du behöver förstoringsglaset; detaljerna är för smutsiga utan forstoringsglaset.",
+                  tone: "system",
+                },
+              ],
+            },
+          };
+        const progress = inspectEvidence(
+          catalog.campaign,
+          state.detective,
+          action.sceneId,
+          action.targetId,
+        );
+        const newCards = catalog.campaign.evidence.filter(
+          (card) =>
+            progress.evidenceIds.includes(card.id) &&
+            !state.detective.evidenceIds.includes(card.id),
+        );
+        const previouslyFound = catalog.campaign.evidence.filter(
+          (card) =>
+            card.discovery.kind === "inspect" &&
+            card.discovery.targetId === action.targetId &&
+            card.discovery.sceneId === action.sceneId &&
+            state.detective.evidenceIds.includes(card.id),
+        );
+        const cards = newCards.length ? newCards : previouslyFound;
         return {
           ...state,
-          playerPositionsByScene: {
-            ...state.playerPositionsByScene,
-            [action.sceneId]: action.position,
-          },
-        };
-
-      case "inspectClue": {
-        if (
-          state.screen !== "farm" ||
-          state.activeSceneId !== action.sceneId ||
-          state.currentCaseId !== action.caseId ||
-          !getFarmCaseById(action.caseId)?.clues.some((clue) => clue.id === action.clueId)
-        )
-          return state;
-        const existingClues = state.cluesByCase[action.caseId] ?? [];
-
-        return {
-          ...state,
-          cluesByCase: {
-            ...state.cluesByCase,
-            [action.caseId]: uniqueStrings([...existingClues, action.clueId]),
-          },
-          discoveredInteractablesByScene: mergeSceneDiscovery(
-            state,
-            action.sceneId,
-            action.interactableId,
-          ),
+          detective: progress,
+          discoveredInteractablesByScene: cards.length
+            ? mergeSceneDiscovery(state, action.sceneId, action.interactableId)
+            : state.discoveredInteractablesByScene,
           lastDialogue: {
-            caseId: action.caseId,
+            caseId: state.currentCaseId,
             npcId: action.interactableId,
-            lines: action.lines,
+            lines: cards.length
+              ? cards.map((card) => ({ speaker: card.title, text: card.text, tone: "system" }))
+              : [
+                  {
+                    speaker: "Spaning",
+                    text: "Det finns inget nytt fynd här i den pågående utredningen.",
+                    tone: "system",
+                  },
+                ],
           },
         };
       }
-
-      case "talkToNpc": {
-        if (
-          state.screen !== "farm" ||
-          state.activeSceneId !== action.sceneId ||
-          state.currentCaseId !== action.caseId ||
-          !getFarmCaseById(action.caseId)?.npcs.some((npc) => npc.id === action.npcId)
-        )
-          return state;
-        const existingClues = state.cluesByCase[action.caseId] ?? [];
-        const existingNpcs = state.talkedToByCase[action.caseId] ?? [];
-
+      case "openInterview": {
+        if (!canInteract(state, action.sceneId, action.npcId, action.interactableId)) return state;
+        const npc = getWorldLevelById(action.sceneId)?.npcActors.find(
+          (actor) => actor.npcId === action.npcId,
+        );
+        if (!npc) return state;
         return {
           ...state,
-          cluesByCase: {
-            ...state.cluesByCase,
-            [action.caseId]: uniqueStrings([...existingClues, ...action.revealClueIds]),
-          },
-          talkedToByCase: {
-            ...state.talkedToByCase,
-            [action.caseId]: uniqueStrings([...existingNpcs, action.npcId]),
-          },
+          talkedToByCase: state.currentCaseId
+            ? {
+                ...state.talkedToByCase,
+                [state.currentCaseId]: uniqueStrings([
+                  ...(state.talkedToByCase[state.currentCaseId] ?? []),
+                  action.npcId,
+                ]),
+              }
+            : state.talkedToByCase,
           discoveredInteractablesByScene: mergeSceneDiscovery(
             state,
             action.sceneId,
             action.interactableId,
           ),
           lastDialogue: {
-            caseId: action.caseId,
+            caseId: state.currentCaseId,
             npcId: action.npcId,
-            lines: action.lines,
+            lines: [
+              {
+                speaker: npc.displayName,
+                text: getAvailableInterviews(
+                  catalog.campaign,
+                  state.detective,
+                  action.sceneId,
+                  action.npcId,
+                ).length
+                  ? "Vad vill du fråga om?"
+                  : "Jag har inget mer att tillägga i den här utredningen just nu.",
+                tone: "npc",
+              },
+            ],
           },
         };
       }
-
+      case "interviewEvidence": {
+        if (
+          !canInteract(state, action.sceneId, action.npcId) ||
+          state.lastDialogue?.npcId !== action.npcId
+        )
+          return state;
+        const interview = getAvailableInterviews(
+          catalog.campaign,
+          state.detective,
+          action.sceneId,
+          action.npcId,
+        ).find((entry) => entry.id === action.interviewId);
+        if (!interview) return state;
+        const detective = interviewEvidence(
+          catalog.campaign,
+          state.detective,
+          action.sceneId,
+          action.npcId,
+          action.interviewId,
+        );
+        return {
+          ...state,
+          detective,
+          lastDialogue: {
+            caseId: state.currentCaseId,
+            npcId: action.npcId,
+            lines: [
+              { speaker: "Fråga", text: interview.prompt, tone: "player" },
+              { speaker: interview.speaker, text: interview.text, tone: "npc" },
+            ],
+          },
+        };
+      }
+      case "submitDeduction": {
+        if (
+          state.screen === "landing" ||
+          state.screen === "reveal" ||
+          state.screen === "toilet" ||
+          state.screen === "finale" ||
+          state.pendingStoryStageId
+        )
+          return state;
+        const result = submitDeduction(catalog.campaign, state.detective, action.submission);
+        if (!result.accepted)
+          return {
+            ...state,
+            detective: result.progress,
+            deductionIssues: result.issues,
+            stats: {
+              ...state.stats,
+              wrongGuesses:
+                state.stats.wrongGuesses +
+                (result.progress.attempts > state.detective.attempts ? 1 : 0),
+            },
+          };
+        const completed = result.completedStageId;
+        const farm = getFarmCaseById(completed);
+        const scenes = farm ? getCaseSceneIds(completed) : null;
+        if (farm && scenes)
+          return {
+            ...state,
+            detective: result.progress,
+            deductionIssues: [],
+            screen: "reveal",
+            activeSceneId: scenes.reveal,
+            currentCaseId: completed,
+            solvedCaseIds: uniqueStrings([...state.solvedCaseIds, completed]),
+            recentSolvedCaseId: completed,
+            lastDialogue: null,
+            magnifierEnabled: false,
+          };
+        return {
+          ...state,
+          detective: result.progress,
+          deductionIssues: [],
+          pendingStoryStageId: completed,
+          lastDialogue: null,
+        };
+      }
+      case "dismissStoryReveal": {
+        if (!state.pendingStoryStageId) return state;
+        return { ...state, pendingStoryStageId: null };
+      }
       case "showSystemDialogue":
-        if (state.activeSceneId !== action.sceneId) return state;
+        if (state.screen === "landing" || state.screen === "finale") return state;
         return {
           ...state,
           lastDialogue: {
@@ -284,62 +488,6 @@ export function createGameRules(catalog: GameCatalog) {
             caseId: action.caseId,
             npcId: action.observationId,
             lines: action.lines,
-          },
-        };
-      }
-
-      case "inspectHideout": {
-        if (
-          state.screen !== "farm" ||
-          state.activeSceneId !== action.sceneId ||
-          state.currentCaseId !== action.caseId
-        ) {
-          return state;
-        }
-
-        const farmCase = getFarmCaseById(action.caseId);
-        const caseScenes = getCaseSceneIds(action.caseId);
-        if (!farmCase || !farmCase.hideouts.some((hideout) => hideout.id === action.hideoutId)) {
-          return state;
-        }
-        if (!caseScenes) {
-          return state;
-        }
-
-        if (farmCase.correctHideoutId === action.hideoutId) {
-          const nextCaseId = getNextCaseId(action.caseId);
-
-          return {
-            ...state,
-            screen: "reveal",
-            activeSceneId: caseScenes.reveal,
-            currentCaseId: action.caseId,
-            solvedCaseIds: uniqueStrings([...state.solvedCaseIds, action.caseId]),
-            unlockedCaseIds: nextCaseId
-              ? uniqueStrings([...state.unlockedCaseIds, nextCaseId])
-              : state.unlockedCaseIds,
-            pendingToilet: null,
-            recentSolvedCaseId: action.caseId,
-            lastDialogue: null,
-            magnifierEnabled: false,
-          };
-        }
-
-        return {
-          ...state,
-          screen: "toilet",
-          activeSceneId: caseScenes.toilet,
-          currentCaseId: action.caseId,
-          pendingToilet: {
-            caseId: action.caseId,
-            hideoutId: action.hideoutId,
-          },
-          recentSolvedCaseId: null,
-          lastDialogue: null,
-          magnifierEnabled: false,
-          stats: {
-            wrongGuesses: state.stats.wrongGuesses + 1,
-            toiletTrips: state.stats.toiletTrips + 1,
           },
         };
       }
@@ -379,13 +527,15 @@ export function createGameRules(catalog: GameCatalog) {
         )
           return state;
         const nextSeenCutsceneIds = uniqueStrings([...state.seenCutsceneIds, action.cutsceneId]);
-        const allSolved = hasSolvedAllCases(state.solvedCaseIds);
 
         return {
           ...state,
-          screen: allSolved ? "finale" : "overworld",
-          activeSceneId: allSolved ? null : overworldSceneId,
-          currentCaseId: null,
+          screen: state.worldRegionId ? "farm" : "overworld",
+          activeSceneId: catalog.worldLocation(state.worldPosition, state.worldRegionId).sceneId,
+          currentCaseId:
+            getWorldLevelById(
+              catalog.worldLocation(state.worldPosition, state.worldRegionId).sceneId,
+            )?.farmCaseId ?? null,
           lastDialogue: null,
           pendingToilet: null,
           recentSolvedCaseId: null,

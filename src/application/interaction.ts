@@ -1,6 +1,5 @@
 import type { GameAction, GameState, SoundEffect, WorldInteractable } from "../domain/model";
 import type { GameView } from "./gameView";
-import { buildClueDiscoveryLines, buildConversation, buildTrackDiscoveryLines } from "./selectors";
 
 export interface GameCommand {
   action: GameAction;
@@ -16,46 +15,19 @@ export function resolveWorldInteraction(
   view: GameView,
   interactable: WorldInteractable,
 ): GameCommand | undefined {
-  const { character, renderScene, activeCase, activeProgress } = view;
+  const { character, renderScene } = view;
   if (!character || !renderScene || interactable.sceneId !== renderScene.sceneId) {
     return;
   }
 
+  const binding = view.worldView?.interactionBindings.find(
+    (item) => item.interactableId === interactable.id,
+  );
+  const sceneId = binding?.legacySceneId ?? state.activeSceneId ?? "overworld";
+
   switch (interactable.interactionType) {
-    case "travel": {
-      if (interactable.caseId && !state.unlockedCaseIds.includes(interactable.caseId)) {
-        return command(
-          {
-            type: "showSystemDialogue",
-            sceneId: renderScene.sceneId,
-            dialogueId: interactable.id,
-            lines: [
-              {
-                speaker: interactable.label,
-                text: `${interactable.label} ar fortfarande last. Hitta Onki i den forra garden forst sa oppnas vagen hit.`,
-                tone: "system",
-              },
-            ],
-          },
-          "click",
-        );
-      }
-
-      if (interactable.destinationSceneId === "overworld") {
-        return command({ type: "returnToOverworld" }, "travel");
-      }
-
-      if (!interactable.destinationSceneId) return undefined;
-      return command(
-        {
-          type: "enterScene",
-          screen: "farm",
-          sceneId: interactable.destinationSceneId,
-          caseId: interactable.caseId ?? null,
-        },
-        "travel",
-      );
-    }
+    case "travel":
+      return undefined; // Scenic gates are physical paths, never teleport commands.
 
     case "teaser": {
       const teaserLines =
@@ -99,7 +71,7 @@ export function resolveWorldInteraction(
       return command(
         {
           type: "showSystemDialogue",
-          sceneId: renderScene.sceneId,
+          sceneId,
           dialogueId: interactable.id,
           lines: teaserLines,
         },
@@ -107,109 +79,54 @@ export function resolveWorldInteraction(
       );
     }
 
-    case "clue": {
-      const clue = activeCase?.clues.find((item) => item.id === interactable.clueId);
-      if (!clue || !activeCase) {
-        return;
-      }
-
-      return command(
-        {
-          type: "inspectClue",
-          caseId: activeCase.id,
-          sceneId: renderScene.sceneId,
-          clueId: clue.id,
-          interactableId: interactable.id,
-          lines: buildClueDiscoveryLines(clue.title, clue.text),
-        },
-        "click",
-      );
-    }
-
+    case "clue":
     case "track": {
-      const clue = activeCase?.clues.find((item) => item.id === interactable.clueId);
-      if (!clue || !activeCase) {
-        return;
-      }
-
-      if (interactable.requiresMagnifier && !state.magnifierEnabled) {
-        return command(
-          {
-            type: "showSystemDialogue",
-            sceneId: renderScene.sceneId,
-            dialogueId: interactable.id,
-            lines: [
-              {
-                speaker: "Spaning",
-                text: `Du ser ${interactable.label.toLowerCase()}, men detaljerna ar for smutsiga utan forstoringsglaset.`,
-                tone: "system",
-              },
-              {
-                speaker: character.name,
-                text: "Dags att ga narmare med glaset pa.",
-                tone: "player",
-              },
-            ],
-          },
-          "click",
-        );
-      }
-
+      if (!interactable.clueId) return;
       return command(
         {
-          type: "inspectClue",
-          caseId: activeCase.id,
-          sceneId: renderScene.sceneId,
-          clueId: clue.id,
+          type: "inspectEvidence",
+          sceneId,
+          targetId: interactable.clueId,
           interactableId: interactable.id,
-          lines: buildTrackDiscoveryLines(clue.title, clue.text),
         },
         "click",
       );
     }
-
-    case "npc": {
-      const npc = activeCase?.npcs.find((item) => item.id === interactable.npcId);
-      if (!npc || !activeCase) {
-        return;
-      }
-
-      const hasTalkedBefore = activeProgress.talkedNpcIds.includes(npc.id);
-
-      return command(
-        {
-          type: "talkToNpc",
-          caseId: activeCase.id,
-          sceneId: renderScene.sceneId,
-          npcId: npc.id,
-          interactableId: interactable.id,
-          revealClueIds: hasTalkedBefore ? [] : npc.revealClueIds,
-          lines: buildConversation(character, npc, hasTalkedBefore),
-        },
-        "talk",
-      );
-    }
-
+    case "npc":
+      return interactable.npcId
+        ? command(
+            {
+              type: "openInterview",
+              sceneId,
+              npcId: interactable.npcId,
+              interactableId: interactable.id,
+            },
+            "talk",
+          )
+        : undefined;
     case "hideout":
-      if (!activeCase || !interactable.hideoutId) {
-        return;
-      }
-
       return command(
         {
-          type: "inspectHideout",
-          caseId: activeCase.id,
-          sceneId: renderScene.sceneId,
-          hideoutId: interactable.hideoutId,
+          type: "showSystemDialogue",
+          sceneId,
+          dialogueId: interactable.id,
+          lines: [
+            {
+              speaker: interactable.label,
+              text:
+                interactable.description +
+                " Samla belägg och pröva din hypotes i anteckningsboken.",
+              tone: "system",
+            },
+          ],
         },
-        interactable.hideoutId === activeCase.correctHideoutId ? "success" : "error",
+        "click",
       );
-
     case "vehicle":
       return command(
         {
           type: "showSystemDialogue",
-          sceneId: renderScene.sceneId,
+          sceneId,
           dialogueId: interactable.id,
           lines: [
             {

@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { farmCases, playerCharacters } from "./gameContent";
 import { getCaseSceneIds, playerAvatarConfigs, worldLevels } from "./worldContent";
 import { getFarmCaseById } from "../application/selectors";

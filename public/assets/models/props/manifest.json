@@ -1,0 +1,657 @@
+{
+  "schemaVersion": 1,
+  "library": "pig-game-props",
+  "assetUnits": "nominal-m",
+  "entries": [
+    {
+      "assetId": "prop.fence-rail",
+      "version": "1.0.0-prototype",
+      "label": "Weathered rail fence panel",
+      "category": "environment",
+      "provenance": {
+        "kind": "original-procedural",
+        "source": "scripts/assets/build-props.mjs",
+        "license": "LicenseRef-ProjectOriginal",
+        "authorship": "Pig Game project (original generated model; no external textures)"
+      },
+      "origin": { "pivot": "ground-center", "units": "nominal-m", "up": "+Y", "forward": "+Z" },
+      "localBounds": { "min": [-1.06, 0, -0.1], "max": [1.06, 1.0275, 0.115] },
+      "colliderOwner": "world",
+      "colliders": [{ "kind": "box", "center": [0, 0.52, 0], "halfExtents": [1.04, 0.52, 0.11] }],
+      "lods": [
+        {
+          "level": "high",
+          "source": "fence-rail.high.glb",
+          "sourceKind": "glb",
+          "triangleBudget": 1076,
+          "maxDrawCalls": 1,
+          "maxDistance": 18,
+          "sha256": "bd93f78ded91e7a2068445473859dff5e0cecd1f0332c02f478e1c8544320bf7",
+          "bytes": 33744,
+          "bounds": { "min": [-1.06, 0, -0.1], "max": [1.06, 1.0275, 0.115] }
+        },
+        {
+          "level": "medium",
+          "source": "fence-rail.medium.glb",
+          "sourceKind": "glb",
+          "triangleBudget": 84,
+          "maxDrawCalls": 1,
+          "maxDistance": 45,
+          "sha256": "18ad132764ac0c1061f17cf8ef3de63b0ad40c9f9a6646a2e89f260d0c84e660",
+          "bytes": 7916,
+          "bounds": { "min": [-1.06, 0, -0.1], "max": [1.06, 1.0275, 0.115] }
+        },
+        {
+          "level": "low",
+          "source": "fence-rail.low.glb",
+          "sourceKind": "glb",
+          "triangleBudget": 48,
+          "maxDrawCalls": 1,
+          "maxDistance": 120,
+          "sha256": "476fde572ef711c308057d8470cab8eb29eaed36ba6826cb54f971fac95ed4a0",
+          "bytes": 5088,
+          "bounds": { "min": [-1.04, 0, -0.085], "max": [1.04, 1, 0.095] }
+        }
+      ],
+      "materials": ["palette"],
+      "repeatable": true,
+      "placementNotes": "Repeat every 2 m, yaw by path; no slope by default."
+    },
+    {
+      "assetId": "prop.crate",
+      "version": "1.0.0-prototype",
+      "label": "Farm timber shipping crate",
+      "category": "environment",
+      "provenance": {
+        "kind": "original-procedural",
+        "source": "scripts/assets/build-props.mjs",
+        "license": "LicenseRef-ProjectOriginal",
+        "authorship": "Pig Game project (original generated model; no external textures)"
+      },
+      "origin": { "pivot": "ground-center", "units": "nominal-m", "up": "+Y", "forward": "+Z" },
+      "localBounds": { "min": [-0.405, 0, -0.352], "max": [0.405, 0.696, 0.352] },
+      "colliderOwner": "world",
+      "colliders": [{ "kind": "box", "center": [0, 0.35, 0], "halfExtents": [0.4, 0.35, 0.32] }],
+      "lods": [
+        {
+          "level": "high",
+          "source": "crate.high.glb",
+          "sourceKind": "glb",
+          "triangleBudget": 4420,
+          "maxDrawCalls": 1,
+          "maxDistance": 18,
+          "sha256": "561de3f477752a3d49ebcd85155b5063d4400ed9f3c0a67ecc341be17e73ad78",
+          "bytes": 122092,
+          "bounds": { "min": [-0.405, 0, -0.352], "max": [0.405, 0.696, 0.352] }
+        },
+        {
+          "level": "medium",
+          "source": "crate.medium.glb",
+          "sourceKind": "glb",
+          "triangleBudget": 420,
+          "maxDrawCalls": 1,
+          "maxDistance": 45,
+          "sha256": "b078b39df9dacdf5387b8b9229a7d2bec631875b06a23af9e18d426bac81409b",
+          "bytes": 34152,
+          "bounds": { "min": [-0.405, 0, -0.3445], "max": [0.405, 0.696, 0.3445] }
+        },
+        {
+          "level": "low",
+          "source": "crate.low.glb",
+          "sourceKind": "glb",
+          "triangleBudget": 12,
+          "maxDrawCalls": 1,
+          "maxDistance": 120,
+          "sha256": "5ed93f2822cfbb993e0086759f831c51ebc377146f6f121cefa74aea652c6be3",
+          "bytes": 2300,
+          "bounds": { "min": [-0.385, 0, -0.305], "max": [0.385, 0.68, 0.305] }
+        }
+      ],
+      "materials": ["palette"],
+      "repeatable": true,
+      "placementNotes": "Stack or place beside barn. Pivot on bottom."
+    },
+    {
+      "assetId": "prop.barrel",
+      "version": "1.0.0-prototype",
+      "label": "Oak barrel with iron hoops",
+      "category": "environment",
+      "provenance": {
+        "kind": "original-procedural",
+        "source": "scripts/assets/build-props.mjs",
+        "license": "LicenseRef-ProjectOriginal",
+        "authorship": "Pig Game project (original generated model; no external textures)"
+      },
+      "origin": { "pivot": "ground-center", "units": "nominal-m", "up": "+Y", "forward": "+Z" },
+      "localBounds": { "min": [-0.343, 0, -0.343], "max": [0.343, 0.9225, 0.355] },
+      "colliderOwner": "world",
+      "colliders": [{ "kind": "box", "center": [0, 0.46, 0], "halfExtents": [0.34, 0.46, 0.34] }],
+      "lods": [
+        {
+          "level": "high",
+          "source": "barrel.high.glb",
+          "sourceKind": "glb",
+          "triangleBudget": 4080,
+          "maxDrawCalls": 1,
+          "maxDistance": 18,
+          "sha256": "e8971f452fd372d4a4e72b095cfd4e9eaaaa801e3fb28ca01c174479d350be4f",
+          "bytes": 168276,
+          "bounds": { "min": [-0.343, 0, -0.343], "max": [0.343, 0.9225, 0.355] }
+        },
+        {
+          "level": "medium",
+          "source": "barrel.medium.glb",
+          "sourceKind": "glb",
+          "triangleBudget": 1584,
+          "maxDrawCalls": 1,
+          "maxDistance": 45,
+          "sha256": "29f67997591165c671673670b457673ac4b1d8f064493638022d0176dc48c2cc",
+          "bytes": 65312,
+          "bounds": { "min": [-0.343, 0, -0.343], "max": [0.343, 0.9225, 0.343] }
+        },
+        {
+          "level": "low",
+          "source": "barrel.low.glb",
+          "sourceKind": "glb",
+          "triangleBudget": 192,
+          "maxDrawCalls": 1,
+          "maxDistance": 120,
+          "sha256": "0f5076bdb77b9e3bc578f6d3af8002e61d4eb69f05afccce29acf675c0185cee",
+          "bytes": 7876,
+          "bounds": { "min": [-0.297047, 0, -0.343], "max": [0.297047, 0.91, 0.343] }
+        }
+      ],
+      "materials": ["palette"],
+      "repeatable": true,
+      "placementNotes": "Barns / pier / farmyard; rotatable."
+    },
+    {
+      "assetId": "prop.bench",
+      "version": "1.0.0-prototype",
+      "label": "Painted timber garden bench",
+      "category": "environment",
+      "provenance": {
+        "kind": "original-procedural",
+        "source": "scripts/assets/build-props.mjs",
+        "license": "LicenseRef-ProjectOriginal",
+        "authorship": "Pig Game project (original generated model; no external textures)"
+      },
+      "origin": { "pivot": "ground-center", "units": "nominal-m", "up": "+Y", "forward": "+Z" },
+      "localBounds": { "min": [-0.75, -0.000874, -0.311433], "max": [0.75, 0.90766, 0.255] },
+      "colliderOwner": "world",
+      "colliders": [{ "kind": "box", "center": [0, 0.44, 0], "halfExtents": [0.76, 0.44, 0.28] }],
+      "lods": [
+        {
+          "level": "high",
+          "source": "bench.high.glb",
+          "sourceKind": "glb",
+          "triangleBudget": 1668,
+          "maxDrawCalls": 1,
+          "maxDistance": 18,
+          "sha256": "1055b44cfb61a1c90e47a3399d91e05ff7a223b6f8ad0adc28c02341eee6782b",
+          "bytes": 51260,
+          "bounds": { "min": [-0.75, -0.000874, -0.311433], "max": [0.75, 0.90766, 0.255] }
+        },
+        {
+          "level": "medium",
+          "source": "bench.medium.glb",
+          "sourceKind": "glb",
+          "triangleBudget": 228,
+          "maxDrawCalls": 1,
+          "maxDistance": 45,
+          "sha256": "013ec2aff2904196fb6fb60cefa1f0bbd403da789d1d1da2fd0ab639734efd46",
+          "bytes": 15828,
+          "bounds": { "min": [-0.75, -0.001174, -0.311433], "max": [0.75, 0.90766, 0.255] }
+        },
+        {
+          "level": "low",
+          "source": "bench.low.glb",
+          "sourceKind": "glb",
+          "triangleBudget": 156,
+          "maxDrawCalls": 1,
+          "maxDistance": 120,
+          "sha256": "642e1f11408238df5e7300735c855f14f9de6cdfed46f6d5f4ed05ed3349a597",
+          "bytes": 11936,
+          "bounds": { "min": [-0.75, -0.001174, -0.311433], "max": [0.75, 0.90766, 0.255] }
+        }
+      ],
+      "materials": ["palette"],
+      "repeatable": true,
+      "placementNotes": "Face +Z; backrest at -Z; use as seating, not a platform."
+    },
+    {
+      "assetId": "prop.lantern",
+      "version": "1.0.0-prototype",
+      "label": "Signal lantern",
+      "category": "quest",
+      "provenance": {
+        "kind": "original-procedural",
+        "source": "scripts/assets/build-props.mjs",
+        "license": "LicenseRef-ProjectOriginal",
+        "authorship": "Pig Game project (original generated model; no external textures)"
+      },
+      "origin": { "pivot": "ground-center", "units": "nominal-m", "up": "+Y", "forward": "+Z" },
+      "localBounds": { "min": [-0.1815, -0.0005, -0.17], "max": [0.1815, 0.74, 0.17] },
+      "colliderOwner": "none",
+      "colliders": [],
+      "lods": [
+        {
+          "level": "high",
+          "source": "lantern.high.glb",
+          "sourceKind": "glb",
+          "triangleBudget": 1412,
+          "maxDrawCalls": 2,
+          "maxDistance": 18,
+          "sha256": "3520b75ddc0f50705ffe53ccf53aefcec4e50d2e34f3db569bbe5dd0b0ed061b",
+          "bytes": 39460,
+          "bounds": { "min": [-0.1815, -0.0005, -0.17], "max": [0.1815, 0.74, 0.17] }
+        },
+        {
+          "level": "medium",
+          "source": "lantern.medium.glb",
+          "sourceKind": "glb",
+          "triangleBudget": 252,
+          "maxDrawCalls": 2,
+          "maxDistance": 45,
+          "sha256": "062fccff2c441c208822f54783a37084a8bb05aa7121a5ce93486e66ca6bde0b",
+          "bytes": 15508,
+          "bounds": { "min": [-0.17, -0.0005, -0.17], "max": [0.17, 0.74, 0.17] }
+        },
+        {
+          "level": "low",
+          "source": "lantern.low.glb",
+          "sourceKind": "glb",
+          "triangleBudget": 120,
+          "maxDrawCalls": 1,
+          "maxDistance": 120,
+          "sha256": "4526eee6ee64eb7add39faeddfbbdb0ae4fe023a30181e5e148cd60ddd54b3e5",
+          "bytes": 9952,
+          "bounds": { "min": [-0.17, -0.0005, -0.17], "max": [0.17, 0.665, 0.17] }
+        }
+      ],
+      "materials": ["palette", "lantern-glow"],
+      "repeatable": false,
+      "placementNotes": "Place on table or hang via local socket [0,.69,0]. Emissive core, no runtime light cost."
+    },
+    {
+      "assetId": "prop.signpost",
+      "version": "1.0.0-prototype",
+      "label": "Two timber direction boards",
+      "category": "environment",
+      "provenance": {
+        "kind": "original-procedural",
+        "source": "scripts/assets/build-props.mjs",
+        "license": "LicenseRef-ProjectOriginal",
+        "authorship": "Pig Game project (original generated model; no external textures)"
+      },
+      "origin": { "pivot": "ground-center", "units": "nominal-m", "up": "+Y", "forward": "+Z" },
+      "localBounds": { "min": [-0.72, 0, -0.1], "max": [0.72, 1.72, 0.1] },
+      "colliderOwner": "world",
+      "colliders": [{ "kind": "box", "center": [0, 0.86, 0], "halfExtents": [0.09, 0.86, 0.09] }],
+      "lods": [
+        {
+          "level": "high",
+          "source": "signpost.high.glb",
+          "sourceKind": "glb",
+          "triangleBudget": 540,
+          "maxDrawCalls": 1,
+          "maxDistance": 18,
+          "sha256": "251c5add2d0391b030c11789ad8115327fd87ad1329e3d5cfe5f43e313fb234c",
+          "bytes": 23564,
+          "bounds": { "min": [-0.72, 0, -0.1], "max": [0.72, 1.72, 0.1] }
+        },
+        {
+          "level": "medium",
+          "source": "signpost.medium.glb",
+          "sourceKind": "glb",
+          "triangleBudget": 284,
+          "maxDrawCalls": 1,
+          "maxDistance": 45,
+          "sha256": "0960cea604f86f1d6444d62a99ed0548e31417f384c0b17f80e4a93e629a25ea",
+          "bytes": 15112,
+          "bounds": { "min": [-0.72, 0, -0.1], "max": [0.72, 1.72, 0.1] }
+        },
+        {
+          "level": "low",
+          "source": "signpost.low.glb",
+          "sourceKind": "glb",
+          "triangleBudget": 68,
+          "maxDrawCalls": 1,
+          "maxDistance": 120,
+          "sha256": "1a1a069396a9693789209d5ba56b023b19e6ecf57c00b2178ee83a15425665bb",
+          "bytes": 5752,
+          "bounds": { "min": [-0.72, 0, -0.1], "max": [0.72, 1.72, 0.1] }
+        }
+      ],
+      "materials": ["palette"],
+      "repeatable": true,
+      "placementNotes": "Text is provided by world UI; blank plaques have sockets."
+    },
+    {
+      "assetId": "prop.handcart",
+      "version": "1.0.0-prototype",
+      "label": "Rune’s two-wheel wooden handcart",
+      "category": "quest",
+      "provenance": {
+        "kind": "original-procedural",
+        "source": "scripts/assets/build-props.mjs",
+        "license": "LicenseRef-ProjectOriginal",
+        "authorship": "Pig Game project (original generated model; no external textures)"
+      },
+      "origin": { "pivot": "ground-center", "units": "nominal-m", "up": "+Y", "forward": "+Z" },
+      "localBounds": { "min": [-0.7, -0.002, -0.705], "max": [0.706, 0.8, 1.088] },
+      "colliderOwner": "world",
+      "colliders": [
+        { "kind": "box", "center": [0, 0.43, 0.09], "halfExtents": [0.77, 0.43, 1.02] }
+      ],
+      "lods": [
+        {
+          "level": "high",
+          "source": "handcart.high.glb",
+          "sourceKind": "glb",
+          "triangleBudget": 4228,
+          "maxDrawCalls": 1,
+          "maxDistance": 18,
+          "sha256": "807682f1975ab91f485c35c380fe916a9c98c5c1b9a0aaedd37f0cd036186a3b",
+          "bytes": 136780,
+          "bounds": { "min": [-0.7, -0.002, -0.705], "max": [0.706, 0.8, 1.088] }
+        },
+        {
+          "level": "medium",
+          "source": "handcart.medium.glb",
+          "sourceKind": "glb",
+          "triangleBudget": 1380,
+          "maxDrawCalls": 1,
+          "maxDistance": 45,
+          "sha256": "a40c9d6ec5af276106808d9b8290e967b663dced251664b949082d6c6a4acec3",
+          "bytes": 55608,
+          "bounds": { "min": [-0.7, -0.002, -0.705], "max": [0.706, 0.8, 1.088] }
+        },
+        {
+          "level": "low",
+          "source": "handcart.low.glb",
+          "sourceKind": "glb",
+          "triangleBudget": 684,
+          "maxDrawCalls": 1,
+          "maxDistance": 120,
+          "sha256": "95c71ce31c5c1bd89e8e09f68392b08f2d65a9a1ab74d75620ab6ea15ad184d2",
+          "bytes": 28816,
+          "bounds": { "min": [-0.7, 0.045159, -0.705], "max": [0.706, 0.8, 1.088] }
+        }
+      ],
+      "materials": ["palette"],
+      "repeatable": false,
+      "placementNotes": "Front positive Z, notch on right wheel. Static clue model, no rig."
+    },
+    {
+      "assetId": "prop.trophy",
+      "version": "1.0.0-prototype",
+      "label": "Gyllene trynet trophy",
+      "category": "quest",
+      "provenance": {
+        "kind": "original-procedural",
+        "source": "scripts/assets/build-props.mjs",
+        "license": "LicenseRef-ProjectOriginal",
+        "authorship": "Pig Game project (original generated model; no external textures)"
+      },
+      "origin": { "pivot": "ground-center", "units": "nominal-m", "up": "+Y", "forward": "+Z" },
+      "localBounds": { "min": [-0.272, 0, -0.175], "max": [0.272, 0.686862, 0.182] },
+      "colliderOwner": "none",
+      "colliders": [],
+      "lods": [
+        {
+          "level": "high",
+          "source": "trophy.high.glb",
+          "sourceKind": "glb",
+          "triangleBudget": 2420,
+          "maxDrawCalls": 1,
+          "maxDistance": 18,
+          "sha256": "4f42af7c61d1243399666170f82ed91c93e12242b789b76248932d5583776619",
+          "bytes": 64012,
+          "bounds": { "min": [-0.272, 0, -0.175], "max": [0.272, 0.686862, 0.182] }
+        },
+        {
+          "level": "medium",
+          "source": "trophy.medium.glb",
+          "sourceKind": "glb",
+          "triangleBudget": 808,
+          "maxDrawCalls": 1,
+          "maxDistance": 45,
+          "sha256": "f8f0a82787878e357cf8b954d4e99b2dbabbfb42362351ebe99aa0d047fc6bb5",
+          "bytes": 25240,
+          "bounds": { "min": [-0.272, 0, -0.175], "max": [0.272, 0.686862, 0.182] }
+        },
+        {
+          "level": "low",
+          "source": "trophy.low.glb",
+          "sourceKind": "glb",
+          "triangleBudget": 232,
+          "maxDrawCalls": 1,
+          "maxDistance": 120,
+          "sha256": "1fcd4512e8ac6043a235fbf97242f153d18b94222e84f63b1b61702a0973d910",
+          "bytes": 10552,
+          "bounds": { "min": [-0.21, 0, -0.175], "max": [0.21, 0.686862, 0.180392] }
+        }
+      ],
+      "materials": ["palette"],
+      "repeatable": false,
+      "placementNotes": "Display on plinth/table. Small pig snout and gold handles."
+    },
+    {
+      "assetId": "prop.evidence-tag",
+      "version": "1.0.0-prototype",
+      "label": "Tulip delivery tag",
+      "category": "quest",
+      "provenance": {
+        "kind": "original-procedural",
+        "source": "scripts/assets/build-props.mjs",
+        "license": "LicenseRef-ProjectOriginal",
+        "authorship": "Pig Game project (original generated model; no external textures)"
+      },
+      "origin": { "pivot": "ground-center", "units": "nominal-m", "up": "+Y", "forward": "+Z" },
+      "localBounds": { "min": [-0.085, 0, -0.006], "max": [0.085, 0.212, 0.024062] },
+      "colliderOwner": "none",
+      "colliders": [],
+      "lods": [
+        {
+          "level": "high",
+          "source": "evidence-tag.high.glb",
+          "sourceKind": "glb",
+          "triangleBudget": 400,
+          "maxDrawCalls": 1,
+          "maxDistance": 18,
+          "sha256": "682d97b8596e2a685e6ab558fbd2fcaf9ee658e2ae9c90f64491ff8e4f19bbc2",
+          "bytes": 13560,
+          "bounds": { "min": [-0.085, 0, -0.006], "max": [0.085, 0.212, 0.024062] }
+        },
+        {
+          "level": "medium",
+          "source": "evidence-tag.medium.glb",
+          "sourceKind": "glb",
+          "triangleBudget": 152,
+          "maxDrawCalls": 1,
+          "maxDistance": 45,
+          "sha256": "e6fa8c3e7c42a87a3f4dbbc5174b12eb264bcf940f55c45cca79116cc62b80f9",
+          "bytes": 7676,
+          "bounds": { "min": [-0.085, 0, -0.006], "max": [0.085, 0.212, 0.025] }
+        },
+        {
+          "level": "low",
+          "source": "evidence-tag.low.glb",
+          "sourceKind": "glb",
+          "triangleBudget": 56,
+          "maxDrawCalls": 1,
+          "maxDistance": 120,
+          "sha256": "349ea0bbc75d4fb9469d9e893efce2fd2a270e2ae98b19c327b058b25847a283",
+          "bytes": 5372,
+          "bounds": { "min": [-0.085, 0, -0.006], "max": [0.085, 0.2, 0.019] }
+        }
+      ],
+      "materials": ["palette"],
+      "repeatable": false,
+      "placementNotes": "Flat inspection-friendly tag; number supplied by clue UI, not embedded in model."
+    },
+    {
+      "assetId": "prop.apple",
+      "version": "1.0.0-prototype",
+      "label": "Red apple with green leaf",
+      "category": "quest",
+      "provenance": {
+        "kind": "original-procedural",
+        "source": "scripts/assets/build-props.mjs",
+        "license": "LicenseRef-ProjectOriginal",
+        "authorship": "Pig Game project (original generated model; no external textures)"
+      },
+      "origin": { "pivot": "ground-center", "units": "nominal-m", "up": "+Y", "forward": "+Z" },
+      "localBounds": { "min": [-0.116, 0, -0.116], "max": [0.116, 0.263349, 0.116] },
+      "colliderOwner": "none",
+      "colliders": [],
+      "lods": [
+        {
+          "level": "high",
+          "source": "apple.high.glb",
+          "sourceKind": "glb",
+          "triangleBudget": 372,
+          "maxDrawCalls": 1,
+          "maxDistance": 18,
+          "sha256": "84000aea51b59a00a5df6c0aa36f32f08a46383d54e47982bb14b1ae47ee85a0",
+          "bytes": 13268,
+          "bounds": { "min": [-0.116, 0, -0.116], "max": [0.116, 0.263349, 0.116] }
+        },
+        {
+          "level": "medium",
+          "source": "apple.medium.glb",
+          "sourceKind": "glb",
+          "triangleBudget": 228,
+          "maxDrawCalls": 1,
+          "maxDistance": 45,
+          "sha256": "e650c7c08cc3fd21b1be997a6c6e8d523fbd6f8c1b36e79a41ff7a94bb1ddf81",
+          "bytes": 8944,
+          "bounds": { "min": [-0.116, 0, -0.116], "max": [0.116, 0.263349, 0.116] }
+        },
+        {
+          "level": "low",
+          "source": "apple.low.glb",
+          "sourceKind": "glb",
+          "triangleBudget": 120,
+          "maxDrawCalls": 1,
+          "maxDistance": 120,
+          "sha256": "6768bce7406cf5ea4fa6fd4f1b0d7faddca34c4198a048130488f8d6da8e8820",
+          "bytes": 5700,
+          "bounds": { "min": [-0.100459, 0, -0.116], "max": [0.100459, 0.263349, 0.116] }
+        }
+      ],
+      "materials": ["palette"],
+      "repeatable": false,
+      "placementNotes": "Use standard scale for gameplay or enlarged inspection view. Not a collider."
+    },
+    {
+      "assetId": "prop.herring-tin",
+      "version": "1.0.0-prototype",
+      "label": "Open herring tin",
+      "category": "quest",
+      "provenance": {
+        "kind": "original-procedural",
+        "source": "scripts/assets/build-props.mjs",
+        "license": "LicenseRef-ProjectOriginal",
+        "authorship": "Pig Game project (original generated model; no external textures)"
+      },
+      "origin": { "pivot": "ground-center", "units": "nominal-m", "up": "+Y", "forward": "+Z" },
+      "localBounds": { "min": [-0.18, 0.0005, -0.161459], "max": [0.18, 0.281617, 0.1285] },
+      "colliderOwner": "none",
+      "colliders": [],
+      "lods": [
+        {
+          "level": "high",
+          "source": "herring-tin.high.glb",
+          "sourceKind": "glb",
+          "triangleBudget": 2012,
+          "maxDrawCalls": 1,
+          "maxDistance": 18,
+          "sha256": "355c4978dd50d7b779626d6ac0619ebc0fcba9e53f56de0612c4b563435eeece",
+          "bytes": 52356,
+          "bounds": { "min": [-0.18, 0.0005, -0.161459], "max": [0.18, 0.281617, 0.1285] }
+        },
+        {
+          "level": "medium",
+          "source": "herring-tin.medium.glb",
+          "sourceKind": "glb",
+          "triangleBudget": 560,
+          "maxDrawCalls": 1,
+          "maxDistance": 45,
+          "sha256": "fd178b2d8f411c6f9ab12f438e158e0bd1f562abc9132682a36a8d02cfb76987",
+          "bytes": 19728,
+          "bounds": { "min": [-0.18, 0.0005, -0.162594], "max": [0.18, 0.282752, 0.115] }
+        },
+        {
+          "level": "low",
+          "source": "herring-tin.low.glb",
+          "sourceKind": "glb",
+          "triangleBudget": 136,
+          "maxDrawCalls": 1,
+          "maxDistance": 120,
+          "sha256": "0f38dcf52100f2b1f6268cc1129bbc6038d73092d6ff8f334188bc6d5251979b",
+          "bytes": 8396,
+          "bounds": { "min": [-0.18, 0.0005, -0.162594], "max": [0.18, 0.282752, 0.115] }
+        }
+      ],
+      "materials": ["palette"],
+      "repeatable": false,
+      "placementNotes": "Place on table/bench. Open lid visibly distinguishes clue, no collider."
+    },
+    {
+      "assetId": "prop.blue-bag",
+      "version": "1.0.0-prototype",
+      "label": "Blue cloth satchel",
+      "category": "quest",
+      "provenance": {
+        "kind": "original-procedural",
+        "source": "scripts/assets/build-props.mjs",
+        "license": "LicenseRef-ProjectOriginal",
+        "authorship": "Pig Game project (original generated model; no external textures)"
+      },
+      "origin": { "pivot": "ground-center", "units": "nominal-m", "up": "+Y", "forward": "+Z" },
+      "localBounds": { "min": [-0.22, 0, -0.095], "max": [0.22, 0.494, 0.1425] },
+      "colliderOwner": "none",
+      "colliders": [],
+      "lods": [
+        {
+          "level": "high",
+          "source": "blue-bag.high.glb",
+          "sourceKind": "glb",
+          "triangleBudget": 996,
+          "maxDrawCalls": 1,
+          "maxDistance": 18,
+          "sha256": "7d1f7b5c506d4d42c4446d2ab4381f5d7bbac0a024c1d604bd78c9f3a9c46c22",
+          "bytes": 30188,
+          "bounds": { "min": [-0.22, 0, -0.095], "max": [0.22, 0.494, 0.1425] }
+        },
+        {
+          "level": "medium",
+          "source": "blue-bag.medium.glb",
+          "sourceKind": "glb",
+          "triangleBudget": 204,
+          "maxDrawCalls": 1,
+          "maxDistance": 45,
+          "sha256": "adf89d45d273e4fb29f465ba4ca9b1c2a288dfd7364125e21cee2631bd739445",
+          "bytes": 12184,
+          "bounds": { "min": [-0.22, 0, -0.095], "max": [0.22, 0.494, 0.133] }
+        },
+        {
+          "level": "low",
+          "source": "blue-bag.low.glb",
+          "sourceKind": "glb",
+          "triangleBudget": 120,
+          "maxDrawCalls": 1,
+          "maxDistance": 120,
+          "sha256": "97bfdc8c39f390d8b7ce5c0c1a6b8a9074694a3c4b81f7b3842c89f5a0417a1e",
+          "bytes": 8220,
+          "bounds": { "min": [-0.22, 0, -0.095], "max": [0.22, 0.490785, 0.1235] }
+        }
+      ],
+      "materials": ["palette"],
+      "repeatable": false,
+      "placementNotes": "Place by path; blue shoulder bag with golden strap. No collider."
+    }
+  ]
+}

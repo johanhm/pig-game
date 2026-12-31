@@ -26,7 +26,7 @@ describe("App", () => {
     await user.click(screen.getByRole("button", { name: /Borja 3D-resan/i }));
 
     expect(
-      screen.getByRole("heading", { level: 3, name: /^Oandliga Overworlden$/i }),
+      screen.getByRole("heading", { level: 3, name: /^Önkis landsväg$/i }),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Res till Solglantan/i })).toBeInTheDocument();
   });
@@ -39,7 +39,7 @@ describe("App", () => {
     await user.click(screen.getByRole("button", { name: /Borja 3D-resan/i }));
 
     expect(
-      screen.getByRole("heading", { level: 3, name: /^Oandliga Overworlden$/i }),
+      screen.getByRole("heading", { level: 3, name: /^Önkis landsväg$/i }),
     ).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /^Hamna$/i })).toBeInTheDocument();
   });
@@ -52,7 +52,7 @@ describe("App", () => {
     await user.click(screen.getByRole("button", { name: /Borja 3D-resan/i }));
 
     expect(
-      screen.getByRole("heading", { level: 3, name: /^Oandliga Overworlden$/i }),
+      screen.getByRole("heading", { level: 3, name: /^Önkis landsväg$/i }),
     ).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: /^Ture Rex i /i })).toBeInTheDocument();
   });
@@ -69,7 +69,7 @@ describe("App", () => {
     expect(
       screen.getByRole("heading", { level: 3, name: /^Solglantan i 3D$/i }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Marta/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Marta/i).length).toBeGreaterThan(0);
   });
 
   it("shows follow-up dialogue choices after talking to an npc", async () => {
@@ -80,13 +80,11 @@ describe("App", () => {
     await user.click(screen.getByRole("button", { name: /Borja 3D-resan/i }));
     await user.click(screen.getByRole("button", { name: /Res till Solglantan/i }));
     await user.click(screen.getByRole("button", { name: /Prata med Marta/i }));
-    await user.click(screen.getByRole("button", { name: /Fraga om noffet/i }));
+    await user.click(screen.getByRole("button", { name: /Vad hörde du vid fikat/i }));
 
     expect(screen.getAllByAltText(/portratt/i).length).toBeGreaterThan(0);
-    expect(screen.getByText(/Sten tar ljud rakare an folk tror/i)).toBeInTheDocument();
-    expect(
-      screen.getByText(/Hur saker ar du pa att noffet kom fran kallaren/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Ljudet slog tillbaka kort och hårt/i)).toBeInTheDocument();
+    expect(screen.getByText(/Ett kort eko/i)).toBeInTheDocument();
   });
 
   it("lets the player travel directly to every farm from the overworld", async () => {
@@ -111,7 +109,7 @@ describe("App", () => {
     await user.click(screen.getByRole("button", { name: /Besok Tulpanfarmen/i }));
 
     expect(screen.getByRole("heading", { level: 3, name: /^Tulpanfarmen$/i })).toBeInTheDocument();
-    expect(screen.getByText(/tulpanfaltet/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Kasta ett mynt i fontanen/i })).toBeInTheDocument();
   });
 
   it("lets the player return to the overworld through a farm gate in fallback mode", async () => {
@@ -124,7 +122,7 @@ describe("App", () => {
     await user.click(screen.getByRole("button", { name: /Ga genom grinden/i }));
 
     expect(
-      screen.getByRole("heading", { level: 3, name: /^Oandliga Overworlden$/i }),
+      screen.getByRole("heading", { level: 3, name: /^Önkis landsväg$/i }),
     ).toBeInTheDocument();
   });
 
@@ -192,10 +190,8 @@ describe("App", () => {
     expect(screen.getAllByRole("button", { name: /Forstoringsglas: pa/i }).length).toBeGreaterThan(
       0,
     );
-    expect(screen.getByText(/Du granskar leriga klovspar i narbild/i)).toBeInTheDocument();
-    expect(
-      screen.getByText(/svanger bort fran roda lagarden och fortsatter ned mot appelkallaren/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Små kluvna hovar leder nedför slänten/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Färska hovspår/i)[0]).toBeInTheDocument();
   });
 
   it("lets the player jump into the Volvo and shows driving instructions", async () => {
@@ -215,46 +211,31 @@ describe("App", () => {
     expect(screen.getByRole("button", { name: /Hoppa ur Volvon/i })).toBeInTheDocument();
   });
 
-  it("can clear all three farms in order and reach the finale", async () => {
+  it("rejects a bare guess, then solves Solgläntan through real notebook evidence and preserves free exploration", async () => {
     const user = userEvent.setup();
     renderApp();
-
     await user.click(screen.getByRole("button", { name: /Jennie/i }));
     await user.click(screen.getByRole("button", { name: /Borja 3D-resan/i }));
     await user.click(screen.getByRole("button", { name: /Res till Solglantan/i }));
-
-    await user.click(screen.getByRole("button", { name: /Undersok roda lagarden/i }));
-    expect(screen.getByRole("heading", { level: 3, name: /^Dasspanik$/i })).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: /Ryck upp dassdorren/i }));
-    expect(
-      screen.getByRole("heading", { level: 3, name: /^Solglantan i 3D$/i }),
-    ).toBeInTheDocument();
-
     await user.click(screen.getByRole("button", { name: /Ga till appelkallaren/i }));
-    expect(await screen.findByRole("button", { name: /Till overworlden/i })).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: /Till overworlden/i }));
-    await user.click(screen.getByRole("button", { name: /Res till Kvallsviken/i }));
-    expect(
-      screen.getByRole("heading", { level: 3, name: /^Kvallsviken i 3D$/i }),
-    ).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: /Ga till bathallen/i }));
-    expect(await screen.findByRole("button", { name: /Till overworlden/i })).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: /Till overworlden/i }));
-    await user.click(screen.getByRole("button", { name: /Res till Granbacka/i }));
-    expect(
-      screen.getByRole("heading", { level: 3, name: /^Granbacka i 3D$/i }),
-    ).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: /Ga till bastulagarden/i }));
-    expect(await screen.findByRole("button", { name: /Till slutet/i })).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: /Till slutet/i }));
-    expect(await screen.findByRole("heading", { name: /Onki ar hemma igen/i })).toBeInTheDocument();
-    expect(screen.getByText(/3D-gardar klara: 3/i)).toBeInTheDocument();
+    expect(screen.getByText(/Samla belägg/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Anteckningsboken" }));
+    await user.click(screen.getByRole("button", { name: "Hypotes" }));
+    await user.click(screen.getByRole("radio", { name: "Äppelkällaren" }));
+    await user.click(screen.getByRole("button", { name: "Pröva hela hypotesen" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/Fler belägg behövs/i);
+    await user.click(screen.getByRole("button", { name: /Stäng/i }));
+    await user.click(screen.getAllByRole("button", { name: /Forstoringsglas: av/i })[0]);
+    await user.click(screen.getByRole("button", { name: /Granska de leriga klovsparen/i }));
+    await user.click(screen.getByRole("button", { name: /Undersok apple/i }));
+    await user.click(screen.getByRole("button", { name: "Anteckningsboken" }));
+    await user.click(screen.getByRole("button", { name: "Hypotes" }));
+    await user.click(screen.getByRole("radio", { name: "Äppelkällaren" }));
+    await user.click(screen.getByRole("checkbox", { name: /Färska hovspår/i }));
+    await user.click(screen.getByRole("checkbox", { name: /Äppelbit/i }));
+    await user.click(screen.getByRole("button", { name: "Pröva hela hypotesen" }));
+    await user.click(await screen.findByRole("button", { name: /Fortsätt utforska/i }));
+    expect(screen.getByRole("heading", { level: 3, name: /Solglantan i 3D/i })).toBeInTheDocument();
   });
 
   it("restores a saved 3D farm session from localStorage on load", () => {

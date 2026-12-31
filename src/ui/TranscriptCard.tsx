@@ -17,6 +17,7 @@ export function TranscriptCard({
   lastDialogueNpcId,
   lines,
   onFollowUpChoice,
+  showLegacyFollowups = true,
 }: {
   character: PlayerCharacter;
   activeCase: FarmCase | null;
@@ -25,6 +26,7 @@ export function TranscriptCard({
   lastDialogueNpcId: string | null;
   lines: DialogueLine[] | null;
   onFollowUpChoice: (npc: NPCDialogue, topic: DialogueFollowUpOption) => void;
+  showLegacyFollowups?: boolean;
 }) {
   const dialogueNpc = activeCase?.npcs.find((npc) => npc.id === lastDialogueNpcId) ?? null;
   const dialogueNpcActor = dialogueNpc
@@ -123,7 +125,7 @@ export function TranscriptCard({
           Utforska varlden sa fylls den har panelen med prat, spaningar och konstiga bevis.
         </p>
       )}
-      {dialogueNpc && dialogueMeta?.followUpTopics?.length ? (
+      {showLegacyFollowups && dialogueNpc && dialogueMeta?.followUpTopics?.length ? (
         <div className="dialogue-choice-panel">
           <strong>Fortsatt samtalet</strong>
           <div className="dialogue-choice-list">

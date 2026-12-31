@@ -1,4 +1,9 @@
-import type { Vector3Like, WorldInteractable, WorldLevelConfig } from "../../domain/model";
+import type {
+  Vector3Like,
+  WorldBounds,
+  WorldInteractable,
+  WorldLevelConfig,
+} from "../../domain/model";
 import type { ThreeEvent } from "@react-three/fiber";
 import { shouldShowStaticStructureLabel, shouldShowTrackBeaconLabel } from "../overlays/visibility";
 import { getInteractableSeed, getOverworldRoadStyle, getOverworldTeaserPalette } from "./palette";
@@ -15,6 +20,7 @@ import {
 } from "./Buildings";
 import { WorldHtmlLabel } from "../overlays/WorldHtmlLabel";
 import { Sommarskuggan } from "./TulipCuddleMoment";
+import { intersectsSiteReserve } from "./worldStreaming";
 import { DECORATIVE_WATER_Y } from "./surfaceLevels";
 
 export function WorldSceneGeometry({
@@ -28,6 +34,7 @@ export function WorldSceneGeometry({
   hideStaticLabels,
   hideGenericLabels,
   tulipCuddleActive = false,
+  excludedSceneryBounds = [],
   onInteractableClick,
 }: {
   scene: WorldLevelConfig;
@@ -40,6 +47,7 @@ export function WorldSceneGeometry({
   hideStaticLabels: boolean;
   hideGenericLabels: boolean;
   tulipCuddleActive?: boolean;
+  excludedSceneryBounds?: readonly WorldBounds[];
   onInteractableClick: (interactable: WorldInteractable) => void;
 }) {
   function handleStructureClick(
@@ -132,25 +140,31 @@ export function WorldSceneGeometry({
             return null;
           }
 
+          const firstPosition: [number, number, number] = [
+            worldX + (seededNoise(treeSeed + 1.4) - 0.5) * 8,
+            0,
+            worldZ + (seededNoise(treeSeed + 2.1) - 0.5) * 8,
+          ];
+          const firstScale = 0.84 + seededNoise(treeSeed + 3.2) * 0.58;
+          const secondPosition: [number, number, number] = [
+            worldX + (seededNoise(treeSeed + 4.4) - 0.5) * 10,
+            0,
+            worldZ + (seededNoise(treeSeed + 5.7) - 0.5) * 10,
+          ];
+          const secondScale = 0.72 + seededNoise(treeSeed + 6.3) * 0.42;
+          const outsideReserve = (p: [number, number, number], scale: number) =>
+            !intersectsSiteReserve(
+              { x: p[0], y: p[1], z: p[2] },
+              1.4 * scale,
+              excludedSceneryBounds,
+            );
           return (
             <group key={`overworld-tree-${worldX}-${worldZ}`}>
-              <Tree
-                position={[
-                  worldX + (seededNoise(treeSeed + 1.4) - 0.5) * 8,
-                  0,
-                  worldZ + (seededNoise(treeSeed + 2.1) - 0.5) * 8,
-                ]}
-                scale={0.84 + seededNoise(treeSeed + 3.2) * 0.58}
-              />
-              {seededNoise(treeSeed + 5.1) > 0.76 ? (
-                <Tree
-                  position={[
-                    worldX + (seededNoise(treeSeed + 4.4) - 0.5) * 10,
-                    0,
-                    worldZ + (seededNoise(treeSeed + 5.7) - 0.5) * 10,
-                  ]}
-                  scale={0.72 + seededNoise(treeSeed + 6.3) * 0.42}
-                />
+              {outsideReserve(firstPosition, firstScale) ? (
+                <Tree position={firstPosition} scale={firstScale} />
+              ) : null}
+              {seededNoise(treeSeed + 5.1) > 0.76 && outsideReserve(secondPosition, secondScale) ? (
+                <Tree position={secondPosition} scale={secondScale} />
               ) : null}
             </group>
           );

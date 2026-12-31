@@ -36,8 +36,6 @@ export function WorldLayout({
   onkiObservationTitles,
   children,
   transcriptLines,
-  onBackToOverworld,
-  showBackToOverworld,
   showMagnifier,
   magnifierEnabled,
   onToggleMagnifier,
@@ -46,6 +44,9 @@ export function WorldLayout({
   npcActors,
   lastDialogueNpcId,
   onFollowUpChoice,
+  showLegacyFollowups = true,
+  extraTranscript,
+  notebookButton,
 }: {
   character: PlayerCharacter;
   sceneTitle: string;
@@ -55,8 +56,6 @@ export function WorldLayout({
   onkiObservationTitles: string[];
   children: ReactNode;
   transcriptLines: DialogueLine[] | null;
-  onBackToOverworld: () => void;
-  showBackToOverworld: boolean;
   showMagnifier: boolean;
   magnifierEnabled: boolean;
   onToggleMagnifier: () => void;
@@ -65,6 +64,9 @@ export function WorldLayout({
   npcActors: NpcActorConfig[];
   lastDialogueNpcId: string | null;
   onFollowUpChoice: (npc: NPCDialogue, topic: DialogueFollowUpOption) => void;
+  showLegacyFollowups?: boolean;
+  extraTranscript?: ReactNode;
+  notebookButton?: ReactNode;
 }) {
   return (
     <section className="world-layout">
@@ -74,6 +76,7 @@ export function WorldLayout({
         </div>
         <h3>{sceneTitle}</h3>
         <p>{objective}</p>
+        {notebookButton}
         {showMagnifier ? (
           <div className="world-sidebar-block">
             <strong>Verktyg</strong>
@@ -120,11 +123,6 @@ export function WorldLayout({
             <p className="placeholder-copy">Bara ett oskyldigt noff i periferin an sa lange.</p>
           )}
         </div>
-        {showBackToOverworld ? (
-          <button type="button" className="ghost-button" onClick={onBackToOverworld}>
-            Till overworlden
-          </button>
-        ) : null}
       </aside>
 
       <div className="world-stage-column">
@@ -137,7 +135,9 @@ export function WorldLayout({
           lastDialogueNpcId={lastDialogueNpcId}
           lines={transcriptLines}
           onFollowUpChoice={onFollowUpChoice}
+          showLegacyFollowups={showLegacyFollowups}
         />
+        {extraTranscript}
       </div>
     </section>
   );

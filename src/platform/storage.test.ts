@@ -1,5 +1,11 @@
-import { defaultGameState } from "../application/progression";
-import { loadSaveData, saveGameState, STORAGE_KEY, toSaveData } from "./storage";
+import { createInitialState, defaultGameState } from "../application/progression";
+import {
+  loadSaveData,
+  saveGameState,
+  STORAGE_KEY,
+  LEGACY_STORAGE_KEY,
+  toSaveData,
+} from "./storage";
 import type { GameState } from "../domain/model";
 
 describe("storage helpers", () => {
@@ -26,7 +32,7 @@ describe("storage helpers", () => {
 
     const saveData = toSaveData(state);
 
-    expect(saveData.version).toBe(2);
+    expect(saveData.version).toBe(3);
     expect(saveData.checkpoint).toEqual({
       screen: "reveal",
       currentCaseId: "granbacka",
@@ -206,4 +212,30 @@ it("does not crash when the browser denies storage access or writes", () => {
     read.mockRestore();
     write.mockRestore();
   }
+});
+
+it("reads the actual v2 storage key, migrates to v3 and preserves the original save", () => {
+  window.localStorage.clear();
+  const old = toSaveData({
+    ...defaultGameState,
+    selectedCharacterId: "hamna",
+    solvedCaseIds: ["solglantan"],
+    screen: "farm",
+    activeSceneId: "kvallsviken-farm",
+    currentCaseId: "kvallsviken",
+    playerPositionsByScene: { "kvallsviken-farm": { x: -8, y: 0, z: 4 } },
+    audioEnabled: false,
+  });
+  old.version = 2;
+  delete old.detective;
+  delete old.worldPosition;
+  const raw = JSON.stringify(old);
+  window.localStorage.setItem(LEGACY_STORAGE_KEY, raw);
+  const restored = createInitialState(loadSaveData());
+  saveGameState(restored);
+  expect(restored.worldPosition).toEqual({ x: -86, y: 0, z: 4 });
+  expect(restored.detective.completedStageIds).toEqual(["solglantan"]);
+  expect(restored.audioEnabled).toBe(false);
+  expect(window.localStorage.getItem(LEGACY_STORAGE_KEY)).toBe(raw);
+  expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY)!).version).toBe(3);
 });

@@ -1,6 +1,6 @@
 # Find the Önki · Pig Game
 
-A small Swedish 3D adventure: choose a character, explore the open countryside, investigate three farm mysteries, drive a Volvo and find Önki. Play locally in a browser; the game stores progress on the device. WebGL 2 is used for the 3D world, with an accessible button-based fallback when WebGL is unavailable.
+A small Swedish 3D adventure: choose a character, explore the open countryside, investigate three interconnected detective mysteries across four farm regions, drive a Volvo and find Önki. [Play on GitHub Pages](https://johanhm.github.io/pig-game/) or locally in a browser; the game stores progress on the device. WebGL 2 is used for the 3D world, with an accessible button-based fallback when WebGL is unavailable.
 
 ## Run locally
 
@@ -13,19 +13,20 @@ npm run dev
 
 Open the printed local URL. On Windows the existing `start-dev.cmd` and `start-dev.ps1` launchers also work after `npm ci`; `node start-dev.mjs --no-browser` starts the same server on other supported systems. Use `--check` to display the command without launching it.
 
-Controls: WASD or arrows to walk/drive, Space to jump, Enter or E to interact, F for the magnifier, Shift for the handbrake, H for the horn. The on-screen buttons provide the same core actions in fallback mode.
+Controls: WASD or arrows to walk/drive, Space to jump, Enter or E to interact, F for the magnifier, Shift for the handbrake, H for the horn. The notebook records found evidence, witness observations and timelines; select an answer and its supporting evidence, not just a plausible guess. The on-screen buttons provide the same core actions in fallback mode.
 
 ## Development
 
 ```sh
-npm run verify       # format, lint, dependency graph, architecture tests, types, unit/integration tests, production build
+npm run verify       # complete style, architecture, planner, asset, type, unit/integration, build gates
+npm run verify:affected # local exact-receipt developer loop, not release certification
 npm run test:run     # game rules, save data, authored content, navigation, simulation, React integration
 npm run format       # apply consistent formatting
 npx playwright install chromium
 npm run test:e2e     # after building: real WebGL + no-WebGL browser journeys
 ```
 
-GitHub Actions runs the complete verification and Chromium journeys on pushes and pull requests, including the GitHub Pages-style subpath. No deployment occurs in CI. The `docs/audits/overlay` folder retains the earlier visual audit and its evidence for history.
+GitHub Actions runs the complete verification once per event and both sets of Chromium journeys on pushes and pull requests, including the GitHub Pages-style subpath. The verification job has no deployment permission; a separate master-only deployment job consumes the tested Pages artifact. The `docs/audits/overlay` folder retains the earlier visual audit and its evidence for history.
 
 ## Layout
 
@@ -49,6 +50,6 @@ See [architecture and invariants](docs/architecture/architecture.md) before addi
 
 ## Static hosting
 
-The game needs no backend. `npm run build:pages` emits a production build suitable for a GitHub project site at `/pig-game/`; `npm run preview:pages` serves it locally under that path. `npm run test:e2e:pages` tests the real subpath, including portrait asset loading and gameplay. The default development and production build still use `/`. The separate Pages workflow validates and publishes `dist/` on master after GitHub Pages has been enabled with GitHub Actions as its publishing source. In Settings → Pages, select GitHub Actions once. The quality-gate CI itself never deploys. See [Vite static deployment](https://vite.dev/guide/static-deploy) and [GitHub Pages publishing source](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
+The game needs no backend. `npm run build:pages` emits a production build suitable for a GitHub project site at `/pig-game/`; `npm run preview:pages` serves it locally under that path. `npm run test:e2e:pages` tests the real subpath, including portrait asset loading and gameplay. The default development and production build still use `/`. One quality workflow validates both builds, verifies the Pages output remains byte-identical across its browser tests, and uploads that exact `dist/` for the separate master-only deployment job. It never deploys pull requests or superseded master revisions. In Settings → Pages, select GitHub Actions once as the publishing source. See [Vite static deployment](https://vite.dev/guide/static-deploy) and [GitHub Pages publishing source](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
 
 The repository uses SHA-256 Git object IDs. CI clones the public repository, fetches the event ref and verifies the exact event commit before building (the original checkout action failed fetching its 64-character ref). No check is skipped because of that compatibility issue.

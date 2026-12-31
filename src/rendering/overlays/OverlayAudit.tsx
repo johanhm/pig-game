@@ -1,5 +1,5 @@
 import type { OverlayDebugSource } from "../overlayDebug";
-import { Html } from "@react-three/drei";
+import { ScreenSpaceHtml } from "./ScreenSpaceHtml";
 
 export interface OverlayAuditCounts {
   genericLabels: number;
@@ -46,7 +46,7 @@ export function getOverlayAuditViewport() {
 
 export function OverlayAuditPanel({ snapshot }: { snapshot: OverlayAuditSnapshot }) {
   return (
-    <Html fullscreen>
+    <ScreenSpaceHtml>
       <div className="overlay-debug-panel">
         <div className="overlay-debug-title">Overlay Audit</div>
         <div className="overlay-debug-grid">
@@ -80,6 +80,6 @@ export function OverlayAuditPanel({ snapshot }: { snapshot: OverlayAuditSnapshot
           <span>{snapshot.counts.cutsceneOverlay}</span>
         </div>
       </div>
-    </Html>
+    </ScreenSpaceHtml>
   );
 }

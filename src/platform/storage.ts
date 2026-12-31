@@ -1,6 +1,8 @@
+import type { DetectiveStageId } from "../domain/detectiveState";
 import type { GameState, PlayerCharacterId, SaveData, SceneId, Vector3Like } from "../domain/model";
 
-export const STORAGE_KEY = "find-the-onki-save-v2";
+export const STORAGE_KEY = "find-the-onki-save-v3";
+export const LEGACY_STORAGE_KEY = "find-the-onki-save-v2";
 
 function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === "string");
@@ -67,6 +69,12 @@ function isSceneId(value: unknown): value is SceneId {
   );
 }
 
+function isDetectiveStageId(value: unknown): value is DetectiveStageId {
+  return (
+    typeof value === "string" &&
+    ["solglantan", "kvallsviken", "granbacka", "pig-why", "gold", "tulip"].includes(value)
+  );
+}
 export function toSaveData(state: GameState): SaveData {
   const checkpoint =
     state.screen === "landing"
@@ -85,7 +93,11 @@ export function toSaveData(state: GameState): SaveData {
         };
 
   return {
-    version: 2,
+    version: 3,
+    worldPosition: state.worldPosition,
+    worldVehicle: state.worldVehicle,
+    detective: state.detective,
+    pendingStoryStageId: state.pendingStoryStageId,
     selectedCharacterId: state.selectedCharacterId,
     unlockedCaseIds: state.unlockedCaseIds,
     solvedCaseIds: state.solvedCaseIds,
@@ -121,11 +133,12 @@ export function loadSaveData(): SaveData | null {
   }
 
   try {
-    const rawValue = window.localStorage.getItem(STORAGE_KEY);
+    const rawValue =
+      window.localStorage.getItem(STORAGE_KEY) ?? window.localStorage.getItem(LEGACY_STORAGE_KEY);
     if (!rawValue) return null;
     const parsed = JSON.parse(rawValue) as Partial<SaveData>;
     if (
-      parsed.version !== 2 ||
+      (parsed.version !== 2 && parsed.version !== 3) ||
       typeof parsed.audioEnabled !== "boolean" ||
       !parsed.checkpoint ||
       typeof parsed.checkpoint !== "object"
@@ -134,7 +147,27 @@ export function loadSaveData(): SaveData | null {
     }
 
     return {
-      version: 2,
+      version: parsed.version,
+      worldPosition: isVector3Like(parsed.worldPosition) ? parsed.worldPosition : undefined,
+      worldVehicle:
+        parsed.worldVehicle &&
+        isVector3Like(parsed.worldVehicle.position) &&
+        Number.isFinite(parsed.worldVehicle.rotationY) &&
+        typeof parsed.worldVehicle.occupied === "boolean"
+          ? parsed.worldVehicle
+          : null,
+      detective:
+        parsed.detective &&
+        Array.isArray(parsed.detective.completedStageIds) &&
+        parsed.detective.completedStageIds.every(isDetectiveStageId) &&
+        isStringArray(parsed.detective.evidenceIds) &&
+        Number.isSafeInteger(parsed.detective.attempts) &&
+        parsed.detective.attempts >= 0
+          ? parsed.detective
+          : undefined,
+      pendingStoryStageId: isDetectiveStageId(parsed.pendingStoryStageId)
+        ? parsed.pendingStoryStageId
+        : null,
       selectedCharacterId: isPlayerCharacterId(parsed.selectedCharacterId)
         ? parsed.selectedCharacterId
         : null,

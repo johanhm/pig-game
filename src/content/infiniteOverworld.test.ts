@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { buildInfiniteOverworldScene, infiniteOverworldBounds } from "./infiniteOverworld";
 import { getWorldLevelById } from "../application/selectors";
 
