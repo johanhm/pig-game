@@ -13,6 +13,9 @@ import type { GameState } from "../domain/model";
 import { playerCharacters } from "../content/gameContent";
 import { npcDialogueEnhancements } from "../content/dialogueEnhancements";
 import { selectOpenWorldView } from "./openWorldView";
+import { selectPlannedOpenWorldView } from "./plannedOpenWorldView";
+import type { BoundTerrain } from "../domain/world/terrainAuthority";
+import type { TerrainReader } from "../domain/world/terrainCollision";
 import type { Vector3Like, WorldLevelConfig } from "../domain/model";
 import {
   getAvatarConfigByCharacterId,
@@ -27,7 +30,12 @@ export const availableCharacters = playerCharacters;
 export const availableEnvironmentAssets = [...environmentAssets, rocketAsset];
 export const dialogueEnhancements = npcDialogueEnhancements;
 
-export function selectGameView(state: GameState) {
+export function selectGameView(
+  state: GameState,
+  bound?: BoundTerrain,
+  liveRead?: TerrainReader,
+  focusOverride?: GameState["worldPosition"],
+) {
   const character = getCharacterById(state.selectedCharacterId);
   const avatarConfig = getAvatarConfigByCharacterId(state.selectedCharacterId);
   const scene = getWorldLevelById(state.activeSceneId);
@@ -44,9 +52,22 @@ export function selectGameView(state: GameState) {
       : [];
   const storyReveal =
     campaign.stages.find((stage) => stage.id === state.pendingStoryStageId) ?? null;
-  const worldView = scene
-    ? selectOpenWorldView(state, state.worldPosition, state.worldRegionId, activeStage?.id)
-    : null;
+  const generated =
+    scene && bound
+      ? selectPlannedOpenWorldView(
+          state,
+          bound,
+          focusOverride ?? state.worldPosition,
+          state.worldRegionId,
+          activeStage?.id,
+          liveRead,
+        )
+      : null;
+  const worldView =
+    generated?.view ??
+    (scene
+      ? selectOpenWorldView(state, state.worldPosition, state.worldRegionId, activeStage?.id)
+      : null);
   const renderScene =
     worldView && scene ? renderWorldScene(worldView.worldScene, scene, state) : null;
   const activeCase = getFarmCaseById(state.currentCaseId ?? renderScene?.farmCaseId ?? null);
@@ -59,9 +80,10 @@ export function selectGameView(state: GameState) {
     ...new Set(Object.values(state.discoveredInteractablesByScene).flat()),
   ];
   const sceneHasTracks = !!scene?.interactables.some((item) => item.interactionType === "track");
-  const playerPosition = worldView?.worldPosition;
+  const playerPosition = focusOverride ? state.worldPosition : worldView?.worldPosition;
   const isLastReveal = state.screen === "reveal" && !activeStage;
   return {
+    generated,
     activeStageId: activeStage?.id ?? null,
     notebook,
     interviews,
@@ -105,7 +127,7 @@ function renderWorldScene(
     (item) => item.caseId === farm?.id && item.hideoutId === farm?.correctHideoutId,
   );
   if (!hideout || !logical.onkiActor?.reveal) return { ...visible, cutscene: logical.cutscene };
-  const anchor = { x: hideout.position.x, y: 0, z: hideout.position.z + 4.0 };
+  const anchor = { x: hideout.position.x, y: hideout.position.y, z: hideout.position.z + 4.0 };
   const beats = logical.onkiActor.reveal.beats;
   const end = beats[beats.length - 1]?.position ?? { x: 0, y: 0, z: 0 };
   const at = (x: number, y: number, z: number): Vector3Like => ({

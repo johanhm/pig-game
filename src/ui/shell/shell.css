@@ -1,0 +1,914 @@
+/* Only active for the new game shell; old screen/renderer styles are not globally rewritten. */
+html:has(.pig-shell),
+body:has(.pig-shell),
+#root:has(.pig-shell) {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+.pig-shell {
+  --safe-top: max(12px, env(safe-area-inset-top, 0px));
+  --safe-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  --safe-left: max(12px, env(safe-area-inset-left, 0px));
+  --safe-right: max(12px, env(safe-area-inset-right, 0px));
+  --pig-panel: var(--game-hud-bg, #20342ee8);
+  --pig-ivory: var(--game-ivory, #fff5df);
+  --pig-muted: var(--game-muted, #d6cdb8);
+  --pig-brass: var(--game-brass-light, #e4c57e);
+  --pig-focus: var(--game-focus-dark, #78dbee);
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  isolation: isolate;
+  color: var(--pig-ivory);
+  background: #101f1d;
+  font:
+    400 16px/1.35 system-ui,
+    sans-serif;
+}
+.pig-shell[data-large-text="true"] {
+  font-size: 19px;
+}
+.pig-shell[data-contrast="true"] {
+  --pig-panel: #101f1d;
+  --pig-ivory: #fff;
+  --pig-muted: #fff;
+  --pig-brass: #ffe09f;
+}
+.pig-shell[data-reduced-motion="true"] *,
+.pig-shell[data-reduced-motion="true"] *::before,
+.pig-shell[data-reduced-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pig-shell *,
+  .pig-shell *::before,
+  .pig-shell *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+.pig-world,
+.pig-screen {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.pig-world {
+  isolation: isolate;
+  z-index: 0;
+}
+.pig-world > :first-child {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  max-height: none;
+}
+.pig-world .world-viewport,
+.pig-world .world-canvas,
+.pig-world .world-canvas-wrap,
+.pig-world .world-canvas-frame {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+}
+.pig-world canvas {
+  display: block;
+  touch-action: none;
+}
+.pig-shell[data-overlay]:not([data-overlay="none"]) .pig-world,
+.pig-shell[data-overlay]:not([data-overlay="none"]) .pig-hud {
+  pointer-events: none;
+}
+.pig-screen {
+  z-index: 5;
+}
+.pig-hud,
+.pig-notices,
+.pig-system-controls {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.pig-hud {
+  z-index: 10;
+}
+.pig-notices {
+  z-index: 30;
+}
+.pig-system-controls {
+  z-index: 20;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: var(--safe-top) var(--safe-right);
+}
+.pig-system-controls button,
+.pig-hud button,
+.pig-hud [data-interactive] {
+  pointer-events: auto;
+}
+.pig-shell[data-overlay]:not([data-overlay="none"]) .pig-hud button,
+.pig-shell[data-overlay]:not([data-overlay="none"]) .pig-hud [data-interactive] {
+  pointer-events: none;
+}
+.pig-overlay {
+  position: absolute;
+  z-index: 40;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  background: #0b1412b3;
+  overflow: hidden;
+}
+.pig-overlay--critical {
+  z-index: 50;
+  background: #0b1412df;
+}
+.pig-button,
+.pig-icon-button,
+.pig-objective,
+.pig-character-card {
+  font: inherit;
+  color: var(--pig-ivory);
+  background: var(--pig-panel);
+  border: 1px solid #d6b36c8c;
+  border-radius: 8px;
+  cursor: pointer;
+  min-height: 44px;
+  padding: 9px 14px;
+  box-shadow: 0 2px 6px #101f1d44;
+  text-align: center;
+}
+.pig-button:hover:not(:disabled),
+.pig-icon-button:hover:not(:disabled),
+.pig-character-card:hover {
+  background: #42594a;
+}
+.pig-button:disabled,
+.pig-icon-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.pig-shell :is(button, input, select, textarea, a, [tabindex]):focus-visible {
+  outline: 3px solid var(--pig-focus);
+  outline-offset: 3px;
+}
+.pig-button--primary,
+.pig-button[aria-pressed="true"],
+.pig-character-card[aria-pressed="true"] {
+  color: #10221e;
+  background: var(--pig-brass);
+  border-color: #fff1c4;
+  font-weight: 700;
+}
+.pig-button--primary:hover:not(:disabled),
+.pig-button[aria-pressed="true"]:hover {
+  background: #fff0c2;
+}
+.pig-icon-button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 5px;
+  flex-shrink: 0;
+}
+.pig-fullscreen-fallback {
+  color: var(--pig-muted);
+  font-size: 0.75em;
+  max-width: 180px;
+  text-align: right;
+  background: var(--pig-panel);
+  border-radius: 8px;
+  padding: 6px;
+}
+.pig-title {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  position: relative;
+  overflow: auto;
+  padding: calc(var(--safe-top) + 52px) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  background:
+    radial-gradient(ellipse at 75% 15%, #adbc7c55, transparent 42%),
+    linear-gradient(160deg, #192f34 0%, #45634d 45%, #132821 100%);
+}
+.pig-title-illustration {
+  position: absolute;
+  right: 4%;
+  bottom: 4%;
+  width: min(27vw, 260px);
+  pointer-events: none;
+  opacity: 0.5;
+}
+.pig-title-card {
+  z-index: 1;
+  position: relative;
+  width: min(440px, 100%);
+  text-align: center;
+  padding: clamp(16px, 4vw, 36px);
+  background: #152b27ed;
+  border: 1px solid #d0a76e;
+  border-radius: 16px;
+  box-shadow: 0 18px 55px #08171490;
+}
+.pig-title h1 {
+  font-family: Georgia, serif;
+  font-size: clamp(2rem, 6vw, 4rem);
+  line-height: 1.04;
+  margin: 0 0 24px;
+  color: var(--pig-brass);
+  text-shadow: 0 3px #0e2018;
+}
+.pig-eyebrow {
+  font-size: 0.86em;
+  color: var(--pig-muted);
+  letter-spacing: 0.04em;
+}
+.pig-menu-buttons {
+  display: grid;
+  gap: 10px;
+}
+.pig-menu-buttons .pig-button {
+  width: 100%;
+  min-height: 48px;
+  display: grid;
+  place-items: center;
+  gap: 3px;
+}
+.pig-menu-buttons small {
+  font-size: 0.8em;
+  font-weight: 400;
+}
+.pig-setup {
+  position: absolute;
+  inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  display: flex;
+  flex-direction: column;
+  max-width: 860px;
+  margin: auto;
+  background: var(--pig-panel);
+  border: 1px solid #d0a76e;
+  border-radius: 16px;
+  overflow: hidden;
+}
+.pig-setup header,
+.pig-setup footer {
+  padding: 14px 18px;
+  flex-shrink: 0;
+  background: #101f1d;
+}
+.pig-setup header {
+  padding-right: 65px;
+}
+.pig-setup header :is(h1, p) {
+  margin: 0;
+}
+.pig-setup header p {
+  color: var(--pig-muted);
+  font-size: 0.83em;
+}
+.pig-setup footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pig-setup-body {
+  min-height: 0;
+  overflow: auto;
+  padding: 14px 18px;
+  flex: 1;
+  overscroll-behavior: contain;
+}
+.pig-character-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.pig-character-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  min-width: 0;
+  padding: 9px;
+  overflow: hidden;
+}
+.pig-character-card .pixel-art,
+.pig-character-card svg,
+.pig-character-card img {
+  height: clamp(70px, 17vh, 150px);
+  width: 100%;
+  object-fit: contain;
+}
+.pig-character-card small {
+  font-size: 0.78em;
+  overflow-wrap: anywhere;
+}
+.pig-character-intro {
+  max-width: 70ch;
+  line-height: 1.5;
+}
+.pig-seed-form {
+  display: grid;
+  gap: 12px;
+  max-width: 500px;
+  margin: auto;
+}
+.pig-seed-form input {
+  font: inherit;
+  color: var(--pig-ivory);
+  background: #13251d;
+  border: 1px solid var(--pig-brass);
+  border-radius: 6px;
+  padding: 10px;
+  min-height: 44px;
+  width: 100%;
+}
+.pig-muted {
+  color: var(--pig-muted);
+  font-size: 0.82em;
+}
+.pig-modal {
+  width: min(440px, 100%);
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: #20342e;
+  border: 1px solid #d0a76e;
+  border-radius: 14px;
+  box-shadow: 0 15px 50px #0008;
+  overflow: hidden;
+  color: var(--pig-ivory);
+}
+.pig-modal--wide {
+  width: min(800px, 100%);
+}
+.pig-modal-header,
+.pig-modal-footer {
+  flex-shrink: 0;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: #101f1d;
+}
+.pig-modal-header h2 {
+  margin: 0;
+  font:
+    700 1.4em Georgia,
+    serif;
+  color: var(--pig-brass);
+}
+.pig-modal-body {
+  min-height: 0;
+  overflow: auto;
+  padding: 16px;
+  overscroll-behavior: contain;
+}
+.pig-modal-footer {
+  justify-content: flex-end;
+}
+.pig-settings {
+  display: grid;
+  gap: 12px;
+}
+.pig-settings h3 {
+  margin: 5px 0;
+}
+.pig-settings-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+}
+.pig-settings-row input {
+  width: 22px;
+  height: 22px;
+  accent-color: #e4c57e;
+}
+.pig-controls-list {
+  margin: 0;
+  display: grid;
+  gap: 10px;
+}
+.pig-controls-list div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 10px;
+}
+.pig-controls-list dd {
+  margin: 0;
+}
+.pig-controls-list kbd {
+  font: inherit;
+  font-weight: 600;
+  background: #101f1d;
+  border: 1px solid #d0a76e;
+  padding: 4px 8px;
+  display: inline-block;
+  border-radius: 5px;
+}
+.pig-hud-top-left {
+  position: absolute;
+  top: var(--safe-top);
+  left: var(--safe-left);
+  display: grid;
+  gap: 7px;
+  max-width: min(300px, calc(100% - 135px));
+}
+.pig-location {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  background: var(--pig-panel);
+  border: 1px solid #d0a76e88;
+  border-radius: 8px;
+  padding: 5px 10px 5px 5px;
+  max-width: max-content;
+}
+.pig-location strong,
+.pig-location span {
+  display: block;
+}
+.pig-location span {
+  font-size: 0.78em;
+  color: var(--pig-muted);
+}
+.pig-avatar {
+  width: 38px;
+  height: 38px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #c9a765;
+  flex-shrink: 0;
+}
+.pig-avatar :is(svg, img) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pig-objective {
+  display: grid;
+  text-align: left;
+  gap: 2px;
+  max-width: 100%;
+  font-size: 0.88em;
+}
+.pig-objective span {
+  font-size: 0.78em;
+  color: var(--pig-brass);
+}
+.pig-objective strong {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.pig-objective--expanded strong {
+  -webkit-line-clamp: unset;
+  max-height: 40dvh;
+  overflow: auto;
+}
+.pig-hud-top-right {
+  position: absolute;
+  top: var(--safe-top);
+  right: calc(var(--safe-right) + 52px);
+}
+.pig-hud-top-right .pig-button {
+  min-width: 60px;
+  height: 44px;
+}
+.pig-hotbar {
+  position: absolute;
+  bottom: var(--safe-bottom);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  max-width: calc(100% - 24px);
+  overflow: visible;
+  pointer-events: auto;
+  overscroll-behavior: contain;
+}
+.pig-hotbar .pig-button {
+  white-space: nowrap;
+}
+.pig-hud-bottom-right {
+  position: absolute;
+  bottom: var(--safe-bottom);
+  right: var(--safe-right);
+  display: grid;
+  gap: 7px;
+  max-width: 180px;
+}
+.pig-hud-help {
+  position: absolute;
+  bottom: var(--safe-bottom);
+  left: var(--safe-left);
+  font-size: 0.75em;
+  max-width: 25%;
+  background: var(--pig-panel);
+  padding: 6px 9px;
+  border-radius: 6px;
+}
+.pig-context {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--safe-bottom) + 110px);
+  transform: translateX(-50%);
+  max-width: calc(100% - 28px);
+}
+.pig-mode-hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.pig-mode-hud :is(button, input, [data-interactive]) {
+  pointer-events: auto;
+}
+@media (max-width: 620px) {
+  .pig-title-illustration {
+    opacity: 0.25;
+    width: 38%;
+  }
+  .pig-character-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pig-character-card :is(svg, img) {
+    height: clamp(58px, 11vh, 100px);
+  }
+  .pig-character-card {
+    min-height: 90px;
+  }
+  .pig-setup-body {
+    padding: 10px;
+  }
+  .pig-modal {
+    max-height: 100%;
+  }
+  .pig-hud-bottom-right {
+    bottom: calc(var(--safe-bottom) + 56px);
+    max-width: 50%;
+  }
+  .pig-hotbar {
+    bottom: var(--safe-bottom);
+  }
+  .pig-hud-help {
+    display: none;
+  }
+  .pig-context {
+    bottom: calc(var(--safe-bottom) + 110px);
+  }
+  .pig-fullscreen-fallback {
+    max-width: 80px;
+    font-size: 0.62em;
+  }
+  .pig-hud-top-left {
+    max-width: calc(100% - 132px);
+  }
+  .pig-objective {
+    font-size: 0.8em;
+  }
+  .pig-location {
+    padding: 4px 6px;
+  }
+  .pig-avatar {
+    width: 31px;
+    height: 31px;
+  }
+}
+@media (max-height: 500px) {
+  .pig-title-card {
+    padding: 12px;
+  }
+  .pig-title h1 {
+    font-size: 2rem;
+    margin-bottom: 12px;
+  }
+  .pig-menu-buttons {
+    gap: 6px;
+  }
+  .pig-menu-buttons .pig-button {
+    min-height: 44px;
+  }
+  .pig-setup header,
+  .pig-setup footer {
+    padding: 7px 12px;
+  }
+  .pig-character-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .pig-character-card :is(svg, img) {
+    height: 54px;
+  }
+  .pig-objective {
+    max-width: 260px;
+  }
+  .pig-objective strong {
+    -webkit-line-clamp: 1;
+  }
+  .pig-objective--expanded strong {
+    -webkit-line-clamp: unset;
+  }
+  .pig-hud-bottom-right {
+    bottom: var(--safe-bottom);
+  }
+  .pig-context {
+    bottom: calc(var(--safe-bottom) + 50px);
+  }
+}
+
+.pig-world .world-canvas-shell,
+.pig-world .world-canvas-shell > div:has(canvas),
+.pig-world .world-canvas-shell canvas {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+}
+.pig-world .world-canvas-shell {
+  position: absolute;
+  inset: 0;
+}
+.pig-world .world-canvas-shell canvas {
+  touch-action: none;
+}
+.pig-world .world-fallback {
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 80px var(--safe-right) 90px var(--safe-left);
+}
+.pig-loading-screen {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  padding: calc(var(--safe-top) + 52px) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  background: radial-gradient(ellipse at 30% 10%, #63865a44, transparent 55%), #132821;
+}
+.pig-loading-screen h1 {
+  font-family: Georgia, serif;
+  color: var(--pig-brass);
+  font-size: clamp(1.7rem, 5vw, 2.4rem);
+  line-height: 1.15;
+}
+.pig-button:disabled,
+.pig-icon-button:disabled {
+  opacity: 1;
+  color: #d5c6b0;
+  background: #34433c;
+  border-color: #8f9280;
+}
+.pig-shell .pig-title-card.game-panel {
+  padding: clamp(16px, 4vw, 36px);
+}
+.pig-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.pig-title-card .game-wordmark {
+  width: 100%;
+  margin: 0 auto 16px;
+}
+.pig-shell .pig-menu-buttons .game-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.pig-shell .pig-menu-buttons .game-button__label {
+  display: grid;
+  gap: 3px;
+}
+.pig-shell .pig-button.game-button {
+  font: inherit;
+  min-height: 44px;
+}
+.pig-shell .pig-icon-button.game-button {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+}
+.pig-shell .pig-hud-top-right .game-button {
+  padding: 6px;
+  min-width: 70px;
+  gap: 4px;
+}
+.pig-shell .pig-location.game-panel {
+  padding: 5px 10px 5px 5px;
+}
+.pig-shell .pig-objective .game-icon {
+  vertical-align: middle;
+}
+@media (max-width: 620px) {
+  .pig-shell .pig-hud-top-right .game-button .game-icon {
+    width: 18px;
+    height: 18px;
+  }
+  .pig-shell .pig-hud-top-left {
+    max-width: calc(100% - 146px);
+  }
+}
+/* Fullscreen status must not shift the actual button into the pause control. */
+.pig-system-controls .pig-fullscreen-fallback {
+  position: absolute;
+  right: var(--safe-right);
+  top: calc(var(--safe-top) + 52px);
+  max-width: 145px;
+}
+.pig-shell[data-large-text="true"] .game-panel {
+  font-size: 1em;
+}
+.pig-shell[data-contrast="true"] :is(.pig-modal, .pig-title-card, .pig-setup, .game-panel) {
+  background: #101f1d;
+  color: #fff;
+  border-color: #ffe09f;
+}
+
+.pig-game-notice-stack {
+  position: absolute;
+  top: calc(var(--safe-top) + 60px);
+  right: var(--safe-right);
+  max-width: min(36vw, 280px);
+  font-size: 0.8rem;
+  color: var(--pig-ivory);
+  text-shadow: 0 1px 3px #101f1d;
+}
+.pig-game-notice-stack p {
+  margin: 5px 0;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: var(--pig-panel);
+}
+.pig-touch-movement {
+  display: none;
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+}
+.pig-touch-pad {
+  position: absolute;
+  left: var(--safe-left);
+  bottom: calc(var(--safe-bottom) + 68px);
+  display: grid;
+  grid-template-columns: repeat(3, 44px);
+  grid-template-rows: repeat(2, 44px);
+  gap: 3px;
+}
+.pig-touch-up {
+  grid-area: 1/2;
+}
+.pig-touch-left {
+  grid-area: 2/1;
+}
+.pig-touch-down {
+  grid-area: 2/2;
+}
+.pig-touch-right {
+  grid-area: 2/3;
+}
+.pig-touch-actions {
+  position: absolute;
+  right: var(--safe-right);
+  bottom: calc(var(--safe-bottom) + 102px);
+  display: grid;
+  gap: 6px;
+}
+@media (pointer: coarse) {
+  .pig-touch-movement {
+    display: block;
+  }
+  /* The interaction target is separate from the three ordinary quick actions.
+     Leave a full target and gutter above their stack, rather than overlay Hoppa. */
+  .pig-touch-actions {
+    bottom: calc(var(--safe-bottom) + 170px);
+  }
+}
+@media (pointer: coarse) and (max-width: 620px) and (orientation: portrait) {
+  /* Leave a gutter above the actual 64px compact toolbelt and between
+     the right action column and the left directional pad on 320px screens. */
+  .pig-hud-bottom-right {
+    bottom: calc(var(--safe-bottom) + 72px);
+    max-width: calc(50% - 6px);
+  }
+  .pig-touch-actions {
+    bottom: calc(var(--safe-bottom) + 228px);
+  }
+  /* Context actions occupy the other column above the movement pad. This
+     keeps them actionable if a marker is nearby while the quick stack is shown. */
+  .pig-context {
+    left: var(--safe-left);
+    bottom: calc(var(--safe-bottom) + 168px);
+    max-width: calc(50% - var(--safe-left) - var(--safe-right) - 8px);
+    transform: none;
+    justify-content: flex-start;
+  }
+  .pig-context .game-button {
+    flex: 1 1 100%;
+    min-width: 0;
+    white-space: normal;
+  }
+  .pig-shell[data-large-text="true"] .pig-touch-actions {
+    bottom: calc(var(--safe-bottom) + 264px);
+  }
+}
+@media (pointer: coarse) and (max-width: 360px) and (orientation: portrait) {
+  .pig-shell[data-large-text="false"] :is(.pig-context, .pig-hud-bottom-right) .game-button {
+    font-size: 12px;
+    padding: 5px 7px;
+    gap: 5px;
+  }
+  .pig-shell[data-large-text="false"] :is(.pig-context, .pig-hud-bottom-right) .game-icon {
+    width: 20px;
+    height: 20px;
+  }
+}
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+  /* On short landscape screens, use the space alongside the movement pad.
+     Stacking another right-side target above the map and actions is too tall. */
+  .pig-touch-actions {
+    left: calc(var(--safe-left) + 148px);
+    right: auto;
+    bottom: calc(var(--safe-bottom) + 84px);
+  }
+  .pig-hotbar {
+    left: calc(50% - 8px);
+  }
+  .pig-context {
+    bottom: calc(var(--safe-bottom) + 88px);
+  }
+}
+
+/* Decorative title art places Önki and barn to the right of the actual menu. */
+@media (min-width: 760px) and (orientation: landscape) {
+  .pig-title {
+    justify-items: start;
+    padding-left: clamp(28px, 10vw, 180px);
+  }
+  .pig-title-card {
+    width: min(440px, 42vw);
+  }
+}
+@media (max-width: 700px) and (orientation: portrait) {
+  .pig-title {
+    align-items: start;
+    padding-top: calc(var(--safe-top)+50px);
+  }
+  .pig-title-card {
+    width: min(440px, 100%);
+  }
+}
+
+/* World-space HTML belongs to the world stacking context, never above modal UI. */
+.pig-shell:has(.pig-minimap) .pig-game-notice-stack {
+  top: calc(var(--safe-top) + 225px);
+}
+@media (max-width: 700px) {
+  .pig-shell:has(.pig-minimap) .pig-game-notice-stack {
+    top: calc(var(--safe-top) + 176px);
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .pig-shell:has(.pig-minimap) .pig-game-notice-stack {
+    top: calc(var(--safe-top) + 145px);
+  }
+}
+
+.pig-build-aim {
+  position: absolute;
+  bottom: calc(var(--safe-bottom) + 32px);
+  left: 50%;
+  transform: translateX(-50%);
+}

@@ -11,7 +11,8 @@ jobs:
       contents: read
       pages: read
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # Real V4 campaign, terrain, mining and native input journeys run at both production bases.
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: source

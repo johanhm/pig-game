@@ -1,0 +1,14 @@
+# Fresh mountainous terrain slice (V4)
+
+The fresh procedural world uses raw generator 3 and composed generator 4, with a pinned site-base version 2 and exact site-plan fingerprint. The fixed generator identity is part of every durable edit and resource claim. Surface height is a first-air hint, while collision, excavation, worker meshes and resource identity all derive from the same authoritative material sampler. The valid grading search range supports the actual higher terrain, not just the old small hills.
+
+## Rendering and persistence
+
+- Near chunk selection includes the body neighbourhood and actual nearby mountain surfaces; accepted core and halo revisions are necessary for the independent occupancy cache and mesh. The session obtains a complete initial edited XZ-column inventory from the native IndexedDB snapshot and updates it only after verified CAS commits. Reconciliation rebuilds it from durable data; unknown inventory never means pristine.
+- Distant relief is visual-only geometry sampled from the pinned authority in a dedicated, bounded, coalescing worker. It excludes near-owned columns, edited regions and known cave openings, and uses canonical fine samples or exposed side geometry at transition patches. It never supplies collision, raycasting or excavation. Stale/failed worker results cannot replace the current scene. Small seam imperfections are not interpreted as actual terrain holes.
+- The near terrain uses the shared material, calibrated light and bounded decorative instances derived from accepted exposed surfaces; cosmetic geometry does not change occupancy. The visual silhouette depends on genuine terrain elevation, not a painted mountain backdrop.
+- Excavation writes an actual sparse Air delta and a unique, identity-scoped resource receipt by CAS. Rendering and movement consume newly read authoritative state. The original source format is not silently relabelled as V4; new games can start in a fresh namespace and obsolete stored data need not be migrated or deleted.
+
+## Integration boundary
+
+Mount `TerrainWorldLayer` within the existing world Canvas and use the same `TerrainWorldRenderController`/`TerrainWorldSession` for collision, excavation and streaming. The standalone `TerrainExcavationScene` is a real WebGL proof fixture, not a replacement for the game's actor/NPC/case graph. Pass the final generated-world facility catalogue into bootstrap and bind the exact resulting descriptor; this slice exercises a generic starter catalogue, not the finished facility layout. The App must be separately tested with its complete relocated sites, actors, vehicles and optional activities. The native browser fixture covers a fresh mountain-side world, actual keyboard excavation and uphill movement, durable reload, and hub view of relief from the same pinned generator. No production save or remote deployment is modified.

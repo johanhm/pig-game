@@ -61,8 +61,12 @@ export function intersectsSiteReserve(
   return regions.some((bounds) => distanceToRegion(position, bounds) <= radius);
 }
 
-export function worldToLocal(position: Vector3Like, origin: Vector3Like): Vector3Like {
-  return { x: position.x - origin.x, y: position.y - origin.y, z: position.z - origin.z };
+export function worldToLocal(position: Vector3Like, origin: Vector3Like, yaw = 0): Vector3Like {
+  const x = position.x - origin.x,
+    z = position.z - origin.z,
+    c = Math.cos(yaw),
+    s = Math.sin(yaw);
+  return { x: c * x - s * z || 0, y: position.y - origin.y, z: s * x + c * z || 0 };
 }
 
 /** Geometry can emit local author records; the command boundary always receives the canonical global one. */

@@ -1,0 +1,247 @@
+import { useCallback, useLayoutEffect, useRef, type MutableRefObject } from "react";
+import { useFrame } from "@react-three/fiber";
+import * as THREE from "three";
+import type { Vector3Like } from "../../domain/model";
+import {
+  activityHud,
+  canStartWorldActivity,
+  giantPlaygroundId,
+  isActivityVisible,
+  playgroundInputToLocal,
+  playgroundToWorld,
+  vehicleBlocksActivity,
+  worldToPlayground,
+  type ActivityRuntimeProps,
+  type WorldActivityTarget,
+} from "../../domain/activities/world";
+import { enterPlayground, initialPlayground } from "../../domain/playground/physics";
+import { PlaygroundGraphics } from "../scenery/playground/PlaygroundGraphics";
+import { advancePlaygroundFrame } from "../scenery/playground/playgroundFrame";
+import { activityStationGeometry } from "../scenery/playground/activityStationGeometry";
+import { WorldHtmlLabel } from "../overlays/WorldHtmlLabel";
+import { combinedPlaygroundInput, usePlaygroundKeyboard } from "./activityInput";
+export interface WorldActivitiesProps extends ActivityRuntimeProps {
+  readonly getPlayerPosition: () => Vector3Like;
+  readonly isVehicleOccupied: () => boolean;
+  readonly onApproach: (nodeId: string) => void;
+  readonly focusRef: MutableRefObject<Vector3Like | null>;
+}
+function ActivityStation({
+  target,
+  onApproach,
+}: {
+  target: WorldActivityTarget;
+  onApproach: () => void;
+}) {
+  const host = useRef<THREE.Group>(null);
+  // Allocate in a reversible layout effect, not render. StrictMode's setup/cleanup replay creates a fresh owner.
+  useLayoutEffect(() => {
+    const parent = host.current,
+      geometry = activityStationGeometry(target.id);
+    if (!parent || !geometry) return;
+    const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    parent.add(mesh);
+    return () => {
+      parent.remove(mesh);
+      geometry.dispose();
+      material.dispose();
+    };
+  }, [target.id]);
+  return (
+    <group
+      name={`activity-station:${target.id}`}
+      ref={host}
+      position={[target.position.x, target.position.y, target.position.z]}
+      rotation={[0, target.yaw ?? (target.position.x < 17 ? Math.PI / 2 : -Math.PI / 2), 0]}
+      onClick={(event) => {
+        event.stopPropagation();
+        onApproach();
+      }}
+    />
+  );
+}
+function PlaygroundWorld(props: WorldActivitiesProps) {
+  const {
+    world,
+    activeId,
+    resetVersion,
+    touchInput,
+    onExit,
+    onReset,
+    onHud,
+    focusRef,
+    getPlayerPosition,
+    isInputOwner,
+  } = props;
+  // Generated facilities intentionally share an immutable playground object
+  // for the bound plan. As defense against a recreated but equivalent read
+  // model, compare semantic layout only when its input reference changes.
+  const stableLayout = useRef({
+    source: world.playground,
+    layout: world.playground,
+    signature: null as string | null,
+  });
+  if (stableLayout.current.source !== world.playground) {
+    const signature = JSON.stringify(world.playground);
+    const previous = stableLayout.current.signature ?? JSON.stringify(stableLayout.current.layout);
+    stableLayout.current = {
+      source: world.playground,
+      layout: signature === previous ? stableLayout.current.layout : world.playground,
+      signature,
+    };
+  }
+  const layout = stableLayout.current.layout;
+  const def = layout.definition,
+    active = activeId === giantPlaygroundId;
+  const host = useRef<THREE.Group>(null),
+    graphics = useRef<PlaygroundGraphics | null>(null),
+    state = useRef(initialPlayground(def)),
+    carry = useRef(0),
+    lastHud = useRef("");
+  const ownsPlayground = useCallback(() => isInputOwner(giantPlaygroundId), [isInputOwner]);
+  const keys = usePlaygroundKeyboard(active, onExit, onReset, ownsPlayground);
+  const latest = useRef({ getPlayerPosition, onExit });
+  useLayoutEffect(() => {
+    latest.current = { getPlayerPosition, onExit };
+  }, [getPlayerPosition, onExit]);
+  useLayoutEffect(() => {
+    const parent = host.current;
+    if (!parent) return;
+    const owned = new PlaygroundGraphics(def);
+    graphics.current = owned;
+    parent.add(owned.group);
+    owned.update(state.current);
+    return () => {
+      parent.remove(owned.group);
+      owned.dispose();
+      graphics.current = null;
+      focusRef.current = null;
+    };
+  }, [def, focusRef]);
+  useLayoutEffect(() => {
+    const fresh = initialPlayground(def);
+    state.current = active
+      ? enterPlayground(def, fresh, worldToPlayground(layout, latest.current.getPlayerPosition()))
+      : fresh;
+    carry.current = 0;
+    lastHud.current = "";
+    if (active && !state.current.active) latest.current.onExit();
+    graphics.current?.update(state.current);
+    if (!active) focusRef.current = null;
+  }, [active, resetVersion, def, layout, focusRef]);
+  useFrame((_frame, delta) => {
+    // A revoked app lease stops a stale Canvas frame immediately. If the lease
+    // was just acquired but this component has not received active yet, keep
+    // the already captured held keys for the first valid simulation frame.
+    if (!isInputOwner(giantPlaygroundId)) {
+      keys.current.clear();
+      focusRef.current = null;
+      return;
+    }
+    if (!active || !state.current.active) return;
+    const input = playgroundInputToLocal(layout, combinedPlaygroundInput(keys.current, touchInput));
+    const next = advancePlaygroundFrame(def, state.current, input, delta, carry.current);
+    state.current = next.state;
+    carry.current = next.carry;
+    graphics.current?.update(next.state);
+    focusRef.current = playgroundToWorld(
+      layout,
+      [next.state.ball.x, next.state.ball.z],
+      next.state.ball.y,
+    );
+    const hud = activityHud(def, next.state),
+      fingerprint = JSON.stringify(hud);
+    if (fingerprint !== lastHud.current) {
+      lastHud.current = fingerprint;
+      onHud(hud);
+    }
+  });
+  return (
+    <group
+      ref={host}
+      name="world:giant-collection-ball"
+      position={[layout.origin.x, layout.origin.y, layout.origin.z]}
+      rotation={[0, layout.yaw, 0]}
+    />
+  );
+}
+/** SceneRenderer owns the live parent pose, ordinary movement and camera. This adapter does not move that actor. */
+export function WorldActivities(props: WorldActivitiesProps) {
+  const {
+    world,
+    activeId,
+    discoveryEnabled,
+    getPlayerPosition,
+    isVehicleOccupied,
+    onApproach,
+    onStart,
+  } = props;
+  const visible = world.targets.filter((target) => isActivityVisible(target, world.playerPosition));
+  const giantVisible =
+    activeId === giantPlaygroundId || visible.some((target) => target.id === giantPlaygroundId);
+  function interact(target: WorldActivityTarget) {
+    if (!discoveryEnabled || isVehicleOccupied() || vehicleBlocksActivity(world, target)) return;
+    const position = getPlayerPosition();
+    if (canStartWorldActivity(world, target.id, position, false)) {
+      onStart(target.id, position, false);
+    } else onApproach(target.nodeId);
+  }
+  return (
+    <>
+      {giantVisible ? <PlaygroundWorld {...props} /> : null}
+      {visible.map((target) => {
+        const nearby = canStartWorldActivity(
+          world,
+          target.id,
+          world.playerPosition,
+          isVehicleOccupied(),
+        );
+        const labelVisible =
+          discoveryEnabled &&
+          Math.hypot(
+            target.approach.x - world.playerPosition.x,
+            target.approach.z - world.playerPosition.z,
+          ) < 13;
+        const blocked = vehicleBlocksActivity(world, target);
+        return (
+          <group key={target.id}>
+            {target.id !== giantPlaygroundId && !target.existingProp ? (
+              <ActivityStation target={target} onApproach={() => interact(target)} />
+            ) : null}
+            {labelVisible ? (
+              <WorldHtmlLabel
+                interactive
+                className="world-activity-marker"
+                position={[
+                  target.position.x,
+                  target.position.y + (target.id === giantPlaygroundId ? 1.9 : 1.55),
+                  target.position.z,
+                ]}
+              >
+                <button
+                  type="button"
+                  className="world-activity-tag"
+                  disabled={blocked}
+                  aria-label={`${nearby ? "Öppna" : "Gå till"} ${target.label}`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    interact(target);
+                  }}
+                >
+                  {blocked
+                    ? "Flytta Volvon först"
+                    : nearby
+                      ? `E · ${target.label}`
+                      : `Gå till ${target.label}`}
+                </button>
+              </WorldHtmlLabel>
+            ) : null}
+          </group>
+        );
+      })}
+    </>
+  );
+}

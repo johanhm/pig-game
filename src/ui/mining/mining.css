@@ -1,0 +1,102 @@
+.mining-scanner {
+  font-family: system-ui, sans-serif;
+  max-width: 380px;
+  color: #dcf7dc;
+  background: #102d32;
+  border: 3px solid #44696a;
+  border-radius: 20px;
+  padding: 14px;
+  box-shadow: 0 10px 24px #071a2355;
+  box-sizing: border-box;
+}
+.mining-scanner header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.mining-scanner h2 {
+  margin: 2px 0 10px;
+  font-size: 22px;
+  line-height: 1;
+}
+.miner-scanner-kicker {
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: #e3ba65;
+  font-weight: 800;
+}
+.mining-scanner button,
+.mining-scanner select {
+  border: 1px solid #6b9b8d;
+  border-radius: 9px;
+  padding: 10px;
+  background: #d7e8b3;
+  color: #193e42;
+  font-weight: 700;
+  min-height: 44px;
+  cursor: pointer;
+}
+.mining-scanner button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.mining-scanner button:focus-visible,
+.mining-scanner select:focus-visible {
+  outline: 3px solid #ffe199;
+  outline-offset: 3px;
+}
+.mining-scanner-plot {
+  aspect-ratio: 1;
+  border: 1px solid #60887b;
+  border-radius: 12px;
+  background: radial-gradient(circle, #1e5550, #0b282f);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.mining-scanner svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.mining-scan-empty {
+  display: grid;
+  gap: 10px;
+  place-items: center;
+  text-align: center;
+  padding: 20px;
+  font-size: 40px;
+}
+.mining-scan-empty span {
+  font-size: 15px;
+}
+.mining-slice {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+.mining-scan-legend {
+  display: flex;
+  gap: 9px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: 12px;
+  margin: 12px 0;
+}
+.scan-cavity {
+  color: #b4edff;
+}
+.scan-gem {
+  color: #fbd27d;
+}
+.scan-unknown {
+  color: #b7d5c6;
+}
+.mining-scan-note {
+  font-size: 12px;
+  margin: 0;
+  color: #d4e4cb;
+}

@@ -1,5 +1,6 @@
+import { FallbackWorldActivities } from "./runtime/FallbackWorldActivities";
 import type { WorldViewportProps } from "./shared/viewportTypes";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { parseOverlayDebugParams } from "./overlayDebug";
 import { FallbackSceneView } from "./runtime/FallbackSceneView";
 import { Canvas } from "@react-three/fiber";
@@ -33,7 +34,18 @@ export function WorldViewport(props: WorldViewportProps) {
   );
 
   const [webGLAvailable] = useState(supportsWebGL);
+  const availability = props.onAvailability;
+  useEffect(() => {
+    availability?.(webGLAvailable);
+  }, [availability, webGLAvailable]);
   const [population, setPopulation] = useState({ count: 0, walking: 0 });
+  if (!webGLAvailable && props.terrain)
+    return (
+      <p role="alert">
+        Den här världen behöver WebGL 2 för riktig terräng och säker rörelse. Prova en annan
+        webbläsare.
+      </p>
+    );
   if (!webGLAvailable && props.rocketFlight)
     return (
       <div className="rocket-experience" role="region" aria-label="Stjärnbärsraketen">
@@ -46,20 +58,37 @@ export function WorldViewport(props: WorldViewportProps) {
   if (!webGLAvailable) {
     return (
       <div onPointerDownCapture={props.onUserGesture}>
-        <FallbackSceneView
-          key={props.scene.sceneId}
-          scene={props.scene}
-          worldView={props.worldView}
-          worldVehicle={props.worldVehicle}
-          onWorldVehicleChange={props.onWorldVehicleChange}
-          character={props.character}
-          interactables={props.scene.interactables}
-          onInteractable={props.onInteractable}
-          onPlayerPositionChange={props.onPlayerPositionChange}
-          onVehicleAudioChange={props.onVehicleAudioChange}
-          onVehicleHorn={props.onVehicleHorn}
-          onRevealReady={props.onRevealReady}
-        />
+        {!props.activityRuntime?.activeId ? (
+          <FallbackSceneView
+            key={props.scene.sceneId}
+            scene={props.scene}
+            worldView={props.worldView}
+            worldVehicle={props.worldVehicle}
+            onWorldVehicleChange={props.onWorldVehicleChange}
+            character={props.character}
+            interactables={props.scene.interactables.filter(
+              (item) => item.id !== props.farmVehicle?.site.boardId,
+            )}
+            onInteractable={props.onInteractable}
+            onPlayerPositionChange={props.onPlayerPositionChange}
+            onVehicleAudioChange={props.onVehicleAudioChange}
+            onVehicleHorn={props.onVehicleHorn}
+            onRevealReady={props.onRevealReady}
+          />
+        ) : null}
+        {props.activityRuntime ? (
+          <FallbackWorldActivities
+            {...props.activityRuntime}
+            playerPosition={props.playerPosition}
+            navigationNodes={props.scene.navigationNodes}
+            onMove={(position) => props.onPlayerPositionChange(props.scene.sceneId, position)}
+          />
+        ) : null}
+        {!props.activityRuntime?.activeId && props.farmVehicle ? (
+          <p className="world-chip">
+            Gårdstraktorn kräver 3D-visning. De övriga aktiviteterna fungerar även här.
+          </p>
+        ) : null}
       </div>
     );
   }
@@ -77,7 +106,7 @@ export function WorldViewport(props: WorldViewportProps) {
         shadows
         dpr={[1, 1.5]}
         gl={{ antialias: true, alpha: false, powerPreference: "high-performance" }}
-        camera={{ position: [0, 9, 9], fov: 44, near: 0.1, far: 180 }}
+        camera={{ position: [0, 9, 9], fov: 44, near: 0.1, far: props.terrain ? 240 : 180 }}
       >
         {props.rocketFlight ? (
           <RocketFlightScene flight={props.rocketFlight} />
@@ -106,3 +135,5 @@ export function WorldViewport(props: WorldViewportProps) {
 }
 
 export { RocketFlightView } from "./runtime/RocketFlightView";
+
+export type { WorldControlBridge } from "./shared/viewportTypes";

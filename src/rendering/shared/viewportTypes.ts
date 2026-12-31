@@ -1,3 +1,9 @@
+import type { MiningRuntimePort } from "../../domain/world/miningRuntimePort";
+import type { TerrainReader } from "../../domain/world/terrainCollision";
+import type { MapVisitObservation } from "../../domain/world/mapDiscovery";
+import type { GameTerrainPort } from "../../domain/world/gameTerrainPort";
+import type { ActivityRuntimeProps } from "../../domain/activities/world";
+import type { FarmVehicleLayerPort } from "../../domain/farmActivity/worldSession";
 import type { ReactNode } from "react";
 import type { RocketFlight } from "../../domain/rocket/flight";
 import type { AnimalPopulationPlan } from "../../domain/world/animals";
@@ -17,14 +23,58 @@ import type {
 
 import type { AssetManifestEntry, OpenWorldRenderView } from "../../domain/world/types";
 
+export interface WorldControlBridge {
+  readonly direction: (direction: "up" | "down" | "left" | "right", held: boolean) => void;
+  readonly jump: () => void;
+  readonly interact: () => void;
+  readonly nextTarget: () => void;
+}
 export interface WorldViewportProps {
   worldView: OpenWorldRenderView;
+  terrain?: GameTerrainPort | null;
+  miningPort?: MiningRuntimePort | null;
+  miningInputPaused?: boolean;
+  miningBoardId?: string;
+  onControlBridge?: (bridge: WorldControlBridge | null) => void;
+  renderVehicleHud?: (props: {
+    label: string;
+    setControl: (
+      direction: "up" | "down" | "left" | "right" | "handbrake",
+      active: boolean,
+    ) => void;
+    onHorn?: () => void;
+    onExit: () => void;
+    speed?: number;
+  }) => ReactNode;
+  onContextPrompt?: (label: string | null, hasAlternatives?: boolean) => void;
+  canReachInteraction?: (
+    read: TerrainReader,
+    position: Vector3Like,
+    target: WorldInteractable,
+  ) => boolean;
+  onAvailability?: (available: boolean) => void;
+  onAcceptedMapPose?: (observation: {
+    position: Vector3Like;
+    surfaceY: number | null;
+    movingMode: MapVisitObservation["movingMode"];
+    yaw: number | null;
+    read: TerrainReader | null;
+    currentRegionId?: string | null;
+  }) => void;
   assets: readonly AssetManifestEntry[];
   animalPlan: AnimalPopulationPlan | null;
+  activityRuntime?: ActivityRuntimeProps | null;
+  tryStartNearestActivity?: (position: Vector3Like, occupied: boolean) => boolean;
+  farmVehicle?: Omit<
+    FarmVehicleLayerPort,
+    "focusPosition" | "interaction" | "onInteractableClick" | "onLocalPose"
+  >;
   rocketFlight?: RocketFlight | null;
   rocketHud?: ReactNode;
   onAnimalPopulation?: (count: number, walking: number) => void;
   controlsPaused: boolean;
+  /** Synchronous App-root ownership, independent of deferred Canvas prop commits. */
+  isWorldControlsPaused?: () => boolean;
   onUserGesture?: () => void;
   onFootstep?: (surface: "grass" | "gravel") => void;
   worldVehicle: WorldVehiclePose | null;

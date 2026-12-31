@@ -1,59 +1,8 @@
 import * as THREE from "three";
 import type { AssetManifestEntry } from "../../domain/world/types";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { board, combine, painted, tone, type Part, type Vec3 } from "./environmentMesh";
 
 export type EnvironmentLod = AssetManifestEntry["lods"][number]["level"];
-type Vec3 = [number, number, number];
-type Part = { geometry: THREE.BufferGeometry; color: string };
-
-function painted(
-  geometry: THREE.BufferGeometry,
-  color: string,
-  position: Vec3 = [0, 0, 0],
-  rotation: Vec3 = [0, 0, 0],
-  scale: Vec3 = [1, 1, 1],
-): Part {
-  const transform = new THREE.Matrix4().compose(
-    new THREE.Vector3(...position),
-    new THREE.Quaternion().setFromEuler(new THREE.Euler(...rotation)),
-    new THREE.Vector3(...scale),
-  );
-  geometry.applyMatrix4(transform);
-  return { geometry, color };
-}
-
-function combine(parts: Part[]): THREE.BufferGeometry {
-  const geometries = parts.map(({ geometry, color }) => {
-    const expanded = geometry.index ? geometry.toNonIndexed() : geometry;
-    if (expanded !== geometry) geometry.dispose();
-    // Every part uses the same three attributes, independent of primitive UV layout.
-    for (const name of Object.keys(expanded.attributes)) {
-      if (name !== "position" && name !== "normal" && name !== "color")
-        expanded.deleteAttribute(name);
-    }
-    if (!expanded.hasAttribute("normal")) expanded.computeVertexNormals();
-    const rgb = new THREE.Color(color);
-    const colors = new Float32Array(expanded.getAttribute("position").count * 3);
-    for (let index = 0; index < colors.length; index += 3) rgb.toArray(colors, index);
-    expanded.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-    return expanded;
-  });
-  const result = mergeGeometries(geometries);
-  geometries.forEach((geometry) => geometry.dispose());
-  if (!result) throw new Error("Could not merge environment model geometry");
-  result.computeBoundingBox();
-  result.computeBoundingSphere();
-  return result;
-}
-
-function board(size: Vec3, color: string, position: Vec3, rotation: Vec3 = [0, 0, 0]): Part {
-  return painted(new THREE.BoxGeometry(...size), color, position, rotation);
-}
-
-function tone(color: string, lightness: number): string {
-  return `#${new THREE.Color(color).offsetHSL(0, 0, lightness).getHexString()}`;
-}
-
 function taperedBranch(from: Vec3, to: Vec3, radius: number, color: string): Part {
   const start = new THREE.Vector3(...from);
   const end = new THREE.Vector3(...to);
@@ -66,93 +15,163 @@ function taperedBranch(from: Vec3, to: Vec3, radius: number, color: string): Par
   return { geometry, color };
 }
 
-// A tier has a scalloped skirt, layered branch-tip silhouette, and pointed crown.
-function spruceTier(radius: number, y: number, height: number, seed: number): THREE.BufferGeometry {
-  const segments = 20;
-  const rings = [
-    { radius: 0.25, height: 0 },
-    { radius: 1, height: 0.13 },
-    { radius: 0.65, height: 0.44 },
-    { radius: 0.34, height: 0.72 },
-    { radius: 0.018, height: 1 },
+// A needle spray is a closed elongated cross-section, broader in the middle and
+// tapered at the woody attachment and outer tip. Several irregular sprays
+// overlap across tiers, making a natural conifer silhouette without individual needles.
+function needleSpray(from: Vec3, to: Vec3, width: number, depth: number, color: string): Part {
+  const a = new THREE.Vector3(...from),
+    b = new THREE.Vector3(...to);
+  const axis = b.clone().sub(a).normalize();
+  const side = new THREE.Vector3(-axis.z, 0, axis.x).normalize();
+  const up = axis.clone().cross(side).normalize();
+  const mid = a.clone().lerp(b, 0.43),
+    shoulder = a.clone().lerp(b, 0.72);
+  const p = [
+    a,
+    mid.clone().addScaledVector(side, width),
+    mid.clone().addScaledVector(up, depth),
+    mid.clone().addScaledVector(side, -width),
+    mid.clone().addScaledVector(up, -depth * 0.55),
+    shoulder.clone().addScaledVector(side, width * 0.55),
+    shoulder.clone().addScaledVector(up, depth * 0.62),
+    shoulder.clone().addScaledVector(side, -width * 0.55),
+    shoulder.clone().addScaledVector(up, -depth * 0.38),
+    b,
   ];
-  const positions: number[] = [];
   const indices: number[] = [];
-  for (const ring of rings) {
-    for (let segment = 0; segment < segments; segment++) {
-      const a = (segment / segments) * Math.PI * 2;
-      const jitter = 1 + 0.095 * Math.sin(a * 5 + seed) + 0.035 * Math.cos(a * 9 + seed);
-      const tipDrop = ring.radius > 0.9 ? -0.07 * (1 + Math.cos(a * 5 + seed)) : 0;
-      positions.push(
-        radius * ring.radius * jitter * Math.cos(a),
-        y + height * (ring.height + tipDrop),
-        radius * ring.radius * jitter * Math.sin(a),
-      );
-    }
-  }
-  for (let ring = 0; ring < rings.length - 1; ring++) {
-    for (let segment = 0; segment < segments; segment++) {
-      const a = ring * segments + segment;
-      const b = ring * segments + ((segment + 1) % segments);
-      const c = a + segments;
-      const d = b + segments;
-      indices.push(a, c, b, b, c, d);
-    }
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    indices.push(0, 1 + j, 1 + i, 1 + i, 1 + j, 5 + i, 1 + j, 5 + j, 5 + i, 5 + i, 5 + j, 9);
   }
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute(
+    "position",
+    new THREE.Float32BufferAttribute(
+      p.flatMap((v) => v.toArray()),
+      3,
+    ),
+  );
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  return geometry;
+  return { geometry, color, variation: 0.035 };
 }
-
+function canopyLobe(position: Vec3, scale: Vec3, shade: string, seed: number, detail: 0 | 1): Part {
+  const geometry = new THREE.IcosahedronGeometry(1, detail),
+    p = geometry.getAttribute("position");
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      y = p.getY(i),
+      z = p.getZ(i);
+    const d = 1 + 0.13 * Math.sin(x * 5.7 + y * 6.2 + seed) * Math.cos(z * 4.9 - y * 3.1 + seed);
+    p.setXYZ(i, x * d, y * d, z * d);
+  }
+  const n = geometry.getAttribute("normal");
+  for (let i = 0; i < p.count; i++) {
+    const normal = new THREE.Vector3(p.getX(i), p.getY(i), p.getZ(i)).normalize();
+    n.setXYZ(i, normal.x, normal.y, normal.z);
+  }
+  return {
+    ...painted(geometry, shade, position, [0.05, Math.sin(seed) * 0.55, 0.09], scale),
+    variation: 0.04,
+  };
+}
 export function createTreeGeometry(kind: "spruce" | "birch", seed: number): THREE.BufferGeometry {
+  const k = Number.isFinite(seed) ? seed : 0;
   const parts: Part[] = [];
   if (kind === "spruce") {
-    parts.push(painted(new THREE.CylinderGeometry(0.12, 0.24, 1.88, 10), "#795037", [0, 0.94, 0]));
-    parts.push(painted(new THREE.CylinderGeometry(0.18, 0.33, 0.17, 10), "#68503a", [0, 0.085, 0]));
-    const tiers = [
-      [1.01, 0.88, 1.29, "#2c5738"],
-      [0.87, 1.43, 1.25, "#366846"],
-      [0.69, 1.98, 1.15, "#497d4d"],
-      [0.44, 2.48, 1.04, "#65965a"],
-    ] as const;
-    tiers.forEach(([radius, y, height, color], index) => {
-      const geometry = spruceTier(radius, y, height, seed + index * 0.92);
-      geometry.rotateY(index * 0.33);
-      parts.push({ geometry, color });
+    parts.push({
+      ...painted(new THREE.CylinderGeometry(0.07, 0.22, 2.4, 8), "#79543a", [0, 1.2, 0]),
+      variation: 0.04,
     });
-  } else {
-    parts.push(painted(new THREE.CylinderGeometry(0.065, 0.18, 2.92, 12), "#e4dbbd", [0, 1.46, 0]));
-    const branches: Vec3[] = [
-      [0.49, 2.65, -0.14],
-      [-0.5, 2.72, 0.2],
-      [0.1, 2.99, 0.39],
-      [-0.1, 3.02, -0.25],
-    ];
-    branches.forEach((end, index) => {
-      parts.push(taperedBranch([0, 1.11 + index * 0.34, 0], end, 0.08, "#d8ceb3"));
+    // Asymmetrical buttress roots are part of the one merged visual asset.
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2 + k * 0.31;
+      parts.push(
+        taperedBranch([0, 0.27, 0], [Math.cos(a) * 0.3, 0.04, Math.sin(a) * 0.3], 0.09, "#76513a"),
+      );
+    }
+    const tiers = [
+      [1.02, 1.45, 0.8, "#204d36"],
+      [0.91, 1.91, 1.27, "#2d6542"],
+      [0.74, 2.36, 1.82, "#386d45"],
+      [0.54, 2.83, 2.33, "#487d4a"],
+      [0.315, 3.15, 2.82, "#628e4e"],
+    ] as const;
+    for (const [t, [radius, y, tipY, shade]] of tiers.entries()) {
       parts.push(
         painted(
-          new THREE.IcosahedronGeometry(0.6, 1),
-          ["#819f51", "#95b85e", "#78a04e", "#adc36b"][index],
-          end,
-          [0.05, index * 1.13, 0.1],
-          [1, 0.76, 0.86],
+          new THREE.ConeGeometry(radius * 0.57, Math.min(0.94, (3.49 - y - 0.14) * 2), 7),
+          tone(shade, -0.025),
+          [0, y + 0.14, 0],
         ),
       );
+      for (let j = 0; j < 6; j++) {
+        const a = (j * Math.PI * 2) / 6 + t * 0.47 + k * 0.19;
+        const length = radius * (0.89 + 0.1 * Math.sin(k * 1.1 + j * 2.7 + t));
+        parts.push(
+          needleSpray(
+            [Math.cos(a) * 0.045, y + 0.08, Math.sin(a) * 0.045],
+            [Math.cos(a) * length, tipY + 0.11 * Math.sin(k + j * 3.1), Math.sin(a) * length],
+            length * 0.44,
+            length * 0.32,
+            tone(shade, 0.028 * Math.sin(k + j * 2.2 + t)),
+          ),
+        );
+      }
+    }
+    // Small upright evergreen leader, exact previous maximum-height envelope.
+    parts.push(painted(new THREE.ConeGeometry(0.19, 0.62, 8), "#6e995a", [0, 3.17, 0]));
+  } else {
+    const trunk = new THREE.CylinderGeometry(0.05, 0.17, 2.83, 10);
+    const vertex = trunk.getAttribute("position");
+    for (let i = 0; i < vertex.count; i++) {
+      const t = (vertex.getY(i) + 1.415) / 2.83;
+      vertex.setX(i, vertex.getX(i) + Math.sin(t * 2.9 + k * 0.2) * 0.1 * t);
+      vertex.setZ(i, vertex.getZ(i) + Math.sin(t * 4.1 + k * 0.11) * 0.08 * t);
+    }
+    trunk.computeVertexNormals();
+    parts.push({ ...painted(trunk, "#e4dbc4", [0, 1.415, 0]), variation: 0.035 });
+    const branches: Vec3[] = [
+      [-0.5, 2.44, -0.22],
+      [0.47, 2.66, 0.08],
+      [-0.18, 2.96, 0.21],
+      [0.13, 3.07, -0.32],
+    ];
+    branches.forEach((tip, i) => {
+      parts.push(taperedBranch([0, 1.2 + i * 0.27, 0], tip, 0.075 - i * 0.012, "#d9cdb5"));
+      for (let j = 0; j < 4; j++) {
+        const a = k * 0.1 + (j * Math.PI) / 2 + i * 0.65;
+        const pos: Vec3 = [
+          tip[0] + Math.cos(a) * 0.2,
+          tip[1] + 0.06 + Math.sin(j * 2.9 + i) * 0.15,
+          tip[2] + Math.sin(a) * 0.21,
+        ];
+        parts.push(
+          canopyLobe(
+            pos,
+            [0.33, 0.27, 0.34],
+            ["#849c4f", "#9bb962", "#6e9846", "#a6bd6b"][j],
+            k + i * 5 + j,
+            j === 0 ? 1 : 0,
+          ),
+        );
+      }
     });
-    // Dark birch bark flecks are actual small solids, merged into the trunk mesh.
-    for (let index = 0; index < 17; index++) {
-      const a = seed + index * 2.399963;
-      const y = 0.22 + index * 0.132;
-      const radius = 0.18 + (0.065 - 0.18) * (y / 2.92);
+    // Irregular ink-like bark scars use single quads rather than box solids.
+    for (let i = 0; i < 19; i++) {
+      const a = k + i * 2.399963,
+        y = 0.21 + i * 0.125,
+        t = y / 2.83,
+        radius = 0.17 - (0.17 - 0.05) * t + 0.004;
+      const cx = Math.sin(t * 2.9 + k * 0.2) * 0.1 * t,
+        cz = Math.sin(t * 4.1 + k * 0.11) * 0.08 * t;
+      const spot = new THREE.PlaneGeometry(0.067 + 0.025 * (i % 3), 0.019 + 0.013 * (i % 3));
       parts.push(
-        board(
-          [0.088, 0.028 + 0.013 * (index % 3), 0.018],
-          "#544e42",
-          [Math.sin(a) * radius, y, Math.cos(a) * radius],
-          [0, a, ((index % 3) - 1) * 0.18],
+        painted(
+          spot,
+          "#575349",
+          [cx + Math.sin(a) * radius, y, cz + Math.cos(a) * radius],
+          [0, a, ((i % 3) - 1) * 0.18],
         ),
       );
     }
@@ -172,6 +191,18 @@ export function createAppleTreeGeometry(lod: EnvironmentLod, seed: number): THRE
       [0, 0.885, 0],
     ),
   ];
+  if (lod !== "low")
+    for (let root = 0; root < (lod === "high" ? 4 : 2); root++) {
+      const a = root * Math.PI * 0.5 + safeSeed * 0.13;
+      parts.push(
+        taperedBranch(
+          [0, 0.27, 0],
+          [Math.cos(a) * 0.25, 0.04, Math.sin(a) * 0.25],
+          0.075,
+          "#79573f",
+        ),
+      );
+    }
   const branchTips: Vec3[] = [
     [-0.64, 2.12, 0.07],
     [0.64, 2.15, 0.12],
@@ -193,15 +224,30 @@ export function createAppleTreeGeometry(lod: EnvironmentLod, seed: number): THRE
   // and small branches/fruit instead of shrinking the crown footprint.
   crowns.forEach(({ position, scale, color }, index) => {
     parts.push(
-      painted(
-        new THREE.IcosahedronGeometry(1, lod === "high" ? 1 : 0),
-        color,
+      canopyLobe(
         position,
-        [0.03, Math.sin(safeSeed + index) * 0.2, 0.02],
-        scale,
+        [scale[0] * 0.94, scale[1] * 0.95, scale[2] * 0.94],
+        color,
+        safeSeed + index,
+        lod === "high" ? 1 : 0,
       ),
     );
   });
+  if (lod !== "low") {
+    const count = lod === "high" ? 8 : 4;
+    for (let i = 0; i < count; i++) {
+      const a = (i * Math.PI * 2) / count + safeSeed * 0.17;
+      parts.push(
+        canopyLobe(
+          [Math.cos(a) * 0.66, 2.1 + 0.19 * Math.sin(i * 2.4 + safeSeed), Math.sin(a) * 0.61],
+          [0.31, 0.27, 0.29],
+          tone("#779e51", 0.04 * Math.sin(i * 2.1)),
+          safeSeed + i * 3,
+          0,
+        ),
+      );
+    }
+  }
   // Every tier retains red fruit at exposed outer-crown anchors, so this
   // never becomes an indistinguishable decorative broadleaf at distance.
   const fruitAnchors: Vec3[] = [
@@ -321,20 +367,48 @@ export function createTulipBloomGeometry(): THREE.BufferGeometry {
 }
 
 export function createBarnGeometry(color: string, roofColor: string): THREE.BufferGeometry {
-  const parts: Part[] = [board([2.8, 2.2, 2.2], color, [0, 1.1, 0])];
+  const parts: Part[] = [
+    { ...board([2.8, 1.98, 2.2], color, [0, 1.21, 0]), variation: 0.012 },
+    { ...board([2.8, 0.22, 2.2], "#908779", [0, 0.11, 0]), variation: 0.045 },
+  ];
+  // Uneven mortar joints at the foundation, inset within the pre-existing footprint.
+  for (const z of [-1.104, 1.104]) {
+    for (let i = 0; i < 8; i++) {
+      const x = -1.24 + i * 0.35;
+      if (z > 0 && Math.abs(x) < 0.45) continue;
+      parts.push(
+        painted(
+          new THREE.PlaneGeometry(0.018, 0.18),
+          "#625e54",
+          [x, 0.11, z],
+          [0, z < 0 ? Math.PI : 0, 0],
+        ),
+      );
+    }
+  }
+  for (const x of [-1.404, 1.404])
+    for (let i = 0; i < 6; i++)
+      parts.push(
+        painted(
+          new THREE.PlaneGeometry(0.02, 0.18),
+          "#625e54",
+          [x, 0.11, -0.9 + i * 0.36],
+          [0, x > 0 ? Math.PI / 2 : -Math.PI / 2, 0],
+        ),
+      );
   // Swedish vertical timber siding. Small battens change shade but not the
   // original 2.8 x 2.2 footprint, door location, or 3.3-unit silhouette.
   for (let index = 0; index < 13; index++) {
     const x = -1.32 + index * 0.22;
     for (const z of [-1.108, 1.108]) {
       if (z > 0 && Math.abs(x) < 0.49) continue;
-      parts.push(board([0.045, 2.13, 0.032], tone(color, ((index % 3) - 1) * 0.055), [x, 1.1, z]));
+      parts.push(board([0.045, 1.93, 0.032], tone(color, ((index % 3) - 1) * 0.055), [x, 1.2, z]));
     }
   }
   for (let index = 0; index < 10; index++) {
     const z = -0.99 + index * 0.22;
     for (const x of [-1.408, 1.408])
-      parts.push(board([0.032, 2.13, 0.045], tone(color, ((index % 3) - 1) * 0.055), [x, 1.1, z]));
+      parts.push(board([0.032, 1.93, 0.045], tone(color, ((index % 3) - 1) * 0.055), [x, 1.2, z]));
   }
   for (const x of [-1.38, 1.38]) {
     for (const z of [-1.095, 1.095]) parts.push(board([0.12, 2.2, 0.12], "#e8dbc4", [x, 1.1, z]));
@@ -353,12 +427,12 @@ export function createBarnGeometry(color: string, roofColor: string): THREE.Buff
       ),
     );
     // Standing seams add fine roof rhythm with no extra mesh draw calls.
-    for (let index = 0; index < 9; index++) {
+    for (let index = 0; index < 7; index++) {
       parts.push(
         board(
           [slope * 0.97, 0.025, 0.026],
           tone(roofColor, 0.075),
-          [(side * half) / 2, 2.25 + rise / 2, -1.04 + index * 0.26],
+          [(side * half) / 2, 2.25 + rise / 2, -1.04 + index * 0.345],
           [0, 0, -side * pitch],
         ),
       );
@@ -378,6 +452,30 @@ export function createBarnGeometry(color: string, roofColor: string): THREE.Buff
       ]),
     );
   parts.push(board([0.16, 0.1, 2.5], tone(roofColor, -0.045), [0, 3.28, 0]));
+  // Fascia, eaves and old iron fittings add deep shadows without expanding collider.
+  for (const side of [-1, 1]) {
+    for (const z of [-1.193, 1.193])
+      parts.push(
+        board(
+          [slope, 0.063, 0.071],
+          "#e7d4b8",
+          [(side * half) / 2, 2.1 + rise / 2, z],
+          [0, 0, -side * pitch],
+        ),
+      );
+    parts.push(board([0.09, 0.12, 2.37], "#503e32", [side * 1.52, 2.1, 0]));
+    for (const y of [0.48, 1.19])
+      parts.push(board([0.19, 0.058, 0.018], "#3b3d39", [side * 0.335, y, 1.221]));
+    // Small lateral ventilation window with inset glazing and horizontal frame.
+    const sign = side > 0 ? 1 : -1;
+    for (const [color, w, h, depth] of [
+      ["#eaddc2", 0.52, 0.52, 0.028],
+      ["#354b4a", 0.42, 0.42, 0.04],
+    ] as const)
+      parts.push(board([depth, h, w], color, [side * (1.428 + depth * 0.5), 1.53, -0.42]));
+    parts.push(board([0.071, 0.046, 0.53], "#eaddc2", [sign * 1.45, 1.53, -0.42]));
+  }
+
   parts.push(board([0.8, 1.56, 0.08], "#4e3426", [0, 0.81, 1.14]));
   for (const x of [-0.42, 0.42])
     parts.push(board([0.075, 1.68, 0.095], "#dfd0b4", [x, 0.85, 1.14]));
@@ -385,7 +483,7 @@ export function createBarnGeometry(color: string, roofColor: string): THREE.Buff
   parts.push(board([0.07, 1.49, 0.025], "#a27f55", [0, 0.82, 1.195]));
   for (const angle of [-0.43, 0.43])
     parts.push(board([0.075, 1.52, 0.03], "#986b48", [0, 0.82, 1.2], [0, 0, angle]));
-  parts.push(painted(new THREE.TorusGeometry(0.055, 0.014, 6, 12), "#c2af8a", [0.22, 0.85, 1.205]));
+  parts.push(painted(new THREE.TorusGeometry(0.055, 0.014, 5, 10), "#c2af8a", [0.22, 0.85, 1.205]));
   parts.push(board([0.38, 0.32, 0.035], "#ebdec0", [0, 2.46, 1.16]));
   parts.push(board([0.29, 0.23, 0.045], "#343b37", [0, 2.46, 1.185]));
   for (const y of [2.41, 2.5]) parts.push(board([0.29, 0.022, 0.018], "#a48c6a", [0, y, 1.21]));
@@ -396,8 +494,10 @@ export function createBarnGeometry(color: string, roofColor: string): THREE.Buff
 // frames and standing seams. Original lodge footprint and ridge are retained.
 export function createGardenHouseGeometry(): THREE.BufferGeometry {
   const parts: Part[] = [
-    board([7.6, 0.22, 4.8], "#d7c49b", [0, 0.12, 0]),
-    board([4.8, 3.2, 3.2], "#f5f0e5", [0, 1.72, 0]),
+    { ...board([7.6, 0.22, 4.8], "#c2b49a", [0, 0.12, 0]), variation: 0.05 },
+    { ...board([4.8, 2.96, 3.2], "#e9dfc6", [0, 1.84, 0]), variation: 0.015 },
+    board([4.88, 0.14, 3.22], "#82796c", [0, 0.27, 0]),
+    board([4.94, 0.09, 3.27], "#f0e9d8", [0, 0.36, 0]),
   ];
   for (const x of [-2.15, 2.15]) {
     parts.push(board([1.6, 2.3, 2.1], "#efe7d6", [x, 1.28, 0]));
@@ -421,16 +521,64 @@ export function createGardenHouseGeometry(): THREE.BufferGeometry {
         [side * pitch, 0, 0],
       ),
     );
-    for (let index = 0; index < 17; index++) {
+    // Rectangular clay tiles, staggered row by row with curved leading lips. Each
+    // tile is a four-triangle relief patch; all are merged into one opaque mesh.
+    for (let row = 0; row < 5; row++) {
+      for (let col = 0; col < 13; col++) {
+        const width = 5.23 / 13,
+          length = (slope * 0.94) / 5;
+        const x = -2.615 + (col + 0.5) * width;
+        const v = -slope * 0.47 + (row + 0.5) * length;
+        const y = 3.24 + rise / 2 + 0.088 - v * Math.sin(side * pitch);
+        const z = (side * half) / 2 + v * Math.cos(side * pitch);
+        const geom = new THREE.BufferGeometry();
+        geom.setAttribute(
+          "position",
+          new THREE.Float32BufferAttribute(
+            [
+              -width * 0.49,
+              0,
+              -length * 0.5,
+              0,
+              0.037,
+              -length * 0.5,
+              width * 0.49,
+              0,
+              -length * 0.5,
+              -width * 0.49,
+              0.012,
+              length * 0.5,
+              0,
+              0.05,
+              length * 0.5,
+              width * 0.49,
+              0.012,
+              length * 0.5,
+            ],
+            3,
+          ),
+        );
+        geom.setIndex([0, 3, 1, 1, 3, 4, 1, 4, 2, 2, 4, 5]);
+        geom.computeVertexNormals();
+        parts.push(
+          painted(
+            geom,
+            tone("#b34c43", 0.04 * Math.sin(row * 3.4 + col * 1.7)),
+            [x, y, z],
+            [side * pitch, 0, 0],
+          ),
+        );
+      }
+    }
+    for (const x of [-2.64, 2.64])
       parts.push(
         board(
-          [0.028, 0.035, slope * 0.95],
-          "#c35e56",
-          [-2.52 + index * 0.315, 3.33 + rise / 2, (side * half) / 2],
+          [0.07, 0.095, slope],
+          "#f2dfbd",
+          [x, 3.22 + rise / 2, (side * half) / 2],
           [side * pitch, 0, 0],
         ),
       );
-    }
   }
   parts.push(board([5.38, 0.11, 0.18], "#8d3437", [0, 3.95, 0]));
   const gable = new THREE.Shape();
@@ -477,6 +625,27 @@ export function createGardenHouseGeometry(): THREE.BufferGeometry {
   parts.push(board([1.16, 0.08, 0.1], "#f1e4cb", [0, 1.94, 1.78]));
   parts.push(board([0.76, 0.065, 0.1], "#f1e4cb", [0, 1.46, 1.78]));
   parts.push(painted(new THREE.SphereGeometry(0.045, 10, 8), "#d5af5d", [0.39, 0.95, 1.795]));
+  // Shallow lintels, sill boxes, six panes, dark hinges and porch deck.
+  for (const x of [-1.37, 1.37]) {
+    parts.push(board([1.04, 0.1, 0.26], "#f2ebd6", [x, 2.4, 1.78]));
+    parts.push(board([0.91, 0.16, 0.29], "#725c42", [x, 1.17, 1.83]));
+    parts.push(board([0.87, 0.07, 0.27], "#433e32", [x, 1.26, 1.83]));
+    for (let i = 0; i < 5; i++)
+      parts.push(
+        painted(
+          new THREE.IcosahedronGeometry(0.11, 0),
+          i % 2 ? "#a35c79" : "#6e9950",
+          [x - 0.34 + i * 0.17, 1.34 + 0.035 * (i % 2), 1.84],
+          [0, 0, 0],
+          [0.9, 1, 0.75],
+        ),
+      );
+  }
+  for (const x of [-0.61, 0.61]) parts.push(board([0.085, 1.9, 0.09], "#f2e5c7", [x, 1.25, 2.1]));
+  parts.push(board([1.52, 0.12, 0.87], "#b34c43", [0, 2.23, 1.94], [0.17, 0, 0]));
+  parts.push(board([1.57, 0.065, 0.09], "#f0e8d5", [0, 2.19, 2.36]));
+  // French door-like brass hinges and side porch trim remain original material.
+  for (const y of [0.54, 1.66]) parts.push(board([0.12, 0.046, 0.03], "#4c4434", [-0.39, y, 1.78]));
   parts.push(board([2.12, 0.14, 0.74], "#e7dcc3", [0, 0.22, 2.05]));
   parts.push(board([1.65, 0.1, 0.42], "#cebea4", [0, 0.13, 2.45]));
   return combine(parts);
@@ -532,13 +701,12 @@ export function createGreenhouseGeometry(lod: EnvironmentLod): {
   glass.push(board([4.02, 1.82, 0.027], pane, [0, 1.11, -1.53]));
   // Actual high / medium / low construction details; same exterior envelope,
   // same opening and structural silhouette at every tier.
-  const postsZ = lod === "high" ? [-0.77, 0, 0.77] : lod === "medium" ? [0] : [];
+  const postsZ = lod === "high" ? [-0.77, 0.77] : lod === "medium" ? [0] : [];
   for (const x of [-2.03, 2.03]) {
     for (const z of postsZ) frame.push(board([0.077, 1.86, 0.077], timber, [x, 1.11, z]));
     if (lod !== "low") frame.push(board([0.077, 0.07, 3.04], trim, [x, 1.1, 0]));
   }
-  const rearPosts =
-    lod === "high" ? [-1.38, -0.69, 0, 0.69, 1.38] : lod === "medium" ? [-1.02, 0, 1.02] : [0];
+  const rearPosts = lod === "high" ? [-1.38, 0, 1.38] : lod === "medium" ? [-1.02, 0, 1.02] : [0];
   for (const x of rearPosts) frame.push(board([0.071, 1.86, 0.077], timber, [x, 1.11, -1.53]));
   for (const side of [-1, 1]) {
     if (lod !== "low") frame.push(board([0.071, 1.86, 0.077], timber, [side * 1.28, 1.11, 1.53]));
@@ -574,6 +742,20 @@ export function createGreenhouseGeometry(lod: EnvironmentLod): {
       frame.push(
         board([0.055, 0.07, 3.11], trim, [(side * halfX) / 2, eave + rise / 2 + 0.035, 0]),
       );
+  }
+  // Four high-tier diagonal braces replace four interior vertical mullions,
+  // keeping the exact existing 722/554/422 catalog triangle ceilings intact.
+  if (lod === "high") {
+    for (const x of [-2.03, 2.03])
+      for (const z of [-1.42, 1.42])
+        frame.push(
+          board(
+            [0.065, 0.51, 0.063],
+            tone(trim, -0.07),
+            [x, 1.72, z],
+            [z > 0 ? 0.52 : -0.52, 0, 0],
+          ),
+        );
   }
   frame.push(board([0.11, 0.105, 3.25], trim, [0, eave + rise, 0]));
   const gable = new THREE.Shape();

@@ -80,7 +80,9 @@ export const starterAnimalHabitats: readonly AnimalHabitat[] = [
   pasture(
     "hub.north-meadow",
     "meadow",
-    [-22, -4, -22, -4],
+    // The northwest clearing now hosts the toy playground; keep the same
+    // ephemeral hare population on the opposite meadow, out of its bounds.
+    [4, 22, -22, -4],
     [
       ["hare", 2],
       ["magpie", 2],

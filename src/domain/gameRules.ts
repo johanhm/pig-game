@@ -43,6 +43,7 @@ export function createGameRules(catalog: GameCatalog) {
   const { getFarmCaseById, getWorldLevelById, getCaseSceneIds } = catalog;
 
   const defaultGameState: GameState = {
+    gameIdentity: null,
     worldPosition: catalog.legacyWorldPosition("overworld"),
     worldRegionId: null,
     worldVehicle: null,
@@ -177,6 +178,7 @@ export function createGameRules(catalog: GameCatalog) {
         : location.sceneId;
     const vehicle = saveData.worldVehicle;
     return {
+      gameIdentity: saveData.gameIdentity ?? null,
       detective,
       deductionIssues: [],
       pendingStoryStageId,
@@ -225,6 +227,7 @@ export function createGameRules(catalog: GameCatalog) {
     return (
       Math.hypot(
         target.position.x - state.worldPosition.x,
+        target.position.y - state.worldPosition.y,
         target.position.z - state.worldPosition.z,
       ) <=
       target.radius + 0.8
@@ -236,6 +239,7 @@ export function createGameRules(catalog: GameCatalog) {
       case "startGame":
         return {
           ...defaultGameState,
+          gameIdentity: action.gameIdentity ?? null,
           screen: "overworld",
           activeSceneId: overworldSceneId,
           selectedCharacterId: action.characterId,

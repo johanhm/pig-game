@@ -361,6 +361,8 @@ export interface WorldVehiclePose {
 
 export interface SaveData {
   version: 2 | 3;
+  /** Optional, backward-compatible identity of this playthrough. */
+  gameIdentity?: string | null;
   worldPosition?: Vector3Like;
   worldVehicle?: WorldVehiclePose | null;
   detective?: DetectiveProgress;
@@ -387,6 +389,7 @@ export interface SaveData {
 }
 
 export interface GameState {
+  gameIdentity: string | null;
   worldPosition: Vector3Like;
   worldRegionId: WorldRegionId | null;
   worldVehicle: WorldVehiclePose | null;
@@ -421,7 +424,7 @@ export interface GameState {
 }
 
 export type GameAction =
-  | { type: "startGame"; characterId: PlayerCharacterId }
+  | { type: "startGame"; characterId: PlayerCharacterId; gameIdentity?: string }
   | { type: "restartGame" }
   | { type: "inspectEvidence"; sceneId: SceneId; targetId: string; interactableId: string }
   | { type: "openInterview"; sceneId: SceneId; npcId: string; interactableId: string }

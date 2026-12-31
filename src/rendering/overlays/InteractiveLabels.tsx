@@ -49,7 +49,7 @@ export function InteractiveLabels({
             .map((item) => (
               <WorldHtmlLabel
                 key={`label-${item.id}`}
-                position={[item.position.x, 2.4, item.position.z]}
+                position={[item.position.x, item.position.y + 2.4, item.position.z]}
                 className={`world-chip ${
                   item.interactionType === "travel" || item.interactionType === "finishToilet"
                     ? "world-chip-strong"

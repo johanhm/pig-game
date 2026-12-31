@@ -11,6 +11,8 @@ import {
   createTulipFoliageGeometry,
 } from "./environmentGeometry";
 
+import { createFenceRunGeometry, createWelcomeSignGeometry } from "./environmentFixtures";
+
 function triangleCount(geometry: THREE.BufferGeometry) {
   return (geometry.index?.count ?? geometry.getAttribute("position").count) / 3;
 }
@@ -185,5 +187,68 @@ describe("original environment geometry", () => {
     expect(edge(left, 21)).toEqual(edge(right, -21));
     left.dispose();
     right.dispose();
+  });
+});
+
+describe("sculpted environment fixtures", () => {
+  it.each(["spruce", "birch"] as const)("keeps %s deterministic and seed-specific", (kind) => {
+    const a = createTreeGeometry(kind, 4),
+      b = createTreeGeometry(kind, 4),
+      c = createTreeGeometry(kind, 125);
+    expect(a.getAttribute("position").array).toEqual(b.getAttribute("position").array);
+    expect(a.getAttribute("color").array).toEqual(b.getAttribute("color").array);
+    expect(a.getAttribute("position").array).not.toEqual(c.getAttribute("position").array);
+    [a, b, c].forEach((g) => g.dispose());
+  });
+  it("keeps fence runs bounded with a genuinely open original gate span", () => {
+    const length = 6.5;
+    const a = createFenceRunGeometry(length, "#e5d5ba", "#9a7655"),
+      b = createFenceRunGeometry(length, "#e5d5ba", "#9a7655");
+    const bounds = verifyGeometry(a, 700);
+    expect(bounds.min.x).toBeGreaterThan(-length / 2 - 0.09);
+    expect(bounds.max.x).toBeLessThan(length / 2 + 0.09);
+    expect(bounds.min.y).toBeGreaterThanOrEqual(0);
+    expect(bounds.max.y).toBeLessThan(1.09);
+    a.translate(-1.9 - length / 2, 0, 0);
+    b.translate(1.9 + length / 2, 0, 0);
+    const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }),
+      meshes = [new THREE.Mesh(a, material), new THREE.Mesh(b, material)];
+    for (const x of [-1.6, 0, 1.6])
+      expect(
+        new THREE.Raycaster(
+          new THREE.Vector3(x, 0.46, 2),
+          new THREE.Vector3(0, 0, -1),
+          0,
+          4,
+        ).intersectObjects(meshes),
+      ).toEqual([]);
+    expect(
+      new THREE.Raycaster(
+        new THREE.Vector3(3.5, 0.46, 2),
+        new THREE.Vector3(0, 0, -1),
+        0,
+        4,
+      ).intersectObjects(meshes).length,
+    ).toBeGreaterThan(0);
+    a.dispose();
+    b.dispose();
+    material.dispose();
+  });
+  it("retains the welcome sign's label plane and bounded static body", () => {
+    const sign = createWelcomeSignGeometry("#e5d1af", "#8a6240", "#ba6b4d");
+    const bounds = verifyGeometry(sign, 400);
+    expect(bounds.max.x).toBeCloseTo(1.92, 2);
+    expect(bounds.min.y).toBeGreaterThanOrEqual(0);
+    expect(bounds.max.y).toBeLessThan(2.54);
+    const mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(sign, mat);
+    const intersects = new THREE.Raycaster(
+      new THREE.Vector3(0, 1.62, 2),
+      new THREE.Vector3(0, 0, -1),
+    ).intersectObject(mesh);
+    expect(intersects[0]?.point.z).toBeGreaterThan(0.13);
+    expect(intersects[0]?.point.z).toBeLessThanOrEqual(0.16);
+    sign.dispose();
+    mat.dispose();
   });
 });

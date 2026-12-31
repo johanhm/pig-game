@@ -284,3 +284,343 @@
   background: rgba(32, 25, 19, 0.65);
   overflow: auto;
 }
+/* Owl field book: original leather spine, subtle fibre grain, owl-wing clasp
+   on the shared outer GamePanel. The artwork is ornamental, not actionable. */
+.detective-notebook {
+  --ink: var(--game-paper-ink, #2d2924);
+  --paper: var(--game-paper, #f7ead0);
+  --edge: var(--game-paper-edge, #ba9a67);
+  --accent: var(--game-ink-panel, #20342e);
+  position: relative;
+  background:
+    linear-gradient(90deg, #70503926, transparent 9px, #fff8e83d 12px, transparent 18px),
+    repeating-linear-gradient(0deg, #ba9a6706 0 1px, transparent 1px 5px), var(--paper);
+  border: 1px solid var(--edge);
+  border-left: 7px solid #654436;
+  box-shadow:
+    inset 1px 0 #f7ead0,
+    inset -2px 0 #ba9a67;
+  border-radius: 6px 12px 12px 6px;
+  padding: clamp(12px, 2.4vw, 24px);
+}
+.detective-notebook--embedded {
+  width: 100%;
+  max-height: none;
+  overflow: visible;
+  margin: 0;
+}
+.detective-notebook--embedded .detective-proof-list {
+  max-height: none;
+  overflow: visible;
+}
+.detective-notebook--embedded .detective-submit {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  box-shadow: 0 -4px 12px #65443625;
+}
+.detective-header {
+  border-bottom: 1px solid var(--edge);
+  padding-bottom: 10px;
+}
+.detective-header h2 {
+  font:
+    700 clamp(1.3rem, 3vw, 1.8rem)/1.15 Georgia,
+    serif;
+  color: #20342e;
+}
+.detective-kicker {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  letter-spacing: 0.025em;
+  text-transform: none;
+  color: #654436;
+}
+.detective-notebook :is(.detective-tabs, .detective-question-nav) button {
+  background: #fff8e8;
+  border-color: #ba9a67;
+  box-shadow: 0 2px #ba9a6738;
+}
+.detective-tabs button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: 1 1 6rem;
+}
+.detective-tabs button[aria-current],
+.detective-question-nav button[aria-current] {
+  background: #20342e;
+  color: #fff5df;
+  border-color: #654436;
+}
+.detective-tabs button:not([aria-current]):hover,
+.detective-question-nav button:not([aria-current]):hover {
+  background: #e8d4a9;
+}
+.detective-card {
+  position: relative;
+  background: linear-gradient(110deg, #fff8e8, #fffdf5);
+  border: 1px solid #ba9a67;
+  border-radius: 4px 10px 7px 4px;
+  box-shadow: 2px 3px #ba9a672b;
+  padding: 12px;
+}
+.detective-card::before {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: 8px;
+  width: 19px;
+  height: 7px;
+  background: #b98a42;
+  border-radius: 2px 2px 6px 2px;
+  box-shadow: 0 1px #755633;
+}
+.detective-card-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  color: #654436;
+}
+.detective-card h3 {
+  font-family: Georgia, serif;
+  margin-top: 7px;
+  color: #20342e;
+}
+.detective-mission {
+  background: #fff8e8;
+  border: 1px solid var(--edge);
+  padding: 14px;
+  border-radius: 7px;
+}
+.detective-mission-heading,
+.detective-mission-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.detective-mission-heading p {
+  font-size: 0.8em;
+  color: #654436;
+  margin: 0;
+}
+.detective-mission-progress {
+  margin-top: 12px;
+}
+.detective-mission-progress > div {
+  flex: 1;
+}
+.detective-mission-progress progress {
+  display: block;
+  width: 100%;
+  accent-color: #5d8265;
+  margin-top: 6px;
+}
+.detective-mission button {
+  margin: 4px 4px 0 0;
+}
+.detective-notebook button .game-icon,
+.detective-interviews button .game-icon {
+  vertical-align: middle;
+}
+.detective-choice {
+  background: #fff8e8;
+  border-color: #c3ad80;
+}
+.detective-choice:has(input:checked) {
+  background: #e3e7d4;
+}
+.detective-picked button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.detective-proof-choice > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.detective-hints h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.detective-feedback {
+  border-radius: 4px 9px 9px 4px;
+  border-left: 5px solid #9e483c;
+}
+.detective-conversation {
+  color: #2d2924;
+  display: grid;
+  gap: 14px;
+  background: #f7ead0;
+  border: 1px solid #ba9a67;
+  border-radius: 10px;
+  padding: clamp(10px, 2vw, 18px);
+}
+.detective-conversation-speaker {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  border-bottom: 1px solid #ba9a67;
+  padding-bottom: 10px;
+}
+.detective-conversation-speaker img {
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: 50%;
+  border: 2px solid #ba9a67;
+}
+.detective-conversation-speaker :is(h3, p) {
+  margin: 0;
+}
+.detective-transcript ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 9px;
+}
+.detective-reply {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  background: #fff8e8;
+  padding: 10px;
+  border: 1px solid #ba9a67;
+  border-radius: 9px 9px 9px 2px;
+}
+.detective-reply--player {
+  margin-left: clamp(8px, 5vw, 36px);
+  background: #dfe6d6;
+  border-radius: 9px 9px 2px 9px;
+}
+.detective-reply--system {
+  background: #e9dfc5;
+  border-style: dashed;
+  font-style: italic;
+}
+.detective-reply p {
+  margin: 4px 0 0;
+}
+.detective-conversation .detective-interviews {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  overflow: visible;
+}
+.detective-interview-list button {
+  background: #fff8e8;
+  border-left: 4px solid #5d8265;
+}
+.detective-interview-list button:hover {
+  background: #e5e9d8;
+}
+.detective-conversation-preview {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--safe-bottom, 12px) + 115px);
+  transform: translateX(-50%);
+  width: min(580px, calc(100% - 24px));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+/* The raised interaction/Q row must remain fully visible and hittable when
+   the last clue is still shown. The passive preview belongs above that row. */
+.pig-shell:has(.pig-context) .detective-conversation-preview {
+  bottom: calc(var(--safe-bottom, 12px) + 220px);
+}
+.detective-conversation-preview p {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  background: #fff8e8;
+  color: #2d2924;
+  border: 1px solid #ba9a67;
+  border-radius: 9px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.detective-conversation-preview button {
+  pointer-events: auto;
+}
+.pig-shell[data-large-text="true"]
+  .detective-notebook
+  :is(
+    button,
+    input,
+    .detective-count,
+    .detective-card-meta,
+    .detective-card small,
+    .detective-proof-choice small
+  ) {
+  font-size: 1em;
+}
+.pig-shell[data-contrast="true"] :is(.detective-notebook, .detective-conversation) {
+  background: #fff;
+  color: #161616;
+  border-color: #161616;
+}
+.pig-shell[data-contrast="true"] .detective-card {
+  background: #fff;
+  border-color: #161616;
+}
+@media (max-width: 620px) {
+  .detective-notebook--embedded {
+    padding: 10px;
+    border-left-width: 4px;
+  }
+  .detective-tabs button {
+    flex: 1 1 28%;
+    font-size: 0.86em;
+    padding: 5px 8px;
+  }
+  .detective-tabs button .game-icon {
+    width: 18px;
+    height: 18px;
+  }
+  .detective-conversation-preview {
+    bottom: calc(var(--safe-bottom, 12px) + 165px);
+  }
+  .detective-conversation-preview p {
+    -webkit-line-clamp: 2;
+  }
+  .detective-conversation-preview button {
+    min-width: 44px;
+  }
+}
+
+@media (pointer: coarse) and (max-width: 620px) and (orientation: portrait) {
+  /* Portrait has two bottom touch/control columns. Keep the clue strip above
+     both, below the location, compass, minimap and world-status row. */
+  .detective-conversation-preview,
+  .pig-shell:has(.pig-context) .detective-conversation-preview {
+    top: calc(var(--safe-top, 12px) + 215px);
+    bottom: auto;
+  }
+  /* The full transcript remains one touch away. A single line avoids
+     clipping the clue text against the tightly spaced touch controls. */
+  .detective-conversation-preview p {
+    display: block;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+  .pig-shell:has(.pig-context) .detective-conversation-preview {
+    bottom: calc(var(--safe-bottom, 12px) + 190px);
+    width: min(460px, calc(100% - 24px));
+  }
+  .detective-conversation-preview p {
+    display: block;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}

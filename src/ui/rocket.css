@@ -4,9 +4,9 @@
   grid-template-rows: minmax(280px, 1fr) auto;
   min-height: min(680px, 85vh);
   background: #102649;
-  color: #fff4db;
+  color: var(--game-ivory);
   overflow: hidden;
-  border-radius: 20px;
+  border-radius: 12px;
 }
 .rocket-view {
   position: relative;
@@ -27,74 +27,149 @@
 }
 .rocket-instruments {
   position: absolute;
-  top: 10px;
-  left: 10px;
-  right: 10px;
+  top: calc(env(safe-area-inset-top, 0px) + 60px);
+  left: 50%;
+  transform: translateX(-50%);
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  pointer-events: none;
+  z-index: 21;
+  border-color: var(--game-brass);
+  background: #15292b;
+}
+.rocket-metric {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rocket-instruments small {
+  color: var(--game-muted);
+  width: 100%;
+  text-align: center;
+  font-size: 11px;
+}
+.rocket-controls {
+  position: relative;
+  padding: 12px;
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  gap: 12px;
+}
+.rocket-status-card {
+  padding: 9px 14px;
+  max-width: min(460px, calc(100% - 20px));
+  text-align: center;
+  background: #15292bee;
+  pointer-events: none;
+}
+.rocket-status-card h2 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   gap: 9px;
+  margin: 0;
+  font-size: clamp(17px, 3vw, 22px);
+}
+.rocket-status-card p {
+  margin: 5px 0;
+  font-size: 13px;
+  color: var(--game-ivory);
+}
+.rocket-action-strip {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
   justify-content: center;
   pointer-events: none;
 }
-.rocket-instruments span {
-  background: #08152ed9;
-  border: 1px solid #c8dce95c;
-  padding: 6px 12px;
-  border-radius: 14px;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
+.rocket-action-strip .game-button {
+  pointer-events: auto;
 }
-.rocket-controls {
-  text-align: center;
-  padding: 12px 16px 18px;
-}
-.rocket-controls h2 {
-  margin: 0;
-  font-size: clamp(20px, 4vw, 27px);
-}
-.rocket-controls p {
-  margin: 6px 0 12px;
-}
-.rocket-controls button {
-  background: #f9dd87;
-  color: #25344a;
-  border: 2px solid #fdf2d2;
-  border-radius: 12px;
-  padding: 12px 18px;
-  margin: 4px;
-  min-width: 48px;
-  min-height: 48px;
-  font-weight: 700;
-  touch-action: none;
-  cursor: pointer;
-}
-.rocket-controls button:active {
-  background: #d66b80;
-  color: white;
-}
-.rocket-controls button:focus-visible {
-  outline: 3px solid #8ceaf5;
-  outline-offset: 3px;
-}
-.rocket-directions {
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-}
-
 .rocket-world-overlay {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  color: #fff4db;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
+  color: var(--game-ivory);
+  z-index: 20;
 }
 .rocket-world-overlay .rocket-controls {
-  pointer-events: auto;
-  background: #102649e8;
-  border-radius: 16px;
-  margin: 12px;
-  max-width: 95%;
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  pointer-events: none;
+}
+.rocket-world-overlay .rocket-status-card {
+  position: absolute;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(460px, calc(100% - 24px));
+}
+.rocket-world-overlay .rocket-action-strip {
+  position: absolute;
+  left: calc(env(safe-area-inset-left, 0px) + 18px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);
+}
+.rocket-world-overlay .rocket-directions {
+  position: absolute;
+  right: calc(env(safe-area-inset-right, 0px) + 18px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);
+}
+.rocket-world-overlay .rocket-controls[data-phase="orbit"] .rocket-status-card {
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);
+  max-width: calc(100% - 330px);
+}
+@media (max-width: 620px) {
+  .rocket-instruments {
+    top: calc(env(safe-area-inset-top, 0px) + 56px);
+    gap: 5px 10px;
+    padding: 7px;
+    width: min(330px, calc(100% - 20px));
+  }
+  .rocket-metric {
+    font-size: 11px;
+  }
+  .rocket-instruments small {
+    font-size: 10px;
+  }
+  .rocket-world-overlay .rocket-status-card,
+  .rocket-world-overlay .rocket-controls[data-phase="orbit"] .rocket-status-card {
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 118px);
+    max-width: calc(100% - 20px);
+    padding: 8px 10px;
+  }
+  .rocket-world-overlay .rocket-action-strip {
+    left: calc(env(safe-area-inset-left, 0px) + 9px);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+    max-width: calc(100% - 170px);
+  }
+  .rocket-world-overlay .rocket-controls:not([data-phase="orbit"]) .rocket-action-strip {
+    max-width: calc(100% - 18px);
+  }
+  .rocket-world-overlay .rocket-directions {
+    right: calc(env(safe-area-inset-right, 0px) + 9px);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .rocket-instruments {
+    top: calc(env(safe-area-inset-top, 0px) + 48px);
+  }
+  .rocket-status-card p:not([role="status"]) {
+    display: none;
+  }
+  .rocket-world-overlay .rocket-status-card {
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+  }
 }

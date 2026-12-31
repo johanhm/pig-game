@@ -6,6 +6,8 @@ export interface VehicleActorState {
   position: THREE.Vector3;
   velocity: THREE.Vector3;
   rotationY: number;
+  terrainPitch?: number;
+  terrainRoll?: number;
   speed: number;
   steerAngle: number;
   wheelSpin: number;

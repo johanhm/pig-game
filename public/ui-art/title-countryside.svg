@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" role="img" aria-label="Original Swedish countryside illustration with a small pink pig">
+ <defs>
+  <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#6c9eac"/><stop offset=".68" stop-color="#f3d9a1"/><stop offset="1" stop-color="#e2a36f"/></linearGradient>
+  <linearGradient id="field" x2=".2" y2="1"><stop stop-color="#9ea56e"/><stop offset="1" stop-color="#304c36"/></linearGradient>
+  <linearGradient id="road" x2="0" y2="1"><stop stop-color="#dec59a"/><stop offset="1" stop-color="#a68963"/></linearGradient>
+  <linearGradient id="trunk" x2="1" y2="0"><stop stop-color="#918876"/><stop offset=".55" stop-color="#dfd6bf"/><stop offset="1" stop-color="#c4b79c"/></linearGradient>
+  <linearGradient id="barn" x2="1" y2="0"><stop stop-color="#8d4339"/><stop offset="1" stop-color="#b15b48"/></linearGradient>
+  <radialGradient id="glow"><stop stop-color="#fff5d1" stop-opacity=".8"/><stop offset="1" stop-color="#f5cb91" stop-opacity="0"/></radialGradient>
+  <pattern id="grain" width="19" height="23" patternUnits="userSpaceOnUse"><path d="M4 3l2 1m9 6-1 1m-9 7 3-1" fill="none" stroke="#fff8db" stroke-opacity=".08"/></pattern>
+  <g id="spruce"><path d="M-5 0 4 0 7 131-7 131Z" fill="#674638"/><path d="M0-114 23-61 8-65 41-13 25-18 58 47 35 41 65 88 16 80 0 101-14 80-61 88-38 44-53 47-24-17-40-13-8-64-23-61Z" fill="#244934"/><path d="M0-114 22-61 9-65 41-13 24-19 56 46 32 41 59 83 11 76 0 96Z" fill="#3e6950"/><path d="M0-83-16-53m18 5 20 24m-23-1-30 41m31-3 28 31M0 43-34 74m34-15 30 17" fill="none" stroke="#91a87a" stroke-opacity=".55" stroke-width="2" stroke-linecap="round"/></g>
+  <g id="leaf"><path d="M0 0Q-16-24 0-47 20-30 0 0Z" fill="#7f9b59"/><path d="M0 0V-40" stroke="#d8d6a2" stroke-width="1.5"/></g>
+  <g id="tulip"><path d="M0 0V-25m0 12-10-10m10 5 9-10" stroke="#8dac6d" stroke-width="3" stroke-linecap="round"/><path d="M-10-30Q-13-45-4-42L0-47 5-42q9-4 5 12-10 9-20 0Z" fill="#c97779"/><path d="M0-43v13" stroke="#dea2a0" stroke-width="1.5"/></g>
+  <g id="grass"><path d="M0 0Q-2-26-12-34m12 34Q7-22 4-40m-4 40Q15-20 19-30" fill="none" stroke="#b6c488" stroke-opacity=".75" stroke-width="3" stroke-linecap="round"/></g>
+ </defs>
+ <path fill="url(#sky)" d="M0 0h1920v1080H0Z"/>
+ <ellipse cx="1220" cy="360" rx="490" ry="360" fill="url(#glow)"/>
+ <circle cx="1220" cy="365" r="78" fill="#ffe6aa" opacity=".77"/>
+ <g opacity=".60" fill="#f2e4cd"><path d="M90 208q75-33 155-15 32-27 79-19 44 6 55 27 72 0 95 17-120 18-384-10Z"/><path d="M1020 152q87-37 150-10 90-35 177 13 67 0 100 19-171 25-427-22Z"/></g>
+ <path d="M0 557 152 388 235 436 337 319 516 495 646 378 753 470 881 344 1020 482 1189 325 1335 480 1439 389 1584 464 1743 293 1920 505V738H0Z" fill="#7b9190"/>
+ <path d="M152 388l83 48-40-11-29 17-14-26-27 17Zm185-69 179 176-88-51-28 3-36-54-42 10-19 28-43 5Zm544 25 139 138-72-46-30 9-18-39-22 25-33-4Zm308-19 146 155-76-41-29 15-33-62-23 23-47 14Zm554-32 177 212-81-65-31 6-37-64-25 19-51 8Z" fill="#dedbd0"/>
+ <path d="M0 615Q240 460 448 594T871 553 1300 578 1920 490V860H0Z" fill="#64816d"/>
+ <path d="M0 665Q169 566 375 626t423 22q188-69 380-45 152 26 359 4 183-19 383-104v577H0Z" fill="url(#field)"/>
+ <g transform="translate(0 565)" opacity=".55"><use href="#spruce" transform="translate(90 0) scale(.6)"/><use href="#spruce" transform="translate(157 -35) scale(.42)"/><use href="#spruce" transform="translate(220 13) scale(.47)"/><use href="#spruce" transform="translate(1435 51) scale(.65)"/><use href="#spruce" transform="translate(1500 22) scale(.55)"/><use href="#spruce" transform="translate(1545 19) scale(.42)"/><use href="#spruce" transform="translate(1640 8) scale(.65)"/></g>
+ <path d="M1143 626q-70 43-70 84t-145 110Q769 910 824 1080h496q-138-117-192-166-128-106-22-164 79-41 64-124Z" fill="url(#road)"/>
+ <path d="M1147 634q-65 43-59 80-3 44-135 110Q783 925 866 1080m299-449q21 82-57 122-111 58 28 162 95 81 140 165" stroke="#735f49" stroke-opacity=".55" stroke-width="8" fill="none"/>
+ <g transform="translate(1450 505)" stroke-linejoin="round">
+  <path d="M0 100 210 94 278 144 66 150Z" fill="#82776a"/><path d="M0 4 208 4v96L0 110Z" fill="url(#barn)" stroke="#714237" stroke-width="2"/>
+  <path d="M208 4 278-28V144L208 94Z" fill="#894539"/><path d="M0 4 104-74 208 4ZM104-74 176-91 286-29 208 4Z" fill="#7a4336" stroke="#573c32" stroke-width="5"/>
+  <path d="M0 4 104-74 208 4" fill="none" stroke="#ecdcc0" stroke-width="7"/>
+  <path d="M13 5v101m22-101v101m22-101v101m22-101v101m50-101v101m22-101v101m22-101v101m22-101v101" stroke="#783c34" stroke-opacity=".7" stroke-width="3"/>
+  <path d="M73 109V44h61v65Z" fill="#654236" stroke="#e9d8b8" stroke-width="5"/><path d="M76 46l55 62m0-62-55 62" stroke="#a88356" stroke-width="5"/>
+  <path d="M20 24h37v35H20Zm132 0h37v35h-37Z" fill="#91b0ad" stroke="#e9d8b8" stroke-width="5"/><path d="M38 24v35m-18-18h37m113-17v35m-18-18h37" stroke="#efe4c9" stroke-width="3"/>
+  <path d="M239 33l21-8v39l-21 7Z" fill="#85a4a0" stroke="#e9d8b8" stroke-width="3"/><path d="M143-62l97 27M128-54l97 28M113-45l97 29" stroke="#a56c51" stroke-width="3"/>
+ </g>
+ <g fill="none" stroke="#d4c2a0" stroke-width="10" stroke-linecap="round"><path d="M1233 672 1435 646m-194 54 195-30M1229 665v43m44-49v42m46-49v42m45-48v42m45-48v42m28-47v43"/></g>
+ <g transform="translate(95 895)"><use href="#spruce" transform="translate(0 -105) scale(2.2)"/><use href="#spruce" transform="translate(148 -84) scale(1.7)"/><use href="#spruce" transform="translate(272 -70) scale(1.2)"/></g>
+ <g transform="translate(1892 940)"><use href="#spruce" transform="translate(0 -127) scale(2.4)"/><use href="#spruce" transform="translate(-158 -100) scale(1.55)"/></g>
+ <g transform="translate(340 0)">
+  <path d="M-38 911Q-20 542-33 212l27-7Q13 531-13 925Z" fill="url(#trunk)" stroke="#827969" stroke-width="3"/>
+  <path d="M-26 485-149 311m120 72 91-166M-24 318l-70-115m71 32 102-94m-96 184 125 43" fill="none" stroke="#d9d0b8" stroke-width="12" stroke-linecap="round"/>
+  <path d="M-35 806l28-9m-29-85 20 5m-17-51 26-7m-24-62 11 3m-12-56 26-9m-24-49 14 2m-13-63 25-8m-23-58 17 2m-18-61 16-4m-13-51 13 1" stroke="#554c42" stroke-width="5" stroke-linecap="round"/>
+  <g opacity=".95"><ellipse cx="-112" cy="204" rx="122" ry="67" fill="#709952"/><ellipse cx="4" cy="154" rx="152" ry="86" fill="#86a861"/><ellipse cx="121" cy="227" rx="152" ry="85" fill="#799b55"/><ellipse cx="-71" cy="287" rx="139" ry="79" fill="#9ab16d"/><ellipse cx="139" cy="309" rx="133" ry="63" fill="#99ae68"/><ellipse cx="-186" cy="251" rx="109" ry="57" fill="#799850"/></g>
+ </g>
+ <g transform="translate(646 908)"><use href="#grass" transform="translate(-220 73) scale(1.5)"/><use href="#grass" transform="translate(-120 20) scale(1.8)"/><use href="#grass" transform="translate(14 5) scale(1.5)"/><use href="#grass" transform="translate(99 116) scale(2.0)"/><use href="#tulip" transform="translate(-140 107) scale(1.4)"/><use href="#tulip" transform="translate(-195 90) scale(1.15)"/><use href="#tulip" transform="translate(-8 70) scale(1.2)"/></g>
+ <g transform="translate(1450 960)"><use href="#grass" transform="translate(-112 30) scale(1.6)"/><use href="#grass" transform="translate(-170 58) scale(1.7)"/><use href="#grass" transform="translate(24 45) scale(1.4)"/><use href="#tulip" transform="translate(-87 65) scale(1.3)"/><use href="#tulip" transform="translate(46 95) scale(1.5)"/><use href="#tulip" transform="translate(130 50) scale(1.4)"/></g>
+ <!-- Original small pig mascot on the road: no text, logo or gameplay affordance. -->
+ <g transform="translate(1380 890) scale(1.35)" stroke="#794c44" stroke-width="2" stroke-linejoin="round">
+  <ellipse cx="0" cy="42" rx="64" ry="12" fill="#4c5142" opacity=".30" stroke="none"/><path d="M-35 15v20q6 5 12 0l1-20m48 0v22q6 4 12 0l-2-22" fill="#bd8378"/><ellipse cx="-3" cy="0" rx="54" ry="34" fill="#d5a093"/><ellipse cx="-41" cy="-7" rx="30" ry="26" fill="#e2aea2"/><path d="M-52-28-67-49q-8 9 2 24m30-5 10-23q13 13 4 25" fill="#e7b5ab"/><ellipse cx="-62" cy="0" rx="17" ry="11" fill="#eba99f"/><path d="M-67-2v5m8-5v5" stroke="#80534d" stroke-width="3" stroke-linecap="round"/><circle cx="-44" cy="-11" r="3" fill="#4f3d35"/><path d="M50-7q24-9 16-20-10-8-13 4-1 8 6 6 5-2 2-5" fill="none" stroke="#d5a093" stroke-width="5" stroke-linecap="round"/>
+ </g>
+ <path fill="url(#grain)" d="M0 0h1920v1080H0Z"/>
+</svg>

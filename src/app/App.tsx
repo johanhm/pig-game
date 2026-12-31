@@ -1,3 +1,47 @@
+import { MiningDriveHud } from "../ui/mining/MiningDriveHud";
+import { useMiningWorld } from "./useMiningWorld";
+import type { MiningRuntimeMode } from "../domain/world/miningRuntimePort";
+import type { GameTerrainPort } from "../domain/world/gameTerrainPort";
+import { VehicleModeHud, ResourcePouch, type ResourceView } from "../ui/modes";
+import { useWorldMap } from "./useWorldMap";
+import { worldMapKey } from "../domain/world/mapDiscovery";
+import { ExplorationMapHud, WorldMapPanel } from "../ui/map";
+import {
+  GameShell,
+  GameModal,
+  TitleMenu,
+  NewAdventureMenu,
+  PauseMenu,
+  SettingsMenu,
+  ControlsMenu,
+  SaveStatusMenu,
+  ConfirmationMenu,
+  ExplorationHud,
+  WorldLoadingScreen,
+  type OverlayOwner,
+  type OverlayIntent,
+  type HudAction,
+} from "../ui/shell";
+import { GameButton } from "../ui/art";
+import { ActivityPanel } from "../ui/activities/ActivityPanel";
+import { InvestigationOverlay, ConversationOverlay, ConversationPreview } from "../ui/detective";
+import { publicAsset } from "../ui/publicAsset";
+import { loadDisplayPreferences, saveDisplayPreferences } from "../platform/gameDisplayPreferences";
+import type { WorldControlBridge } from "../rendering/WorldViewport";
+import { TouchMovement } from "../ui/hud/TouchMovement";
+import { useGameTerrain } from "./useGameTerrain";
+import { readyFarmVehicleSurface, readyStandingSurface } from "../domain/world/facilitySurface";
+import { canReachPlannedInteraction } from "../application/plannedOpenWorldView";
+import { useWorldActivities } from "./worldActivities";
+import { useFarmVehicleController } from "./useFarmVehicleController";
+import { FarmVehicleHud } from "./FarmVehicleHud";
+import {
+  availableFarmVehicleAssets,
+  availableFarmVehicleSite,
+  composeFarmVehicleWorldData,
+} from "../application/farmVehicleWorld";
+import { loadFarmVehicleSession, saveFarmVehicleSession } from "../platform/farmVehiclePersistence";
+import { boundsContains } from "../domain/world/spatial";
 import {
   boardRocket,
   advanceRocket,
@@ -8,10 +52,12 @@ import {
 import type { Vector3Like } from "../domain/model";
 import { RocketControls, RocketInstruments, useRocketInput } from "../ui/RocketControls";
 import "../ui/rocket.css";
-import { animalPlanForChunk, animalPopulationPlanFocus } from "../application/animalWorldView";
+import {
+  plannedAnimalPlanForChunk,
+  animalPlanForChunk,
+  animalPopulationPlanFocus,
+} from "../application/animalWorldView";
 import type {
-  DialogueFollowUpOption,
-  NPCDialogue,
   OnkiObservation,
   OnkiSoundCue,
   SoundEffect,
@@ -20,7 +66,7 @@ import type {
   WorldInteractable,
 } from "../domain/model";
 import { useGame } from "./GameProvider";
-import { buildFollowUpConversation, getObjectiveText } from "../application/selectors";
+import { getObjectiveText } from "../application/selectors";
 import {
   availableCharacters,
   availableEnvironmentAssets,
@@ -31,19 +77,22 @@ import {
   evidenceDiscoveryCue,
 } from "../application/gameView";
 import { resolveWorldInteraction } from "../application/interaction";
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useCallback,
+  type ReactNode,
+} from "react";
 import { usePropManifest } from "../platform/usePropManifest";
 import { useGameAudio } from "../platform/audio/useGameAudio";
 import { isOverlayDebugSourceHidden, parseOverlayDebugParams } from "../rendering/overlayDebug";
-import { TopBar } from "../ui/TopBar";
-import { LandingScreen } from "../ui/screens/LandingScreen";
 import { FinaleScreen } from "../ui/screens/FinaleScreen";
-import { MagnifierButton, WorldLayout } from "../ui/WorldLayout";
 import { WorldViewport } from "../rendering/WorldViewport";
-import { RevealOverlay } from "../ui/RevealOverlay";
-import { DetectiveNotebook } from "../ui/detective/DetectiveNotebook";
-import { DetectiveInterviews } from "../ui/detective/DetectiveInterviews";
 
+const noProtectedCells = new Set<string>();
 function getSoundtrack(screen: string): SoundtrackMood {
   switch (screen) {
     case "overworld":
@@ -62,51 +111,122 @@ function getSoundtrack(screen: string): SoundtrackMood {
 }
 
 export default function App() {
-  const { state, dispatch } = useGame();
-  const view = useMemo(() => selectGameView(state), [state]);
+  const {
+    state,
+    dispatch,
+    runtime,
+    terrainRead,
+    setTerrainRead,
+    saveError,
+    saved,
+    mapCheckpoint,
+    updateMapCheckpoint,
+    startWorld,
+    continueWorld,
+    returnToTitle,
+    retrySave,
+  } = useGame();
+  const [menu, setMenu] = useState<
+    "none" | "pause" | "settings" | "controls" | "saveStatus" | "replace" | "return"
+  >("none");
+  const [newAdventure, setNewAdventure] = useState(false);
+  const [display, setDisplay] = useState(loadDisplayPreferences);
+  const [preferenceError, setPreferenceError] = useState(false);
+  const [conversationOpen, setConversationOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
+  const [inventoryOpen, setInventoryOpen] = useState(false);
+  const [contextLabel, setContextLabel] = useState<string | null>(null);
+  const [hasContextAlternatives, setContextAlternatives] = useState(false);
+  const updateContext = useCallback((label: string | null, alternatives = false) => {
+    setContextLabel(label);
+    setContextAlternatives(alternatives);
+  }, []);
+  const [webGlAvailable, setWebGlAvailable] = useState(true);
+  const worldControls = useRef<WorldControlBridge | null>(null);
+  const installControls = useCallback((controls: WorldControlBridge | null) => {
+    worldControls.current = controls;
+  }, []);
+  const rootPaused = menu !== "none";
+
+  const [miningFocus, setMiningFocus] = useState<Vector3Like | null>(null);
+  const [miningModeHint, setMiningModeHint] = useState<MiningRuntimeMode>("none");
+  const terrain = useGameTerrain(runtime, setTerrainRead);
+  const terrainRevision = terrain.status.drawable + terrain.status.revision;
+  const view = useMemo(() => {
+    void terrainRevision;
+    return selectGameView(
+      state,
+      runtime?.world,
+      terrainRead ?? undefined,
+      miningFocus ?? undefined,
+    );
+  }, [state, runtime, terrainRead, terrainRevision, miningFocus]);
   const propManifest = usePropManifest(state.screen !== "landing");
   const assets = useMemo(
-    () => [...availableEnvironmentAssets, ...propManifest.assets],
+    () => [...availableEnvironmentAssets, ...availableFarmVehicleAssets, ...propManifest.assets],
     [propManifest.assets],
   );
   const {
+    generated,
     activeStageId,
     notebook,
     interviews,
     storyReveal,
     character,
     avatarConfig,
-    scene,
     renderScene,
     worldView,
     activeCase,
     activeProgress,
-    observedOnkiNotes,
     transcriptLines,
     discoveredInteractableIds,
     sceneHasTracks,
     playerPosition,
     isLastReveal,
   } = view;
-  const focus = animalPopulationPlanFocus(state.worldPosition);
+  const worldMap = useWorldMap({
+    world: generated,
+    worldKey: runtime ? worldMapKey(runtime.link.worldId, runtime.link.identity) : null,
+    state,
+    checkpoint: mapCheckpoint,
+    updateCheckpoint: updateMapCheckpoint,
+  });
+  const farmSite = generated?.farmVehicle.site ?? availableFarmVehicleSite;
+  const focus = animalPopulationPlanFocus(miningFocus ?? state.worldPosition);
   const animalPlan = useMemo(
     () =>
       propManifest.assets.length
-        ? animalPlanForChunk(
-            { x: focus.x, y: 0, z: focus.z },
-            assets,
-            activeStageId,
-            state.unlockedCaseIds,
-          )
+        ? runtime
+          ? plannedAnimalPlanForChunk(
+              runtime.world,
+              { x: focus.x, y: 0, z: focus.z },
+              assets,
+              activeStageId,
+              state.unlockedCaseIds,
+            )
+          : animalPlanForChunk(
+              { x: focus.x, y: 0, z: focus.z },
+              assets,
+              activeStageId,
+              state.unlockedCaseIds,
+            )
         : null,
-    [focus.x, focus.z, assets, activeStageId, state.unlockedCaseIds, propManifest.assets.length],
+    [
+      focus.x,
+      focus.z,
+      assets,
+      activeStageId,
+      state.unlockedCaseIds,
+      propManifest.assets.length,
+      runtime,
+    ],
   );
   const [rocketFlight, setRocketFlight] = useState<RocketFlight | null>(null);
-  const rocketInput = useRocketInput(rocketFlight?.phase ?? null);
+  const rocketInput = useRocketInput(rootPaused ? null : (rocketFlight?.phase ?? null));
   const rocketRead = useRef(rocketInput.read);
   const rocketActive = !!rocketFlight;
   useEffect(() => {
-    if (!rocketActive) return;
+    if (!rocketActive || rootPaused) return;
     let last = performance.now();
     const timer = window.setInterval(() => {
       const now = performance.now();
@@ -118,7 +238,7 @@ export default function App() {
       );
     }, 32);
     return () => window.clearInterval(timer);
-  }, [rocketActive]);
+  }, [rocketActive, rootPaused]);
   const sendRocket = (action: RocketAction) => {
     signalInteraction();
     setRocketFlight((previous) => (previous ? advanceRocket(previous, action) : null));
@@ -140,6 +260,178 @@ export default function App() {
     previousEvidence.current = state.detective.evidenceIds;
     if (cue) playPassiveEffect(cue);
   }, [state.detective.evidenceIds, playPassiveEffect]);
+  const [farmInitial] = useState(() =>
+    state.gameIdentity ? loadFarmVehicleSession(farmSite, state.gameIdentity) : null,
+  );
+  const [farmRecoveryPending, setFarmRecoveryPending] = useState(!!farmInitial?.wasOccupied);
+  const [farmStorageError, setFarmStorageError] = useState(false);
+  const farmController = useFarmVehicleController({
+    initial: farmInitial?.session,
+    paused: rootPaused,
+    layout: generated?.farmVehicle,
+    onBoard: (position) => dispatch({ type: "moveInWorld", position }),
+    onExit: (position) => {
+      dispatch({ type: "moveInWorld", position });
+      setVehicleEngineState({
+        active: false,
+        speedNormalized: 0,
+        throttleAmount: 0,
+        slipAmount: 0,
+        handbrake: false,
+        reversing: false,
+        brakeAmount: 0,
+      });
+      playEffect("travel");
+    },
+    onSnapshot: (snapshot) => {
+      if (state.gameIdentity)
+        setFarmStorageError(!saveFarmVehicleSession(farmSite, state.gameIdentity, snapshot));
+    },
+  });
+  const farmOccupied = farmController.session.occupied;
+  const ordinaryWorld = state.screen === "farm" || state.screen === "overworld";
+  // Initial reload may restore a parked tractor at its validated side standoff.
+  // Do not mount the world at the obsolete driver pose before recovery commits.
+  useLayoutEffect(() => {
+    if (!farmRecoveryPending) return;
+    if (state.gameIdentity && farmInitial) {
+      const recovery = farmInitial.playerRecoveryPosition;
+      if (
+        recovery &&
+        ordinaryWorld &&
+        !state.worldVehicle?.occupied &&
+        boundsContains(farmSite.field, state.worldPosition)
+      ) {
+        dispatch({ type: "moveInWorld", position: recovery });
+      }
+      setFarmStorageError(
+        !saveFarmVehicleSession(farmSite, state.gameIdentity, farmInitial.session),
+      );
+    }
+    setFarmRecoveryPending(false);
+  }, [
+    farmRecoveryPending,
+    farmInitial,
+    farmSite,
+    ordinaryWorld,
+    state.gameIdentity,
+    state.worldVehicle?.occupied,
+    state.worldPosition,
+    dispatch,
+  ]);
+  const farmWorldView = useMemo(
+    () => (worldView ? composeFarmVehicleWorldData(worldView, farmController.worldData) : null),
+    [worldView, farmController.worldData],
+  );
+  const farmScene = useMemo(
+    () =>
+      renderScene && farmWorldView
+        ? {
+            ...renderScene,
+            navigationNodes: farmWorldView.worldScene.navigationNodes,
+            interactables: farmWorldView.worldScene.interactables,
+          }
+        : renderScene,
+    [renderScene, farmWorldView],
+  );
+  const activities = useWorldActivities({
+    gameIdentity: state.gameIdentity,
+    worldView: farmWorldView,
+    scene: farmScene,
+    vehicle: state.worldVehicle,
+    playable: ordinaryWorld && !farmRecoveryPending,
+    layout: generated?.activities,
+    blocked:
+      rootPaused ||
+      mapOpen ||
+      inventoryOpen ||
+      notebookOpen ||
+      conversationOpen ||
+      !!storyReveal ||
+      rocketActive ||
+      farmOccupied ||
+      miningModeHint !== "none",
+  });
+  const miningExternallyPaused =
+    rootPaused ||
+    mapOpen ||
+    inventoryOpen ||
+    notebookOpen ||
+    conversationOpen ||
+    !!storyReveal ||
+    rocketActive ||
+    farmOccupied ||
+    activities.controlsPaused;
+  const mining = useMiningWorld({
+    runtime,
+    layout: generated?.mining,
+    worldView: activities.worldView,
+    assets,
+    protectedCellIds: terrain.port?.protectedCellIds ?? noProtectedCells,
+    controlsPaused: miningExternallyPaused,
+    canAcquire: () =>
+      ordinaryWorld &&
+      !miningExternallyPaused &&
+      !state.worldVehicle?.occupied &&
+      !farmController.readSession().occupied &&
+      !activities.ownsInput(),
+    onExitFeet: (feet) => {
+      dispatch({ type: "moveInWorld", position: { x: feet[0], y: feet[1], z: feet[2] } });
+      setMiningFocus(null);
+    },
+    onSessionChange: terrain.refreshSession,
+    onControlOwner: setMiningModeHint,
+  });
+  const drillFocus = mining.port?.focusOverride;
+  useLayoutEffect(() => {
+    setMiningFocus((old) =>
+      drillFocus
+        ? old &&
+          Math.hypot(old.x - drillFocus[0], old.y - drillFocus[1], old.z - drillFocus[2]) < 0.3
+          ? old
+          : { x: drillFocus[0], y: drillFocus[1], z: drillFocus[2] }
+        : null,
+    );
+  }, [drillFocus]);
+  const terrainPort: GameTerrainPort | null = terrain.port
+    ? {
+        ...terrain.port,
+        onDig: (origin, cell, tool, ready) => {
+          if (!mining.onDig(origin, cell, tool, ready))
+            terrain.port?.onToolNotice("Vänta på terrängen…");
+        },
+      }
+    : null;
+  const renderedWorld = useMemo(() => {
+    const world = activities.worldView;
+    if (!world?.plannedTerrain || !mining.port?.removedEntityIds.size) return world;
+    return {
+      ...world,
+      plannedTerrain: {
+        ...world.plannedTerrain,
+        trees: world.plannedTerrain.trees.filter(
+          (tree) => !mining.port?.removedEntityIds.has(tree.id),
+        ),
+      },
+    };
+  }, [activities.worldView, mining.port?.removedEntityIds]);
+  const specialActivityActive =
+    rocketActive || farmOccupied || activities.controlsPaused || mining.mode !== "none";
+  const inputPaused = useRef<() => boolean>(() => false);
+  useLayoutEffect(() => {
+    inputPaused.current = () =>
+      rootPaused ||
+      mapOpen ||
+      inventoryOpen ||
+      conversationOpen ||
+      notebookOpen ||
+      !!storyReveal ||
+      state.screen === "toilet" ||
+      rocketActive ||
+      farmController.readSession().occupied ||
+      activities.ownsInput() ||
+      mining.ownsInput();
+  });
   const overlayDebugConfig = useMemo(
     () =>
       parseOverlayDebugParams(
@@ -158,11 +450,15 @@ export default function App() {
     }
   }, [state.activeSceneId, state.screen]);
 
+  const actualNpcDialogue =
+    !!state.lastDialogue?.caseId &&
+    !!renderScene?.npcActors.some((n) => n.npcId === state.lastDialogue?.npcId);
   useEffect(() => {
     if (state.lastDialogue) {
       setDialogueMomentVersion((current) => current + 1);
+      if (actualNpcDialogue) setConversationOpen(true);
     }
-  }, [state.lastDialogue]);
+  }, [state.lastDialogue, actualNpcDialogue]);
 
   useEffect(() => {
     if (state.screen === "landing" || state.screen === "finale") {
@@ -178,10 +474,6 @@ export default function App() {
     }
   }, [setVehicleEngineState, state.screen]);
 
-  const shellStyle = {
-    ["--player-accent" as string]: character?.accent ?? "#c96b3f",
-  } as CSSProperties;
-
   function runAction(action: Parameters<typeof dispatch>[0], effect?: SoundEffect) {
     if (effect) {
       playEffect(effect);
@@ -195,15 +487,8 @@ export default function App() {
 
   function handleRestart() {
     signalInteraction();
-    const confirmed = window.confirm("Vill du borja om och nollstalla den lokala 3D-sparfilen?");
-    if (!confirmed) {
-      return;
-    }
-
-    setRocketFlight(null);
-    runAction({ type: "restartGame" }, "travel");
+    returnToTitle();
   }
-
   function playOnkiCue(soundCue: OnkiSoundCue) {
     playPassiveEffect(soundCue === "pig-reveal" ? "pigReveal" : "pigRustle");
   }
@@ -227,6 +512,47 @@ export default function App() {
   }
 
   function handleWorldInteractable(interactable: WorldInteractable, position?: Vector3Like) {
+    if (
+      runtime &&
+      (!position ||
+        !terrainRead ||
+        !canReachPlannedInteraction(terrainRead, position, interactable))
+    )
+      return;
+    if (mining.ownsInput()) return;
+    if (interactable.id === generated?.mining.drill.interactionId) {
+      mining.board();
+      return;
+    }
+    if (interactable.id === generated?.mining.construction.interactionId) {
+      mining.openBuildAtYard();
+      return;
+    }
+    if (interactable.id === farmController.site.boardId) {
+      if (
+        position &&
+        farmController.board(
+          position,
+          ordinaryWorld &&
+            !state.worldVehicle?.occupied &&
+            !specialActivityActive &&
+            !notebookOpen &&
+            !storyReveal &&
+            (!runtime ||
+              (!!terrainRead &&
+                readyFarmVehicleSurface(
+                  terrainRead,
+                  farmSite,
+                  farmController.session.tractor,
+                  farmController.session.delivery,
+                ))),
+        )
+      ) {
+        playPassiveEffect("click");
+      }
+      return;
+    }
+    if (farmOccupied || activities.controlsPaused) return;
     if (interactable.interactionType === "rocket") {
       const dock = worldView?.rocketDock;
       if (
@@ -239,6 +565,8 @@ export default function App() {
         storyReveal ||
         (state.screen !== "farm" && state.screen !== "overworld")
       )
+        return;
+      if (runtime && (!terrainRead || !readyStandingSurface(terrainRead, dock.dock.position)))
         return;
       const flight = boardRocket(dock.dock, position);
       if (flight) {
@@ -255,228 +583,146 @@ export default function App() {
     }
   }
 
-  function handleDialogueFollowUp(npc: NPCDialogue, topic: DialogueFollowUpOption) {
-    if (!character || !renderScene) {
+  const locationTitle = renderScene?.title ?? "Önkis landsväg";
+  const gameActive =
+    state.screen !== "landing" &&
+    state.screen !== "finale" &&
+    !!character &&
+    !!avatarConfig &&
+    !!renderScene &&
+    !!worldView &&
+    !!activities.scene &&
+    !!activities.worldView &&
+    !farmRecoveryPending &&
+    !!playerPosition;
+  const title = state.screen === "landing";
+  const boardActive = !!activities.board;
+  const saveStatus =
+    saveError || farmStorageError
+      ? "error"
+      : terrain.pending || mining.view?.pending
+        ? "saving"
+        : runtime
+          ? "saved"
+          : "unknown";
+  function goBack() {
+    setMenu(title ? "none" : "pause");
+  }
+  function pause() {
+    if (activities.controlsPaused) {
+      activities.exit();
       return;
     }
-
-    runAction(
-      {
-        type: "showSystemDialogue",
-        sceneId: renderScene.sceneId,
-        dialogueId: npc.id,
-        lines: buildFollowUpConversation(character, npc.name, topic),
-      },
-      "talk",
-    );
+    setMenu("pause");
   }
-
-  const locationTitle =
-    state.screen === "landing"
-      ? "Start"
-      : state.screen === "finale"
-        ? "Final"
-        : (scene?.title ?? "3D-varlden");
-
-  return (
-    <main className="app-shell" style={shellStyle}>
-      <TopBar
-        character={character}
-        currentLocation={locationTitle}
-        audioEnabled={state.audioEnabled}
-        wrongGuesses={state.stats.wrongGuesses}
-        toiletTrips={state.stats.toiletTrips}
-        onToggleAudio={() => {
-          setEnabledFromGesture(!state.audioEnabled);
-          dispatch({ type: "toggleAudio" });
-        }}
-        onRestart={handleRestart}
-      />
-
-      {state.screen === "landing" ? (
-        <LandingScreen
-          characters={availableCharacters}
-          onStart={(characterId) => runAction({ type: "startGame", characterId }, "travel")}
-        />
-      ) : null}
-
-      {state.screen === "finale" && character ? (
-        <FinaleScreen
-          character={character}
-          wrongGuesses={state.stats.wrongGuesses}
-          toiletTrips={state.stats.toiletTrips}
-          solvedCount={state.solvedCaseIds.length}
-          onRestart={handleRestart}
-        />
-      ) : null}
-
-      {state.screen !== "landing" &&
-      state.screen !== "finale" &&
-      character &&
-      avatarConfig &&
-      renderScene &&
-      worldView &&
-      playerPosition ? (
-        <WorldLayout
-          character={character}
-          sceneTitle={renderScene.title}
-          objective={notebook.stage?.objective ?? renderScene.objective ?? getObjectiveText(state)}
-          clueTitles={notebook.evidence.map((card) => card.title)}
-          talkedNpcIds={activeProgress.talkedNpcIds.map((npcId) => {
-            const npc = activeCase?.npcs.find((item) => item.id === npcId);
-            return npc?.name ?? npcId;
-          })}
-          onkiObservationTitles={observedOnkiNotes.map((observation) => observation.title)}
-          transcriptLines={transcriptLines}
-          showMagnifier={state.screen === "farm" && sceneHasTracks}
-          magnifierEnabled={state.magnifierEnabled}
-          onToggleMagnifier={() => runAction({ type: "toggleMagnifier" }, "click")}
-          activeCase={activeCase}
-          dialogueEnhancements={dialogueEnhancements}
-          npcActors={renderScene.npcActors}
-          lastDialogueNpcId={state.lastDialogue?.npcId ?? null}
-          onFollowUpChoice={handleDialogueFollowUp}
-          showLegacyFollowups={false}
-          extraTranscript={
-            <DetectiveInterviews
-              options={interviews}
-              onSelect={(interviewId) => {
-                if (state.activeSceneId && state.lastDialogue)
-                  runAction(
-                    {
-                      type: "interviewEvidence",
-                      sceneId: state.activeSceneId,
-                      npcId: state.lastDialogue.npcId,
-                      interviewId,
-                    },
-                    "talk",
-                  );
-              }}
-            />
-          }
-          notebookButton={
-            <button
-              type="button"
-              className="ghost-button"
-              onClick={() => setNotebookOpen(true)}
-              disabled={rocketActive}
+  function shellIntent(intent: OverlayIntent) {
+    if (intent === "pause") {
+      if (activities.controlsPaused) activities.exit();
+      else if (mining.mode === "drill") mining.exit();
+      else if (mining.mode === "build-aim") mining.closeModal();
+      else if (farmOccupied) farmController.exit();
+      else setMenu("pause");
+      return;
+    }
+    if (mining.mode === "scanner" || mining.mode === "build") {
+      mining.closeModal();
+      return;
+    }
+    if (boardActive) {
+      activities.exit();
+      return;
+    }
+    if (notebookOpen) {
+      setNotebookOpen(false);
+      return;
+    }
+    if (conversationOpen) {
+      setConversationOpen(false);
+      return;
+    }
+    if (mapOpen) {
+      setMapOpen(false);
+      return;
+    }
+    if (inventoryOpen) {
+      setInventoryOpen(false);
+      return;
+    }
+    if (menu === "pause" || menu === "replace") setMenu("none");
+    else goBack();
+  }
+  const toggleAudio = () => {
+    setEnabledFromGesture(!state.audioEnabled);
+    dispatch({ type: "toggleAudio" });
+  };
+  const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0] || 1;
+  const [initialSeed] = useState(randomSeed);
+  const onNew = () => {
+    if (saved) setMenu("replace");
+    else setNewAdventure(true);
+  };
+  let owner: OverlayOwner = "none",
+    overlay: ReactNode = null;
+  if (gameActive && !webGlAvailable) {
+    owner = "recovery";
+    overlay = (
+      <GameModal
+        title="3D-visning saknas"
+        motif="pig"
+        footer={
+          <GameButton variant="primary" onClick={handleRestart}>
+            Till huvudmenyn
+          </GameButton>
+        }
+      >
+        Den riktiga terrängen behöver WebGL 2. Dina sparade framsteg finns kvar. Prova en annan
+        webbläsare eller enhet.
+      </GameModal>
+    );
+  } else if (storyReveal || state.screen === "toilet" || state.screen === "reveal") {
+    owner = "reveal";
+    if (storyReveal)
+      overlay = (
+        <GameModal
+          title={storyReveal.title}
+          motif="pig"
+          footer={
+            <GameButton
+              variant="primary"
+              onClick={() => runAction({ type: "dismissStoryReveal" }, "travel")}
             >
-              Anteckningsboken
-            </button>
+              Fortsätt utforska
+            </GameButton>
           }
         >
-          {state.screen === "farm" && sceneHasTracks ? (
-            <div className="world-floating-tool">
-              <MagnifierButton
-                active={state.magnifierEnabled}
-                onToggle={() => runAction({ type: "toggleMagnifier" }, "click")}
-              />
-            </div>
-          ) : null}
-          <WorldViewport
-            scene={renderScene}
-            worldView={worldView}
-            assets={assets}
-            animalPlan={animalPlan}
-            rocketFlight={rocketFlight}
-            rocketHud={
-              rocketFlight ? (
-                <>
-                  <RocketInstruments flight={rocketFlight} />
-                  <RocketControls
-                    phase={rocketFlight.phase}
-                    input={rocketInput}
-                    onLaunch={() => sendRocket({ type: "launch" })}
-                    onReturn={() => sendRocket({ type: "return" })}
-                    onExit={() => {
-                      const position = rocketExit(rocketFlight);
-                      if (position) {
-                        dispatch({ type: "moveInWorld", position });
-                        setRocketFlight(null);
-                        playEffect("travel");
-                      }
-                    }}
-                  />
-                </>
-              ) : null
-            }
-            controlsPaused={notebookOpen || !!storyReveal || state.screen === "toilet"}
-            onUserGesture={signalInteraction}
-            onFootstep={(surface) =>
-              playPassiveEffect(surface === "grass" ? "footstepGrass" : "footstepGravel")
-            }
-            worldVehicle={state.worldVehicle}
-            onWorldVehicleChange={(position, vehicle) =>
-              dispatch({ type: "moveInWorld", position, vehicle })
-            }
-            character={character}
-            avatarConfig={avatarConfig}
-            activeCase={activeCase}
-            clueIds={activeProgress.clueIds}
-            talkedNpcIds={activeProgress.talkedNpcIds}
-            discoveredInteractableIds={discoveredInteractableIds}
-            playerPosition={playerPosition}
-            magnifierEnabled={state.magnifierEnabled}
-            observedOnkiMomentIds={activeProgress.observedOnkiMomentIds}
-            onPlayerPositionChange={(_sceneId, position) =>
-              dispatch({ type: "moveInWorld", position })
-            }
-            onInteractable={handleWorldInteractable}
-            onOnkiObservation={handleOnkiObservation}
-            onOnkiSoundCue={playOnkiCue}
-            onVehicleAudioChange={setVehicleEngineState}
-            onVehicleHorn={() => playEffect("horn")}
-            onRevealReady={() => setRevealReady(true)}
-            onToggleMagnifier={() => runAction({ type: "toggleMagnifier" }, "click")}
-            cutsceneOverlayVisible={revealOverlayVisible}
-            activeDialogueId={state.lastDialogue?.npcId ?? null}
-            activeDialogueVersion={dialogueMomentVersion}
-          />
-          {propManifest.error ? (
-            <p role="status" className="placeholder-copy">
-              Detaljmodeller kunde inte läsas in. Utredningen fungerar ändå.
-            </p>
-          ) : null}
-          {notebookOpen ? (
-            <div className="detective-notebook-overlay">
-              <DetectiveNotebook
-                notebook={notebook}
-                issues={state.deductionIssues}
-                getHint={(questionId, level) => detectiveHint(state, questionId, level)}
-                onClose={() => setNotebookOpen(false)}
-                onSubmit={(submission) => {
-                  const accepted = evaluateDeduction(state, submission);
-                  runAction(
-                    { type: "submitDeduction", submission },
-                    accepted ? "success" : "error",
-                  );
-                  if (accepted) setNotebookOpen(false);
-                }}
-              />
-            </div>
-          ) : null}
-          {storyReveal ? (
-            <RevealOverlay
-              title={storyReveal.title}
-              text={storyReveal.text}
-              buttonLabel="Fortsätt utforska"
-              onContinue={() => runAction({ type: "dismissStoryReveal" }, "travel")}
-            />
-          ) : null}
-          {state.screen === "toilet" ? (
-            <RevealOverlay
-              title="Toalettpaus"
-              text="Fel gömställe. Ta ett djupt andetag och fortsätt undersöka gården."
-              buttonLabel="Fortsätt"
-              onContinue={() => runAction({ type: "finishToiletSequence" }, "travel")}
-            />
-          ) : null}
-          {revealOverlayVisible ? (
-            <RevealOverlay
-              title={revealCutscene?.overlayTitle ?? "Onki hittad"}
-              text={revealCutscene?.overlayText ?? ""}
-              buttonLabel={isLastReveal ? "Till slutet" : "Fortsätt utforska"}
-              onContinue={() =>
+          {storyReveal.text}
+        </GameModal>
+      );
+    else if (state.screen === "toilet")
+      overlay = (
+        <GameModal
+          title="Toalettpaus"
+          footer={
+            <GameButton
+              variant="primary"
+              onClick={() => runAction({ type: "finishToiletSequence" }, "travel")}
+            >
+              Fortsätt
+            </GameButton>
+          }
+        >
+          Ta ett djupt andetag och fortsätt undersöka gården.
+        </GameModal>
+      );
+    else if (revealOverlayVisible)
+      overlay = (
+        <GameModal
+          title={revealCutscene?.overlayTitle ?? "Önki hittad"}
+          motif="pig"
+          footer={
+            <GameButton
+              variant="primary"
+              onClick={() =>
                 runAction(
                   {
                     type: "completeRevealCutscene",
@@ -485,10 +731,525 @@ export default function App() {
                   "travel",
                 )
               }
-            />
-          ) : null}
-        </WorldLayout>
+            >
+              {isLastReveal ? "Till slutet" : "Fortsätt utforska"}
+            </GameButton>
+          }
+        >
+          {revealCutscene?.overlayText}
+        </GameModal>
+      );
+  } else if (mining.mode === "scanner" || mining.mode === "build") {
+    owner = mining.mode;
+    overlay = (
+      <GameModal
+        title={mining.mode === "scanner" ? "Grottskanner" : "Byggverkstad"}
+        motif="mole"
+        onBack={mining.closeModal}
+      >
+        {mining.overlay}
+      </GameModal>
+    );
+  } else if (boardActive && activities.board) {
+    owner = "puzzle";
+    overlay = (
+      <GameModal title={activities.board.title} motif="hare" onBack={activities.exit}>
+        <ActivityPanel view={activities.board} onAction={activities.onBoardAction} />
+        {activities.storageError && <p role="alert">Resultatet kunde inte sparas.</p>}
+      </GameModal>
+    );
+  } else if (notebookOpen) {
+    owner = "notebook";
+    overlay = (
+      <InvestigationOverlay
+        notebook={notebook}
+        issues={state.deductionIssues}
+        getHint={(questionId, level) => detectiveHint(state, questionId, level)}
+        onClose={() => setNotebookOpen(false)}
+        onSubmit={(submission) => {
+          const accepted = evaluateDeduction(state, submission);
+          runAction({ type: "submitDeduction", submission }, accepted ? "success" : "error");
+          if (accepted) setNotebookOpen(false);
+        }}
+      />
+    );
+  } else if (conversationOpen && character && renderScene) {
+    owner = "conversation";
+    const npc = activeCase?.npcs.find((n) => n.id === state.lastDialogue?.npcId);
+    const portrait = npc ? dialogueEnhancements[npc.id]?.portraitImage : undefined;
+    overlay = (
+      <ConversationOverlay
+        conversation={{
+          speaker: npc?.name,
+          role: npc?.role,
+          portrait: portrait ? publicAsset(portrait) : undefined,
+          lines: transcriptLines ?? [],
+          options: interviews,
+        }}
+        onClose={() => setConversationOpen(false)}
+        onSelect={(interviewId) => {
+          if (state.activeSceneId && state.lastDialogue)
+            runAction(
+              {
+                type: "interviewEvidence",
+                sceneId: state.activeSceneId,
+                npcId: state.lastDialogue.npcId,
+                interviewId,
+              },
+              "talk",
+            );
+        }}
+      />
+    );
+  } else if (inventoryOpen && runtime) {
+    owner = "inventory";
+    const counts = new Map<ResourceView["kind"], number>();
+    for (const claim of runtime.terrainSession.view.resourceClaims) {
+      const kind = runtime.world.authority.classifyClaim(claim);
+      if (kind) counts.set(kind, (counts.get(kind) ?? 0) + 1);
+    }
+    const inventory = mining.view?.inventory;
+    const resources: ResourceView[] = [...counts].map(([kind, count]) => {
+      if ((kind === "wood" || kind === "stone") && inventory)
+        return {
+          kind,
+          count: inventory.earned[kind],
+          available: inventory.available[kind],
+          used: inventory.used[kind],
+        };
+      return { kind, count };
+    });
+    if (inventory)
+      for (const kind of ["wood", "stone"] as const)
+        if (!counts.has(kind) && inventory.earned[kind])
+          resources.push({
+            kind,
+            count: inventory.earned[kind],
+            available: inventory.available[kind],
+            used: inventory.used[kind],
+          });
+
+    overlay = (
+      <GameModal title="Material" motif="mole" onBack={() => setInventoryOpen(false)}>
+        <ResourcePouch resources={resources} pending={terrain.pending || mining.view?.pending} />
+      </GameModal>
+    );
+  } else if (mapOpen && worldMap.view) {
+    owner = "map";
+    overlay = (
+      <GameModal title="Karta" motif="hedgehog" wide onBack={() => setMapOpen(false)}>
+        <WorldMapPanel view={worldMap.view} onSelectDestination={worldMap.onSelectDestination} />
+      </GameModal>
+    );
+  } else if (menu !== "none") {
+    owner = menu === "replace" || menu === "return" ? "pause" : menu;
+    if (menu === "pause")
+      overlay = (
+        <PauseMenu
+          onResume={() => setMenu("none")}
+          onSettings={() => setMenu("settings")}
+          onControls={() => setMenu("controls")}
+          saveStatus={saveStatus}
+          onSaveStatus={() => setMenu("saveStatus")}
+          onReturn={() => {
+            if (specialActivityActive || state.worldVehicle?.occupied) setMenu("return");
+            else {
+              setMenu("none");
+              handleRestart();
+            }
+          }}
+        />
+      );
+    if (menu === "settings")
+      overlay = (
+        <SettingsMenu
+          audioEnabled={state.audioEnabled}
+          onToggleAudio={toggleAudio}
+          display={display}
+          onDisplayChange={(next) => {
+            setDisplay(next);
+            setPreferenceError(!saveDisplayPreferences(next));
+          }}
+          onBack={goBack}
+        />
+      );
+    if (menu === "controls")
+      overlay = (
+        <ControlsMenu
+          onBack={goBack}
+          controls={[
+            { keys: "WASD / pilar", action: "Gå eller kör" },
+            { keys: "Mellanslag", action: "Hoppa" },
+            { keys: "E / Enter", action: "Interagera eller använd verktyg" },
+            { keys: "F", action: "Förstoringsglas" },
+            { keys: "R", action: "Tillbaka till säker plats" },
+            { keys: "Skift", action: "Handbroms i Volvon" },
+            { keys: "Esc", action: "Paus / tillbaka" },
+          ]}
+        />
+      );
+    if (menu === "saveStatus")
+      overlay = (
+        <SaveStatusMenu
+          status={saveStatus}
+          detail={
+            saveError ??
+            (runtime
+              ? `Världsfrö ${runtime.link.identity.seed}. Terräng och framsteg sparas på denna enhet.`
+              : undefined)
+          }
+          onRetry={retrySave}
+          onBack={goBack}
+        />
+      );
+    if (menu === "return")
+      overlay = (
+        <ConfirmationMenu
+          title="Till huvudmenyn?"
+          detail="Den pågående aktiviteten avslutas. Din sparade värld och dess förändringar finns kvar."
+          actionLabel="Till huvudmenyn"
+          onConfirm={() => {
+            setMenu("none");
+            handleRestart();
+          }}
+          onBack={() => setMenu("pause")}
+        />
+      );
+    if (menu === "replace")
+      overlay = (
+        <ConfirmationMenu
+          title="Nytt äventyr?"
+          detail="Du skapar en ny värld. Den tidigare världens sparade data bevaras, men den nya blir ditt aktiva äventyr."
+          actionLabel="Skapa ny värld"
+          onConfirm={() => {
+            setMenu("none");
+            setNewAdventure(true);
+          }}
+          onBack={() => setMenu("none")}
+        />
+      );
+  }
+  const tools: HudAction[] =
+    specialActivityActive || state.worldVehicle?.occupied
+      ? []
+      : [
+          {
+            label: "Gå",
+            icon: "tool.hand",
+            active: terrain.tool === null && !state.magnifierEnabled,
+            onAction: () => {
+              terrain.setTool(null);
+              if (state.magnifierEnabled) runAction({ type: "toggleMagnifier" });
+            },
+          },
+          {
+            label: "Spade",
+            icon: "tool.shovel",
+            active: terrain.tool === "shovel",
+            onAction: () => {
+              terrain.setTool("shovel");
+              if (state.magnifierEnabled) runAction({ type: "toggleMagnifier" });
+            },
+          },
+          {
+            label: "Hacka",
+            icon: "tool.pickaxe",
+            active: terrain.tool === "pickaxe",
+            onAction: () => {
+              terrain.setTool("pickaxe");
+              if (state.magnifierEnabled) runAction({ type: "toggleMagnifier" });
+            },
+          },
+          {
+            label: "Bygg",
+            icon: "tool.build",
+            onAction: () => {
+              terrain.setTool(null);
+              mining.startBuildAim();
+            },
+          },
+          { label: "Samla trä", icon: "tool.hand", onAction: mining.harvestNearby },
+          ...(state.screen === "farm" && sceneHasTracks
+            ? [
+                {
+                  label: "Förstoringsglas",
+                  icon: "tool.magnifier" as const,
+                  active: state.magnifierEnabled,
+                  onAction: () => {
+                    terrain.setTool(null);
+                    runAction({ type: "toggleMagnifier" }, "click");
+                  },
+                },
+              ]
+            : []),
+        ];
+  const world =
+    gameActive &&
+    activities.scene &&
+    activities.worldView &&
+    character &&
+    avatarConfig &&
+    playerPosition ? (
+      <WorldViewport
+        terrain={terrainPort}
+        miningPort={mining.port}
+        miningInputPaused={miningExternallyPaused}
+        miningBoardId={generated?.mining.drill.interactionId}
+        onControlBridge={installControls}
+        onContextPrompt={updateContext}
+        canReachInteraction={canReachPlannedInteraction}
+        onAvailability={setWebGlAvailable}
+        onAcceptedMapPose={worldMap.recordAcceptedPose}
+        renderVehicleHud={(props) => <VehicleModeHud {...props} />}
+        scene={activities.scene}
+        worldView={renderedWorld ?? activities.worldView}
+        activityRuntime={activities.runtime}
+        tryStartNearestActivity={activities.tryStartNearest}
+        isWorldControlsPaused={() => inputPaused.current()}
+        farmVehicle={{
+          site: farmController.site,
+          session: farmController.session,
+          readSession: farmController.readSession,
+          readControls: farmController.input.read,
+          commitFrame: farmController.commitFrame,
+          canOccupy: runtime
+            ? (tractor, delivery) =>
+                !!terrainRead && readyFarmVehicleSurface(terrainRead, farmSite, tractor, delivery)
+            : undefined,
+          paused:
+            rootPaused ||
+            mapOpen ||
+            inventoryOpen ||
+            conversationOpen ||
+            notebookOpen ||
+            !!storyReveal ||
+            rocketActive ||
+            activities.controlsPaused,
+        }}
+        assets={assets}
+        animalPlan={animalPlan}
+        rocketFlight={rocketFlight}
+        rocketHud={
+          rocketFlight ? (
+            <>
+              <RocketInstruments flight={rocketFlight} />
+              <RocketControls
+                phase={rocketFlight.phase}
+                input={rocketInput}
+                onLaunch={() => sendRocket({ type: "launch" })}
+                onReturn={() => sendRocket({ type: "return" })}
+                onExit={() => {
+                  const position = rocketExit(rocketFlight);
+                  if (position) {
+                    dispatch({ type: "moveInWorld", position });
+                    setRocketFlight(null);
+                    playEffect("travel");
+                  }
+                }}
+              />
+            </>
+          ) : null
+        }
+        controlsPaused={
+          rootPaused ||
+          mapOpen ||
+          inventoryOpen ||
+          conversationOpen ||
+          notebookOpen ||
+          !!storyReveal ||
+          state.screen === "toilet" ||
+          farmOccupied ||
+          activities.controlsPaused ||
+          mining.mode !== "none"
+        }
+        onUserGesture={signalInteraction}
+        onFootstep={(surface) =>
+          playPassiveEffect(surface === "grass" ? "footstepGrass" : "footstepGravel")
+        }
+        worldVehicle={state.worldVehicle}
+        onWorldVehicleChange={(position, vehicle) =>
+          dispatch({ type: "moveInWorld", position, vehicle })
+        }
+        character={character}
+        avatarConfig={avatarConfig}
+        activeCase={activeCase}
+        clueIds={activeProgress.clueIds}
+        talkedNpcIds={activeProgress.talkedNpcIds}
+        discoveredInteractableIds={discoveredInteractableIds}
+        playerPosition={playerPosition}
+        magnifierEnabled={state.magnifierEnabled}
+        observedOnkiMomentIds={activeProgress.observedOnkiMomentIds}
+        onPlayerPositionChange={(_sceneId, position) => dispatch({ type: "moveInWorld", position })}
+        onInteractable={handleWorldInteractable}
+        onOnkiObservation={handleOnkiObservation}
+        onOnkiSoundCue={playOnkiCue}
+        onVehicleAudioChange={setVehicleEngineState}
+        onVehicleHorn={() => playEffect("horn")}
+        onRevealReady={() => setRevealReady(true)}
+        onToggleMagnifier={() => runAction({ type: "toggleMagnifier" }, "click")}
+        cutsceneOverlayVisible={revealOverlayVisible}
+        activeDialogueId={state.lastDialogue?.npcId ?? null}
+        activeDialogueVersion={dialogueMomentVersion}
+      />
+    ) : null;
+  const hud =
+    gameActive && webGlAvailable && character ? (
+      <ExplorationHud
+        character={character}
+        location={locationTitle}
+        objective={notebook.stage?.objective ?? renderScene?.objective ?? getObjectiveText(state)}
+        showObjective={!specialActivityActive && !state.worldVehicle?.occupied}
+        onPause={pause}
+        onNotebook={
+          specialActivityActive || state.worldVehicle?.occupied
+            ? undefined
+            : () => setNotebookOpen(true)
+        }
+        tools={tools}
+        context={
+          !specialActivityActive && !state.worldVehicle?.occupied && (contextLabel || terrain.tool)
+            ? {
+                label: terrain.tool ? "Gräv" : (contextLabel ?? "Interagera"),
+                disabled: terrain.tool ? !terrain.toolReady : false,
+                onAction: () => worldControls.current?.interact(),
+              }
+            : undefined
+        }
+        nextContext={
+          !specialActivityActive &&
+          !state.worldVehicle?.occupied &&
+          !terrain.tool &&
+          hasContextAlternatives
+            ? () => worldControls.current?.nextTarget()
+            : undefined
+        }
+        modeHud={
+          <>
+            {!specialActivityActive && (
+              <ExplorationMapHud view={worldMap.view} onOpenMap={() => setMapOpen(true)} />
+            )}
+            {!specialActivityActive && transcriptLines?.length ? (
+              <ConversationPreview
+                line={transcriptLines[transcriptLines.length - 1] ?? null}
+                onOpen={() => setConversationOpen(true)}
+              />
+            ) : null}
+            {!boardActive && activities.overlay}
+            <FarmVehicleHud controller={farmController} />
+            {mining.mode === "drill" && (
+              <MiningDriveHud
+                mode="drill"
+                aim={mining.aim}
+                dig={mining.dig}
+                paused={miningExternallyPaused}
+                onAim={mining.changeAim}
+                onToggleDig={mining.toggleDig}
+                onScanner={mining.openScanner}
+                onRecall={mining.requestRecall}
+                onExit={mining.exit}
+                onDirection={(direction, held) => worldControls.current?.direction(direction, held)}
+              />
+            )}
+            {mining.mode === "build-aim" && (
+              <div className="pig-build-aim">
+                <GameButton onClick={mining.closeModal}>Avbryt bygge</GameButton>
+              </div>
+            )}
+
+            {!specialActivityActive && !state.worldVehicle?.occupied && (
+              <TouchMovement
+                onDirection={(direction, held) => worldControls.current?.direction(direction, held)}
+                onInteract={() => worldControls.current?.interact()}
+              />
+            )}
+          </>
+        }
+        extraActions={
+          !specialActivityActive && !state.worldVehicle?.occupied
+            ? [
+                {
+                  label: "Hoppa",
+                  icon: "touch.jump",
+                  onAction: () => worldControls.current?.jump(),
+                },
+                { label: "Väska", icon: "inventory.pouch", onAction: () => setInventoryOpen(true) },
+              ]
+            : []
+        }
+      />
+    ) : null;
+  const notices = gameActive ? (
+    <div
+      className="pig-game-notice-stack"
+      data-terrain-ready={terrain.status.ready}
+      data-terrain-revision={terrain.status.revision}
+    >
+      <p
+        className="terrain-tool-hud"
+        hidden={
+          terrain.status.ready &&
+          mining.mode === "none" &&
+          (rocketActive ||
+            farmOccupied ||
+            activities.controlsPaused ||
+            !!state.worldVehicle?.occupied)
+        }
+      >
+        {terrain.status.ready ? mining.notice || terrain.message : "Laddar terräng…"} · Fynd:{" "}
+        {terrain.claims}
+      </p>
+      {saveError && <p role="alert">{saveError}</p>}
+      {farmStorageError && <p>Traktorn kunde inte sparas.</p>}
+      {propManifest.error && <p>Detaljmodeller kunde inte läsas in.</p>}
+      {preferenceError && <p>Inställningar kunde inte sparas.</p>}
+    </div>
+  ) : null;
+  return (
+    <GameShell
+      screen={title ? "title" : state.screen === "finale" ? "finale" : "world"}
+      world={world}
+      hud={hud}
+      notices={notices}
+      owner={owner}
+      overlay={overlay}
+      onIntent={shellIntent}
+      {...display}
+    >
+      {title ? (
+        newAdventure ? (
+          <NewAdventureMenu
+            characters={availableCharacters}
+            initialSeed={initialSeed}
+            onRandomize={randomSeed}
+            onStart={(id, seed) => {
+              signalInteraction();
+              startWorld(id, seed);
+            }}
+            onBack={() => setNewAdventure(false)}
+          />
+        ) : (
+          <TitleMenu
+            saved={saved}
+            onContinue={() => {
+              signalInteraction();
+              continueWorld();
+            }}
+            onNew={onNew}
+            onSettings={() => setMenu("settings")}
+            onControls={() => setMenu("controls")}
+          />
+        )
+      ) : state.screen === "finale" && character ? (
+        <FinaleScreen
+          character={character}
+          wrongGuesses={state.stats.wrongGuesses}
+          toiletTrips={state.stats.toiletTrips}
+          solvedCount={state.solvedCaseIds.length}
+          onRestart={handleRestart}
+        />
+      ) : !world ? (
+        <WorldLoadingScreen phase="Förbereder världen…" detail="Laddar den sparade positionen." />
       ) : null}
-    </main>
+    </GameShell>
   );
 }

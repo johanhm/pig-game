@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { entryAssets, stampRelease, inspectPublicArtifact } from "./pages-smoke.mjs";
+import { entryAssets, stampRelease, inspectPublicArtifact, assertV4World } from "./pages-smoke.mjs";
 const commit = "a".repeat(64),
   stale = "b".repeat(64),
   base = "https://example.invalid/pig-game/";
@@ -120,4 +120,67 @@ test("malformed marker, changed entry list and wrong credentials/base fail close
     inspectPublicArtifact(base, "not-a-sha", { fetcher: f.fetcher }),
     /exact.*Git commit SHA/,
   );
+});
+
+test("browser proof requires matching native V4 seed, selected character, generated sites and finite position", () => {
+  const active = "f".repeat(32);
+  const identity = {
+    seed: 12345,
+    generatorVersion: 4,
+    rawGeneratorVersion: 3,
+    siteBaseVersion: 2,
+    sitePlanFingerprint: "sitebase.v2.1234567890abcdef",
+  };
+  const record = {
+    schemaVersion: 4,
+    status: "ready",
+    worldId: active,
+    seed: 12345,
+    link: { schemaVersion: 1, worldId: active, identity },
+    story: {
+      gameIdentity: active,
+      selectedCharacterId: "johan",
+      worldPosition: { x: 0, y: -2, z: 9 },
+    },
+  };
+  const header = {
+    schemaVersion: 1,
+    worldId: active,
+    spec: identity,
+    terrainRevision: 0,
+    sites: ["hub", "solglantan", "kvallsviken", "granbacka", "tulpanfarmen"].map((roleId) => ({
+      roleId,
+      templateId: `farm.${roleId}.v2`,
+      position: [0, 0, 0],
+      yaw: 0,
+    })),
+  };
+  const valid = { active, record, header };
+  assert.deepEqual(assertV4World(valid), {
+    worldId: active,
+    position: record.story.worldPosition,
+    header,
+  });
+  for (const bad of [
+    { ...valid, record: { ...record, schemaVersion: 3 } },
+    { ...valid, record: { ...record, seed: 20894 } },
+    { ...valid, record: { ...record, status: "pending" } },
+    { ...valid, record: { ...record, story: { ...record.story, selectedCharacterId: "hamna" } } },
+    {
+      ...valid,
+      record: { ...record, story: { ...record.story, worldPosition: { x: Infinity, y: 0, z: 0 } } },
+    },
+    { ...valid, header: null },
+    {
+      ...valid,
+      header: {
+        ...header,
+        spec: { ...identity, sitePlanFingerprint: "sitebase.v2.0000000000000000" },
+      },
+    },
+    { ...valid, header: { ...header, sites: header.sites.slice(0, 4) } },
+    { ...valid, header: { ...header, sites: [...header.sites.slice(0, 4), header.sites[0]] } },
+    { ...valid, header: { ...header, terrainRevision: 1 } },
+  ])
+    assert.throws(() => assertV4World(bad), /native V4/);
 });

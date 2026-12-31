@@ -1,0 +1,210 @@
+import { expect, it } from "vitest";
+import { starterSiteTemplates } from "../content/world/siteTemplates";
+import { createNewComposedTerrain, type TerrainIdentity } from "../domain/world/terrainAuthority";
+import {
+  createWorldSnapshot,
+  decodeWorldCommit,
+  type WorldSnapshot,
+} from "../domain/world/persistence";
+import { TerrainMaterial, chunkKey, type TerrainJournal } from "../domain/terrain";
+import { bootstrapFailure } from "../domain/world/bootstrap";
+import type { BootstrappedWorld } from "./proceduralBootstrap";
+import { TerrainWorldSession, type TerrainSessionPort } from "./terrainWorldSession";
+import { MiningWorldController, type MiningWorldObstacles } from "./miningWorldController";
+import { chooseMiningLane } from "../test/miningLane";
+
+type Snapshot = WorldSnapshot<TerrainIdentity, TerrainMaterial>;
+const bound = createNewComposedTerrain(12345, starterSiteTemplates);
+const created = createWorldSnapshot(
+  bound.authority.codec,
+  "mining-v4-unit",
+  bound.authority.identity,
+  bound.plan?.savedSites ?? [],
+);
+if (!created.ok) throw Error(created.message);
+const bootstrap: BootstrappedWorld = { ...bound, snapshot: created.value };
+const lane = chooseMiningLane(bootstrap);
+function fixture(obstacles: MiningWorldObstacles = {}) {
+  let snapshot: Snapshot = bootstrap.snapshot,
+    commits = 0,
+    loads = 0,
+    failReadback = false;
+  const port: TerrainSessionPort = {
+    async loadWorld() {
+      loads++;
+      return { ok: true, value: snapshot };
+    },
+    async loadChunkDeltas(_worldId, keys) {
+      if (failReadback) {
+        failReadback = false;
+        return bootstrapFailure("unavailable", "test readback failure");
+      }
+      const terrain: TerrainJournal = {
+        revision: snapshot.terrain.revision,
+        chunks: Object.fromEntries(
+          Object.entries(snapshot.terrain.chunks).filter(([id]) => keys.includes(id)),
+        ),
+      };
+      return { ok: true, value: { header: snapshot.header, terrain } };
+    },
+    async commitWorld(commit) {
+      const validated = decodeWorldCommit(bound.authority.codec, snapshot.header, commit);
+      if (!validated.ok) return bootstrapFailure("conflict", validated.message);
+      commits++;
+      const chunks = { ...snapshot.terrain.chunks },
+        objects = new Map(snapshot.objects.map((item) => [item.entityId, item]));
+      for (const row of commit.chunks) {
+        if (row.value === null) delete chunks[row.chunkKey];
+        else chunks[row.chunkKey] = row.value;
+      }
+      for (const row of commit.objects) {
+        if (row.value === null) objects.delete(row.entityId);
+        else objects.set(row.entityId, row.value);
+      }
+      snapshot = {
+        header: {
+          ...snapshot.header,
+          revision: snapshot.header.revision + 1,
+          terrainRevision: commit.terrainRevision,
+        },
+        terrain: { revision: commit.terrainRevision, chunks },
+        objects: [...objects.values()],
+        resourceClaims: [...snapshot.resourceClaims, ...commit.resourceClaims].sort(),
+      };
+      return { ok: true, value: snapshot.header };
+    },
+  };
+  const session = new TerrainWorldSession(bootstrap, port),
+    controller = new MiningWorldController(session, lane.facility, obstacles);
+  const keys: string[] = [];
+  const [x, y, z] = lane.facility.center.map((n) => Math.floor(n / 16));
+  for (let dx = -1; dx <= 1; dx++)
+    for (let dy = -2; dy <= 1; dy++)
+      for (let dz = -1; dz <= 1; dz++) keys.push(chunkKey([x + dx, y + dy, z + dz]));
+  const ready = (revision = session.view.header.terrainRevision) =>
+    Object.fromEntries(keys.map((id) => [id, revision]));
+  return {
+    session,
+    controller,
+    keys,
+    ready,
+    load: () => session.loadWindow(keys),
+    commits: () => commits,
+    loads: () => loads,
+    snapshot: () => snapshot,
+    failReadback: () => {
+      failReadback = true;
+    },
+  };
+}
+const forward = { direction: [0, 0, 1] as const, throttle: 1 as const, dig: false };
+const down = { direction: [0, -1, 0] as const, throttle: 1 as const, dig: true };
+
+it("boards actual composed dock, commits excavation without motion, rejects stale readiness, then moves after correct revision", async () => {
+  const f = fixture();
+  expect(f.controller.board(lane.facility.standoff, {})).toBe("waiting-chunks");
+  await f.load();
+  expect(f.controller.board(lane.facility.standoff, f.ready())).toBe("boarded");
+  for (let i = 0; i < 28; i++) expect(await f.controller.tick(forward, f.ready())).toBe("moved");
+  const above = f.controller.drillState.position,
+    oldReady = f.ready();
+  expect(await f.controller.tick(down, oldReady)).toBe("excavating");
+  expect(f.controller.drillState.position).toEqual(above);
+  expect(f.commits()).toBe(1);
+  expect(f.snapshot().header.terrainRevision).toBe(1);
+  expect(f.snapshot().resourceClaims.length).toBeGreaterThan(0);
+  expect(await f.controller.tick(down, oldReady)).toBe("waiting-chunks");
+  expect(f.controller.drillState.position).toEqual(above);
+  expect(f.commits()).toBe(1);
+  const next = await f.controller.tick(down, f.ready());
+  expect(["moved", "falling", "excavating"]).toContain(next);
+  const claims = f.snapshot().resourceClaims;
+  expect(new Set(claims).size).toBe(claims.length);
+  const field = f.controller.scan(f.ready());
+  expect(field?.radius).toBe(8);
+  expect(field?.samples.every((sample) => Math.hypot(...sample.offset) <= 8)).toBe(true);
+  expect(f.controller.requestRecall()).toBe("waiting-chunks");
+  expect(f.controller.finishRecall({})).toBe("waiting-chunks");
+  expect(f.controller.finishRecall(f.ready())).toBe("recalled");
+  expect(f.controller.drillState.position).toEqual(lane.facility.center);
+  expect(f.controller.exit(f.ready())).toBe("exited");
+  expect(f.controller.view.exitFeet).toEqual(lane.facility.standoff);
+});
+it("fails closed after durable readback failure, reconciles full ledger without duplicate award", async () => {
+  const f = fixture();
+  await f.load();
+  f.failReadback();
+  const outcome = await f.controller.dig(
+    [lane.facility.standoff[0], lane.facility.standoff[1] + 1, lane.facility.standoff[2]],
+    lane.handTarget,
+    "shovel",
+    f.ready(),
+  );
+  expect(outcome).toMatchObject({ committed: true, status: "storage-error", grants: [] });
+  expect(f.session.view.subset).toBeNull();
+  expect(f.session.view.editedColumnsComplete).toBe(false);
+  expect(f.session.view.resourceClaims).toEqual([]);
+  expect(f.snapshot().resourceClaims).toHaveLength(1);
+  expect((await f.load()).ok).toBe(true);
+  expect(f.session.view.resourceClaims).toEqual(f.snapshot().resourceClaims);
+  expect(f.loads()).toBeGreaterThan(0);
+  const repeated = await f.controller.dig(
+    [lane.facility.standoff[0], lane.facility.standoff[1] + 1, lane.facility.standoff[2]],
+    lane.handTarget,
+    "shovel",
+    f.ready(),
+  );
+  expect(repeated.status).toBe("already-removed");
+  expect(f.commits()).toBe(1);
+});
+it("nonterrain collider and protected support cannot be excavated, one full-ledger construction proposal reserves earned wood", async () => {
+  let block = false;
+  const treeId = "fixture.nordic-tree";
+  const treeAnchor = lane.buildTarget;
+  const f = fixture({
+    blockedCell: (_cell, operation) => block && operation === "drill",
+    tree: (id) =>
+      id === treeId
+        ? {
+            entityId: id,
+            anchor: treeAnchor,
+            occupiedCells: [treeAnchor],
+            position: treeAnchor,
+            protected: false,
+            removed: false,
+          }
+        : null,
+  });
+  await f.load();
+  expect(f.controller.board(lane.facility.standoff, f.ready())).toBe("boarded");
+  block = true;
+  const before = f.controller.drillState.position;
+  expect(await f.controller.tick(down, f.ready())).toBe("blocked");
+  expect(f.controller.drillState.position).toEqual(before);
+  expect(f.commits()).toBe(0);
+  block = false;
+  expect(f.controller.exit(f.ready())).toBe("exited");
+  const origin = f.controller.view.exitFeet!;
+  expect(await f.controller.harvest(origin, treeId, f.ready())).toBe("removed");
+  expect(f.controller.view.inventory?.available.wood).toBe(1);
+  expect(await f.controller.harvest(origin, treeId, f.ready())).toBe("already-removed");
+  expect(
+    f.controller.preview(origin, treeAnchor, { piece: "wood-block", rotation: 0 }, f.ready())
+      ?.status,
+  ).toBe("ready");
+  expect(
+    await f.controller.build(origin, treeAnchor, { piece: "wood-block", rotation: 0 }, f.ready()),
+  ).toBe("removed");
+  expect(f.controller.view.inventory?.available.wood).toBe(0);
+  expect(f.snapshot().header.terrainRevision).toBe(0);
+  expect(f.snapshot().header.revision).toBe(2);
+  expect(f.snapshot().resourceClaims).toEqual([`tree.${treeId}`]);
+  const built = f.snapshot().objects.find((item) => item.kind === "placed");
+  expect(built).toBeDefined();
+  expect(await f.controller.removeBuild(origin, built!.entityId, {})).toBe("waiting-chunks");
+  expect(await f.controller.removeBuild(origin, built!.entityId, f.ready())).toBe("removed");
+  expect(f.controller.view.inventory?.available.wood).toBe(1);
+  expect(await f.controller.replant(origin, treeId, f.ready())).toBe("removed");
+  expect(f.snapshot().objects).toEqual([]);
+  expect(f.snapshot().resourceClaims).toEqual([`tree.${treeId}`]);
+});

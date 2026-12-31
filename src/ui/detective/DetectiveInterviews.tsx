@@ -1,3 +1,4 @@
+import { GameIcon } from "../art";
 import "./detective.css";
 
 export interface DetectiveInterviewOption {
@@ -21,7 +22,9 @@ export function DetectiveInterviews({ options, onSelect }: DetectiveInterviewsPr
       onPointerDown={(event) => event.stopPropagation()}
       onClick={(event) => event.stopPropagation()}
     >
-      <h3>Ställ frågor</h3>
+      <h3>
+        <GameIcon name="detective.interview.question" size={23} /> Ställ frågor
+      </h3>
       <div className="detective-interview-list">
         {options.map((option) => (
           <button
@@ -30,7 +33,9 @@ export function DetectiveInterviews({ options, onSelect }: DetectiveInterviewsPr
             type="button"
             onClick={() => onSelect(option.id)}
           >
-            <small>{option.speaker}</small>
+            <small>
+              <GameIcon name="detective.interview.question" size={15} /> {option.speaker}
+            </small>
             <span>{option.prompt}</span>
           </button>
         ))}

@@ -1,6 +1,6 @@
 # Find the Önki · Pig Game
 
-A small Swedish 3D adventure: choose a character, explore the open countryside, investigate three interconnected detective mysteries across four farm regions, drive a Volvo and find Önki. [Play on GitHub Pages](https://johanhm.github.io/pig-game/) or locally in a browser; the game stores progress on the device. WebGL 2 is used for the 3D world, with an accessible button-based fallback when WebGL is unavailable.
+A Swedish 3D open-world adventure: choose a character and a world seed, explore mountain valleys and four farm regions, investigate three interconnected detective mysteries, meet Nordic animals, drive a Volvo or tractor, roll a giant toy ball, fly a fictional rocket, excavate terrain with hand tools or the Grottmullvaden, and build with collected materials. [Play on GitHub Pages](https://johanhm.github.io/pig-game/) or locally in a browser; the game stores story progress locally and the generated world, sparse terrain edits, collected resources and constructed objects in native IndexedDB. WebGL 2 is required for the actual terrain and safe movement; a browser without it receives an explicit recovery message rather than a simulated playable world.
 
 ## Run locally
 
@@ -13,7 +13,7 @@ npm run dev
 
 Open the printed local URL. On Windows the existing `start-dev.cmd` and `start-dev.ps1` launchers also work after `npm ci`; `node start-dev.mjs --no-browser` starts the same server on other supported systems. Use `--check` to display the command without launching it.
 
-Controls: WASD or arrows to walk/drive, Space to jump, Enter or E to interact, F for the magnifier, Shift for the handbrake, H for the horn. The notebook records found evidence, witness observations and timelines; select an answer and its supporting evidence, not just a plausible guess. The on-screen buttons provide the same core actions in fallback mode.
+Controls: WASD or arrows to walk/drive, Space to jump, Enter or E to interact, Q (or Nästa mål) to cycle overlapping reachable targets, F for the magnifier, Shift for the handbrake, H for the horn. The notebook records found evidence, witness observations and timelines; select an answer and its supporting evidence, not just a plausible guess. The fullscreen game shell offers actual touch movement, a compass/map, tools and material pouch. Equip Spade or Hacka and interact with a nearby highlighted terrain cell. At the mining dock use the fictional Grottmullvaden controls; turn excavation on before entering unprotected rock, choose horizontal/up/down aim, use the local scanner, and recall if no safe exit exists. New terrain worlds are versioned seed identities; current world saves are authoritative and edits survive reload.
 
 ## Development
 
@@ -23,7 +23,7 @@ npm run verify:affected # local exact-receipt developer loop, not release certif
 npm run test:run     # game rules, save data, authored content, navigation, simulation, React integration
 npm run format       # apply consistent formatting
 npx playwright install chromium
-npm run test:e2e     # after building: real WebGL + no-WebGL browser journeys
+npm run test:e2e     # after building: real WebGL gameplay and explicit recovery/adapter checks
 ```
 
 GitHub Actions runs the complete verification once per event and both sets of Chromium journeys on pushes and pull requests, including the GitHub Pages-style subpath. The verification job has no deployment permission; a separate master-only deployment job consumes the tested Pages artifact. The `docs/audits/overlay` folder retains the earlier visual audit and its evidence for history.
@@ -46,7 +46,7 @@ tests/e2e/        full-browser gameplay smoke tests
 docs/architecture/ architecture decisions and dependency rules
 ```
 
-See [architecture and invariants](docs/architecture/architecture.md) before adding functionality. Preserve existing save compatibility and the game's established look, characters and creative content.
+See [architecture and invariants](docs/architecture/architecture.md) before adding functionality. Preserve the game's established look, characters and creative content. Older incompatible save formats are not a release requirement; major changes can use a new namespace, without deleting previous user data. New worlds must preserve their own exact generated identity, committed edits and progress.
 
 ## Static hosting
 

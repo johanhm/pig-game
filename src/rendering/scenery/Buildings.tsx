@@ -1,8 +1,9 @@
-import { type ReactNode, useRef } from "react";
+import { type ReactNode, useRef, useMemo, useEffect } from "react";
 import { type ThreeEvent, useFrame } from "@react-three/fiber";
 import type { SceneId, WorldLevelConfig } from "../../domain/model";
 import * as THREE from "three";
 import { DetailedBarnBody, DetailedGardenHouseBody } from "./DetailedEnvironment";
+import { createFenceRunGeometry, createWelcomeSignGeometry } from "./environmentFixtures";
 import { WorldHtmlLabel } from "../overlays/WorldHtmlLabel";
 
 export function Barn({
@@ -143,33 +144,15 @@ export function WelcomeSign({
           ? "#6f8f5d"
           : "#ba6b4d";
 
+  const signBody = useMemo(
+    () => createWelcomeSignGeometry(boardColor, postColor, trimColor),
+    [boardColor, postColor, trimColor],
+  );
+  useEffect(() => () => signBody.dispose(), [signBody]);
   return (
     <group position={position}>
-      {[-0.84, 0.84].map((x) => (
-        <mesh key={`sign-post-${x}`} position={[x, 0.82, -0.02]} castShadow receiveShadow>
-          <boxGeometry args={[0.18, 1.64, 0.18]} />
-          <meshStandardMaterial color={postColor} />
-        </mesh>
-      ))}
-      <mesh position={[0, 1.62, 0]} castShadow receiveShadow>
-        <boxGeometry args={[3.68, 1.54, 0.26]} />
-        <meshStandardMaterial color={boardColor} />
-      </mesh>
-      <mesh position={[0, 1.62, 0.12]} castShadow receiveShadow>
-        <boxGeometry args={[3.28, 1.14, 0.08]} />
-        <meshStandardMaterial color="#f7edd7" />
-      </mesh>
-      <mesh position={[0, 2.42, 0.02]} castShadow receiveShadow>
-        <boxGeometry args={[3.84, 0.16, 0.22]} />
-        <meshStandardMaterial color={postColor} />
-      </mesh>
-      <mesh position={[0, 0.18, -0.02]} receiveShadow castShadow>
-        <boxGeometry args={[2.44, 0.14, 0.94]} />
-        <meshStandardMaterial color="#cbb18a" />
-      </mesh>
-      <mesh position={[0, 0.22, 0.42]} receiveShadow castShadow>
-        <boxGeometry args={[2.82, 0.08, 0.22]} />
-        <meshStandardMaterial color={trimColor} />
+      <mesh geometry={signBody} castShadow receiveShadow>
+        <meshStandardMaterial vertexColors roughness={0.87} />
       </mesh>
 
       <group ref={motifRef} position={[0, 2.94, 0.04]}>
@@ -282,6 +265,31 @@ export function WelcomeSign({
   );
 }
 
+function FenceRun({
+  length,
+  position,
+  yaw = 0,
+  railColor,
+  postColor,
+}: {
+  length: number;
+  position: [number, number, number];
+  yaw?: number;
+  railColor: string;
+  postColor: string;
+}) {
+  const geometry = useMemo(
+    () => createFenceRunGeometry(length, railColor, postColor),
+    [length, railColor, postColor],
+  );
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  return (
+    <mesh geometry={geometry} position={position} rotation={[0, yaw, 0]} castShadow receiveShadow>
+      <meshStandardMaterial vertexColors roughness={0.91} />
+    </mesh>
+  );
+}
+
 export function PerimeterFence({
   bounds,
   gatePosition,
@@ -311,64 +319,38 @@ export function PerimeterFence({
 
   return (
     <group>
-      <mesh position={[0, 0.46, backZ]} castShadow receiveShadow>
-        <boxGeometry args={[backWidth, 0.08, 0.08]} />
-        <meshStandardMaterial color={fenceColor} />
-      </mesh>
-      <mesh position={[0, 0.82, backZ]} castShadow receiveShadow>
-        <boxGeometry args={[backWidth, 0.08, 0.08]} />
-        <meshStandardMaterial color={fenceColor} />
-      </mesh>
-      <mesh position={[leftX, 0.46, (frontZ + backZ) / 2]} castShadow receiveShadow>
-        <boxGeometry args={[0.08, 0.08, Math.abs(sideDepth)]} />
-        <meshStandardMaterial color={fenceColor} />
-      </mesh>
-      <mesh position={[leftX, 0.82, (frontZ + backZ) / 2]} castShadow receiveShadow>
-        <boxGeometry args={[0.08, 0.08, Math.abs(sideDepth)]} />
-        <meshStandardMaterial color={fenceColor} />
-      </mesh>
-      <mesh position={[rightX, 0.46, (frontZ + backZ) / 2]} castShadow receiveShadow>
-        <boxGeometry args={[0.08, 0.08, Math.abs(sideDepth)]} />
-        <meshStandardMaterial color={fenceColor} />
-      </mesh>
-      <mesh position={[rightX, 0.82, (frontZ + backZ) / 2]} castShadow receiveShadow>
-        <boxGeometry args={[0.08, 0.08, Math.abs(sideDepth)]} />
-        <meshStandardMaterial color={fenceColor} />
-      </mesh>
-      <mesh position={[leftSpanCenter, 0.46, frontZ]} castShadow receiveShadow>
-        <boxGeometry args={[leftSpanWidth, 0.08, 0.08]} />
-        <meshStandardMaterial color={fenceColor} />
-      </mesh>
-      <mesh position={[leftSpanCenter, 0.82, frontZ]} castShadow receiveShadow>
-        <boxGeometry args={[leftSpanWidth, 0.08, 0.08]} />
-        <meshStandardMaterial color={fenceColor} />
-      </mesh>
-      <mesh position={[rightSpanCenter, 0.46, frontZ]} castShadow receiveShadow>
-        <boxGeometry args={[rightSpanWidth, 0.08, 0.08]} />
-        <meshStandardMaterial color={fenceColor} />
-      </mesh>
-      <mesh position={[rightSpanCenter, 0.82, frontZ]} castShadow receiveShadow>
-        <boxGeometry args={[rightSpanWidth, 0.08, 0.08]} />
-        <meshStandardMaterial color={fenceColor} />
-      </mesh>
-      {[
-        [leftX, 0.56, backZ],
-        [rightX, 0.56, backZ],
-        [leftX, 0.56, frontZ],
-        [rightX, 0.56, frontZ],
-        [gatePosition[0] - gateHalfWidth, 0.56, frontZ],
-        [gatePosition[0] + gateHalfWidth, 0.56, frontZ],
-      ].map((post, index) => (
-        <mesh
-          key={`fence-post-${index}`}
-          position={post as [number, number, number]}
-          castShadow
-          receiveShadow
-        >
-          <boxGeometry args={[0.14, 1, 0.14]} />
-          <meshStandardMaterial color={trimColor} />
-        </mesh>
-      ))}
+      <FenceRun
+        length={backWidth}
+        position={[0, 0, backZ]}
+        railColor={fenceColor}
+        postColor={trimColor}
+      />
+      <FenceRun
+        length={Math.abs(sideDepth)}
+        position={[leftX, 0, (frontZ + backZ) / 2]}
+        yaw={Math.PI / 2}
+        railColor={fenceColor}
+        postColor={trimColor}
+      />
+      <FenceRun
+        length={Math.abs(sideDepth)}
+        position={[rightX, 0, (frontZ + backZ) / 2]}
+        yaw={Math.PI / 2}
+        railColor={fenceColor}
+        postColor={trimColor}
+      />
+      <FenceRun
+        length={leftSpanWidth}
+        position={[leftSpanCenter, 0, frontZ]}
+        railColor={fenceColor}
+        postColor={trimColor}
+      />
+      <FenceRun
+        length={rightSpanWidth}
+        position={[rightSpanCenter, 0, frontZ]}
+        railColor={fenceColor}
+        postColor={trimColor}
+      />
       <group position={gatePosition} onClick={onGateClick}>
         <mesh position={[-gateHalfWidth, 0.56, 0]} castShadow receiveShadow>
           <boxGeometry args={[0.16, 1.06, 0.16]} />

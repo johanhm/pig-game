@@ -1,0 +1,58 @@
+.build-panel {
+  background: #fff7df;
+  border: 2px solid #6c5236;
+  border-radius: 1rem;
+  color: #382917;
+  padding: 1rem;
+  width: min(100%, 30rem);
+  max-height: 75vh;
+  overflow: auto;
+}
+.build-panel header,
+.build-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.build-panel h2 {
+  margin: 0;
+}
+.build-panel button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.5rem;
+  background: #fff;
+  color: #382917;
+  border: 2px solid #6c5236;
+  border-radius: 0.5rem;
+}
+.build-panel button[aria-pressed="true"] {
+  background: #ead48c;
+}
+.build-panel button:disabled {
+  opacity: 0.6;
+}
+.build-panel button:focus-visible,
+.build-panel:focus-visible {
+  outline: 3px solid #1e6e9a;
+  outline-offset: 3px;
+}
+.build-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.5rem;
+}
+.build-options button {
+  display: grid;
+  gap: 0.25rem;
+  text-align: left;
+}
+.build-footprint {
+  display: grid;
+  width: fit-content;
+  gap: 0.2rem;
+  margin-top: 0.6rem;
+  color: #547a42;
+}

@@ -1,0 +1,470 @@
+:root {
+  --game-ink-deep: #101f1d;
+  --game-ink-panel: #20342e;
+  --game-ink-raised: #31463b;
+  --game-ink-hover: #42594a;
+  --game-ink-disabled: #34433c;
+  --game-ivory: #fff5df;
+  --game-muted: #d6cdb8;
+  --game-spruce: #5d8265;
+  --game-brass: #b98a42;
+  --game-brass-light: #e4c57e;
+  --game-brass-shadow: #755633;
+  --game-paper: #f7ead0;
+  --game-paper-light: #fff8e8;
+  --game-paper-edge: #ba9a67;
+  --game-paper-ink: #2d2924;
+  --game-falu: #9e483c;
+  --game-wood: #654436;
+  --game-map-water: #86adb6;
+  --game-map-field: #a6b282;
+  --game-map-road: #c9af80;
+  --game-map-unknown: #52615b;
+  --game-ok: #a6d494;
+  --game-warn: #ffe099;
+  --game-error: #f0a495;
+  --game-focus-dark: #78dbee;
+  --game-focus-paper: #205680;
+  --game-blocked: #d5c6b0;
+  --game-marker: #f1cf78;
+  --game-hud-bg: #20342ee8;
+  --game-shadow: 0 3px 12px #101f1d55;
+  --game-ui-font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  --game-title-font: Georgia, Cambria, "Times New Roman", serif;
+}
+.game-icon {
+  display: inline-block;
+  flex: 0 0 auto;
+  vertical-align: middle;
+  overflow: visible;
+  pointer-events: none;
+}
+.game-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 14px;
+  font: 650 14px/1.2 var(--game-ui-font);
+  color: var(--game-ivory);
+  background: var(--game-ink-raised);
+  border: 1px solid var(--game-brass-shadow);
+  border-radius: 9px 9px 11px 11px;
+  box-shadow:
+    inset 0 1px #e4c57e30,
+    0 2px 6px #101f1d55;
+  cursor: pointer;
+  touch-action: manipulation;
+  text-shadow: none;
+  text-align: center;
+  transition:
+    background-color 0.12s,
+    border-color 0.12s,
+    box-shadow 0.12s;
+}
+/* The split curved lower edge is engraved hoof relief, not another click target. */
+.game-button::after {
+  content: "";
+  position: absolute;
+  width: 10px;
+  height: 3px;
+  border-bottom: 1px solid currentColor;
+  border-radius: 0 0 50% 50%;
+  left: calc(50% - 5px);
+  bottom: 1px;
+  opacity: 0.35;
+  pointer-events: none;
+}
+.game-button--primary {
+  background: var(--game-brass-light);
+  border-color: var(--game-brass-shadow);
+  color: var(--game-ink-deep);
+  box-shadow:
+    inset 0 1px #fff5df85,
+    0 2px 6px #101f1d55;
+}
+.game-button--icon {
+  width: 46px;
+  height: 46px;
+  min-width: 46px;
+  min-height: 46px;
+  padding: 5px;
+}
+.game-button--icon .game-button__label:empty {
+  display: none;
+}
+@media (hover: hover) {
+  .game-button:not(:disabled):hover {
+    background: var(--game-ink-hover);
+    border-color: var(--game-brass-light);
+  }
+  .game-button--primary:not(:disabled):hover {
+    background: #f1d79d;
+    border-color: var(--game-brass-shadow);
+  }
+}
+.game-button:focus-visible {
+  outline: 3px solid var(--game-focus-dark);
+  outline-offset: 3px;
+}
+.game-panel--paper .game-button:focus-visible {
+  outline-color: var(--game-focus-paper);
+}
+.game-button:not(:disabled):active {
+  background: var(--game-ink-deep);
+  box-shadow: inset 0 2px 5px #101f1daa;
+}
+.game-button--primary:not(:disabled):active {
+  background: #b98a42;
+  color: var(--game-ink-deep);
+}
+.game-button--active,
+.game-button[aria-pressed="true"],
+.game-button[aria-current]:not([aria-current="false"]) {
+  border-color: var(--game-brass-light);
+  box-shadow: inset 0 0 0 1px var(--game-brass-light);
+}
+.game-button:disabled {
+  background: var(--game-ink-disabled);
+  color: var(--game-blocked);
+  opacity: 1;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+.game-button[aria-busy="true"] {
+  cursor: progress;
+  border-style: dashed;
+}
+.game-panel {
+  position: relative;
+  color: var(--game-ivory);
+  background: var(--game-hud-bg);
+  border: 1px solid var(--game-brass-shadow);
+  border-radius: 10px 10px 12px 12px;
+  box-shadow:
+    var(--game-shadow),
+    inset 0 1px #e4c57e35;
+  font: 400 16px/1.45 var(--game-ui-font);
+}
+/* Paired porcine ear-shaped bends in the frame are subtle and never overlap text. */
+.game-panel::before,
+.game-panel::after {
+  content: "";
+  position: absolute;
+  width: 15px;
+  height: 10px;
+  top: -2px;
+  background: var(--game-brass-shadow);
+  clip-path: polygon(0 100%, 12% 0, 100% 100%);
+  pointer-events: none;
+}
+.game-panel::before {
+  left: 5px;
+}
+.game-panel::after {
+  right: 5px;
+  transform: scaleX(-1);
+}
+.game-panel--paper {
+  color: var(--game-paper-ink);
+  background: var(--game-paper);
+  border-color: var(--game-paper-edge);
+  box-shadow:
+    var(--game-shadow),
+    inset 0 1px #fff8e8;
+}
+.game-panel--paper::before,
+.game-panel--paper::after {
+  background: var(--game-paper-edge);
+}
+.game-panel--modal {
+  background: var(--game-ink-panel);
+  border-color: var(--game-brass);
+}
+.game-wordmark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  color: var(--game-ivory);
+  width: min(520px, 85vw);
+  aspect-ratio: 640/180;
+}
+.game-wordmark__plaque {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+}
+.game-wordmark__text {
+  font: 700 clamp(24px, 5vw, 58px)/1 var(--game-title-font);
+  letter-spacing: -0.03em;
+  text-shadow: 0 2px #101f1d;
+  padding: 0 7%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .game-button {
+    transition: none;
+  }
+}
+@media (pointer: coarse) {
+  .game-button {
+    min-height: 48px;
+    min-width: 48px;
+  }
+  .game-button--icon {
+    width: 48px;
+    height: 48px;
+  }
+}
+@media (forced-colors: active) {
+  .game-button,
+  .game-panel {
+    border: 1px solid ButtonText;
+  }
+  .game-button:focus-visible {
+    outline: 3px solid Highlight;
+  }
+  .game-panel::before,
+  .game-panel::after {
+    display: none;
+  }
+}
+/* The functional family chooses an integrated animal silhouette for its frame. */
+.game-panel[data-game-motif="owl"]::before,
+.game-panel[data-game-motif="owl"]::after {
+  width: 20px;
+  height: 12px;
+  clip-path: polygon(0 100%, 0 42%, 24% 62%, 28% 24%, 50% 46%, 60% 6%, 100% 100%);
+}
+.game-panel[data-game-motif="hedgehog"]::before,
+.game-panel[data-game-motif="hedgehog"]::after {
+  width: 27px;
+  height: 11px;
+  clip-path: polygon(
+    0 100%,
+    10% 12%,
+    25% 52%,
+    34% 4%,
+    49% 49%,
+    59% 9%,
+    77% 55%,
+    86% 20%,
+    100% 100%
+  );
+}
+.game-panel[data-game-motif="hare"]::before,
+.game-panel[data-game-motif="hare"]::after {
+  width: 15px;
+  height: 15px;
+  clip-path: ellipse(40% 50% at 50% 75%);
+  transform: rotate(-18deg);
+}
+.game-panel[data-game-motif="hare"]::after {
+  transform: rotate(18deg);
+}
+.game-panel[data-game-motif="beaver"]::before,
+.game-panel[data-game-motif="beaver"]::after {
+  width: 22px;
+  height: 9px;
+  clip-path: polygon(0 100%, 10% 0, 38% 38%, 56% 0, 78% 45%, 100% 100%);
+}
+.game-panel[data-game-motif="mole"]::before,
+.game-panel[data-game-motif="mole"]::after {
+  width: 20px;
+  height: 9px;
+  clip-path: polygon(0 100%, 11% 22%, 32% 67%, 48% 0, 64% 67%, 84% 22%, 100% 100%);
+}
+.game-panel[data-game-motif="swallow"]::before,
+.game-panel[data-game-motif="swallow"]::after {
+  width: 25px;
+  height: 10px;
+  clip-path: polygon(0 85%, 38% 26%, 63% 0, 54% 40%, 83% 19%, 71% 64%, 100% 100%, 0 100%);
+}
+.game-panel[data-game-motif="ox"]::before,
+.game-panel[data-game-motif="ox"]::after {
+  width: 24px;
+  height: 13px;
+  clip-path: polygon(0 100%, 4% 8%, 32% 54%, 68% 68%, 100% 100%);
+}
+/* Reusable art-only frame primitives for the independent shell/map/activity
+ * adapters. They do not create an overlay owner or capture world input. */
+.game-toolbelt {
+  display: flex;
+  gap: 7px;
+  padding: 6px;
+  border: 1px solid var(--game-brass-shadow);
+  border-radius: 11px;
+  background: repeating-linear-gradient(45deg, #20342e, #20342e 3px, #26392e 4px);
+  box-shadow: var(--game-shadow);
+}
+.game-toolbelt .game-button {
+  border-radius: 8px;
+  border-color: var(--game-brass);
+}
+.game-compass {
+  border: 1px solid var(--game-brass);
+  background: var(--game-hud-bg);
+  border-radius: 999px;
+  box-shadow: var(--game-shadow);
+}
+.game-map-frame {
+  border: 2px solid var(--game-brass);
+  background: var(--game-paper);
+  border-radius: 16px;
+  box-shadow: var(--game-shadow);
+}
+.game-touch-pad {
+  border: 1px solid var(--game-brass);
+  border-radius: 50%;
+  background: #20342e77;
+  box-shadow: inset 0 2px 6px #101f1d66;
+  touch-action: none;
+}
+.game-touch-thumb {
+  position: relative;
+  border: 2px solid var(--game-brass);
+  background: var(--game-paper);
+  border-radius: 45% 45% 48% 48%;
+  box-shadow: 0 2px 8px #101f1d77;
+}
+.game-touch-thumb::before {
+  content: "";
+  position: absolute;
+  width: 35%;
+  height: 24%;
+  border-radius: 55% 55% 42% 42%;
+  background: var(--game-brass-shadow);
+  left: 32%;
+  top: 34%;
+  box-shadow:
+    -8px -7px 0 -3px var(--game-brass-shadow),
+    0 -9px 0 -3px var(--game-brass-shadow),
+    8px -7px 0 -3px var(--game-brass-shadow);
+  pointer-events: none;
+}
+.game-title-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 50%;
+  pointer-events: none;
+  user-select: none;
+  z-index: 0;
+}
+.game-keycap {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  min-height: 22px;
+  padding: 2px 4px;
+  background: var(--game-paper);
+  color: var(--game-paper-ink);
+  border: 1px solid var(--game-paper-edge);
+  border-radius: 5px 5px 7px 7px;
+  font: 700 12px/1 var(--game-ui-font);
+}
+.game-character-frame {
+  position: relative;
+  border: 1px solid var(--game-brass-shadow);
+  border-radius: 12px 12px 15px 15px;
+  background: var(--game-ink-raised);
+  color: var(--game-ivory);
+}
+.game-character-frame[aria-pressed="true"] {
+  border-color: var(--game-brass-light);
+  box-shadow: inset 0 0 0 1px var(--game-brass-light);
+}
+.game-divider {
+  height: 1px;
+  border: 0;
+  background: var(--game-brass-shadow);
+  margin: 12px 0;
+}
+.game-divider::after {
+  content: "";
+  display: block;
+  width: 7px;
+  height: 7px;
+  margin: auto;
+  transform: translateY(-3px) rotate(45deg);
+  background: var(--game-brass);
+}
+.game-context-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 12px;
+  color: var(--game-ivory);
+  background: var(--game-hud-bg);
+  border: 1px solid var(--game-brass);
+  border-radius: 10px;
+  box-shadow: var(--game-shadow);
+}
+.game-toast {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: 100%;
+  min-height: 40px;
+  padding: 6px 12px;
+  color: var(--game-ivory);
+  background: var(--game-hud-bg);
+  border: 1px solid var(--game-brass-shadow);
+  border-radius: 9px;
+  box-shadow: var(--game-shadow);
+  pointer-events: none;
+}
+.game-toast[data-status="success"] {
+  border-color: var(--game-ok);
+}
+.game-toast[data-status="warn"] {
+  border-color: var(--game-warn);
+}
+.game-toast[data-status="error"] {
+  border-color: var(--game-error);
+}
+.game-instrument-panel {
+  color: var(--game-ivory);
+  background: #15292b;
+  border: 1px solid var(--game-brass);
+  border-radius: 12px;
+  box-shadow:
+    inset 0 2px 6px #101f1d88,
+    var(--game-shadow);
+  font-variant-numeric: tabular-nums;
+}
+.game-notebook-pages {
+  background: var(--game-paper);
+  color: var(--game-paper-ink);
+  border: 1px solid var(--game-paper-edge);
+  border-radius: 8px;
+}
+.game-subtitle {
+  color: var(--game-ivory);
+  background: var(--game-ink-deep);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font: 500 16px/1.45 var(--game-ui-font);
+}
+.game-title-backdrop__image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 50%;
+  pointer-events: none;
+  user-select: none;
+}
+@media (max-width: 700px) and (orientation: portrait) {
+  .game-wordmark__text {
+    font-size: clamp(30px, 10vw, 44px);
+  }
+}

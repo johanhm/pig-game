@@ -45,11 +45,13 @@ export function WorldAnimals({
   getFocus,
   getAvoidances,
   onPopulation,
+  onPositions,
 }: {
   plan: AnimalPopulationPlan;
   getFocus: () => Vector3Like;
   getAvoidances: () => readonly AnimalAvoidance[];
   onPopulation?: (count: number, walking: number) => void;
+  onPositions?: (views: readonly AnimalRenderView[]) => void;
 }) {
   const simulation = useRef<ReturnType<typeof createAnimalPopulation> | null>(null);
   if (!simulation.current)
@@ -76,6 +78,7 @@ export function WorldAnimals({
     const nextViews = selectAnimalRenderViews(next, focus, lods.current);
     lods.current = new Map(nextViews.map((view) => [view.id, view.lod]));
     setViews(nextViews);
+    onPositions?.(nextViews);
     onPopulation?.(nextViews.length, nextViews.filter((view) => view.walking).length);
   });
   return (

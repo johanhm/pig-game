@@ -1,0 +1,15 @@
+# Original character models
+
+The character library is original procedural art, generated at runtime by the model factories in `src/rendering/actors/models/`. No external model, image, texture, asset service or franchise geometry is imported. It preserves the established named characters, their colors, their animation joint names and the simulation's collision authority. The actors don't rely on the visual mesh for collision.
+
+## Model construction
+
+- Human characters use sculpted closed elliptic lofts, tapered curves, tailored garment panels, beveled collars, garment seams, pockets, role-specific accessories, individual face/jaw/hair profiles, boot toes and laces, and articulated hands. The existing named wardrobe styles and Hamna's forehead star remain recognizable.
+- Henny uses contoured body and neck shapes, individually sculpted feather blades, layered wing and tail structures, comb, wattles, and feet. Stella uses sculpted pony anatomy, rainbow hair/tail and a spiral golden horn. Ture uses a heavy dinosaur silhouette, shaped skull and jaw, individually modelled teeth and claws, and a tapered tail. Önki retains the original pig shape, head pivot and material names while gaining shaped eyelids, snout and curled tail, cloven hooves and skin detail.
+- `sculptGeometry.ts` generates indexed, capped anatomical surfaces and variable-radius curves with UVs, smoothed seam normals and deterministic topology. `characterSurface.ts` generates shared 64×64 RGBA bump textures for canvas, knit, leather, skin, hair, feather, fur and scale. The textures are immutable and shared across actor materials, with at most eight small texture allocations; disposal of an actor's material does not dispose a shared texture. There is no network fetch. Existing material batching is retained.
+
+The existing model geometry tests enforce the original limits of 28 meshes and 14,000 triangles for each named human or animal avatar, and 25 meshes and 16,000 triangles for Önki. Actual target geometry remains within these original limits. Geometry counts are not an FPS estimate: render throughput depends on lighting, shadows, screen resolution and the number of nearby actors.
+
+## Repeatable visual inspection
+
+Run `node scripts/preview-character-models.mjs <output-directory>` after installing the project's pinned dependencies and browser; set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` if necessary. The script builds a dedicated gallery fixture which calls production model constructors for the six player characters, nine named NPCs and Önki. It renders all sixteen in Chromium with Three.js/WebGL, identical studio lights and a normalized orthographic camera per model, from front and rear. It writes `front.png`, `back.png` and `metrics.json` (geometry budget and scaled AABB) to the provided directory and refuses page errors. The gallery is not part of the production game bundle and does not change the app lighting or camera. To compare revisions, run the same gallery script and fixture against each revision's model code.

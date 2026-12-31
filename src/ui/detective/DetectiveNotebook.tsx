@@ -5,6 +5,7 @@ import type {
   EvidenceKind,
   getNotebook,
 } from "../../domain/detective";
+import { GameIcon, type GameIconName } from "../art";
 import "./detective.css";
 
 export type DetectiveNotebookView = ReturnType<typeof getNotebook>;
@@ -14,18 +15,21 @@ export interface DetectiveNotebookProps {
   onSubmit: (submission: DeductionSubmission) => void;
   getHint: (questionId: string, level: 0 | 1 | 2) => string | null;
   onClose?: () => void;
+  /** In GameModal, use its one bounded scroll and persistent header. */
+  embedded?: boolean;
 }
 
 type EvidenceView = DetectiveNotebookView["evidence"][number];
 type StageView = NonNullable<DetectiveNotebookView["stage"]>;
-type Tab = "facts" | "suspects" | "timeline" | "hypothesis";
+type Tab = "mission" | "facts" | "suspects" | "timeline" | "hypothesis";
 type Draft = { optionId: string; evidenceIds: string[] };
 const emptyDraft: Draft = { optionId: "", evidenceIds: [] };
-const tabs: readonly { id: Tab; label: string }[] = [
-  { id: "facts", label: "Fynd" },
-  { id: "suspects", label: "Misstänkta" },
-  { id: "timeline", label: "Tidslinje" },
-  { id: "hypothesis", label: "Hypotes" },
+const tabs: readonly { id: Tab; label: string; icon: GameIconName }[] = [
+  { id: "mission", label: "Uppdrag", icon: "detective.tab.mission" },
+  { id: "facts", label: "Fynd", icon: "detective.tab.evidence" },
+  { id: "suspects", label: "Misstänkta", icon: "detective.tab.people" },
+  { id: "timeline", label: "Tidslinje", icon: "detective.evidence.timeline" },
+  { id: "hypothesis", label: "Hypotes", icon: "detective.tab.deductions" },
 ];
 const kindLabels: Record<EvidenceKind, string> = {
   physical: "Fysiskt fynd",
@@ -33,18 +37,18 @@ const kindLabels: Record<EvidenceKind, string> = {
   document: "Dokument",
   observation: "Iakttagelse",
 };
-const kindSymbols: Record<EvidenceKind, string> = {
-  physical: "◇",
-  witness: "◉",
-  document: "▤",
-  observation: "◌",
+const kindIcons: Record<EvidenceKind, GameIconName> = {
+  physical: "detective.evidence.physical",
+  witness: "detective.evidence.statement",
+  document: "detective.evidence.document",
+  observation: "detective.evidence.observation",
 };
 
 function EvidenceCard({ card }: { card: EvidenceView }) {
   return (
     <article className="detective-card">
       <div className="detective-card-meta">
-        <span aria-hidden="true">{kindSymbols[card.kind]}</span> {kindLabels[card.kind]}
+        <GameIcon name={kindIcons[card.kind]} size={23} /> {kindLabels[card.kind]}
         {card.time && <span> · {card.time}</span>}
       </div>
       <h3>{card.title}</h3>
@@ -73,7 +77,9 @@ function SearchEvidence({
 }) {
   return (
     <label className="detective-search">
-      {label}
+      <span>
+        <GameIcon name="detective.search" size={17} /> {label}
+      </span>
       <input
         type="search"
         value={value}
@@ -348,7 +354,9 @@ function Hypothesis({
         </div>
       )}
       <section className="detective-hints" aria-label="Frivilliga ledtrådar">
-        <h3>Fastnat?</h3>
+        <h3>
+          <GameIcon name="detective.hint" size={20} /> Fastnat?
+        </h3>
         <p>Be om hjälp stegvis. Sista ledtråden kan avslöja slutsatsen.</p>
         {selectedHintLines.length > 0 && (
           <ol>
@@ -366,7 +374,7 @@ function Hypothesis({
         </button>
       </section>
       <button className="detective-submit" type="button" onClick={submit}>
-        Pröva hela hypotesen
+        <GameIcon name="detective.deduction.submit" size={22} /> Pröva hela hypotesen
       </button>
     </section>
   );
@@ -390,10 +398,44 @@ function ActiveNotebook({
             aria-current={item.id === tab ? "page" : undefined}
             onClick={() => setTab(item.id)}
           >
-            {item.label}
+            <GameIcon name={item.icon} size={23} />
+            <span>{item.label}</span>
           </button>
         ))}
       </nav>
+      <div hidden={tab !== "mission"}>
+        <section className="detective-mission" aria-label="Aktivt uppdrag">
+          <div className="detective-mission-heading">
+            <GameIcon name="detective.tab.mission" size={32} />
+            <div>
+              <p>Aktiv delutredning</p>
+              <h3>{notebook.stage.name}</h3>
+            </div>
+          </div>
+          <p>{notebook.stage.intro}</p>
+          <p className="detective-objective">
+            <strong>Vad behöver du göra?</strong> {notebook.stage.objective}
+          </p>
+          <div className="detective-mission-progress">
+            <GameIcon name="detective.case.done" size={28} />
+            <div>
+              <strong>{notebook.completedStageIds.length} av 6 delutredningar lösta</strong>
+              <progress
+                max={6}
+                value={notebook.completedStageIds.length}
+                aria-label="Lösta delutredningar"
+              />
+            </div>
+          </div>
+          <p className="detective-count">{notebook.evidence.length} insamlade fynd</p>
+          <button type="button" onClick={() => setTab("facts")}>
+            <GameIcon name="detective.tab.evidence" size={21} /> Läs fynden
+          </button>
+          <button type="button" onClick={() => setTab("hypothesis")}>
+            <GameIcon name="detective.tab.deductions" size={21} /> Pröva en hypotes
+          </button>
+        </section>
+      </div>
       <div hidden={tab !== "facts"}>
         <Facts evidence={notebook.evidence} />
       </div>
@@ -421,12 +463,13 @@ export function DetectiveNotebook({
   onSubmit,
   getHint,
   onClose,
+  embedded = false,
 }: DetectiveNotebookProps) {
   const titleId = useId();
   const stage = notebook.stage;
   return (
     <section
-      className="detective-notebook"
+      className={`detective-notebook${embedded ? " detective-notebook--embedded" : ""}`}
       aria-labelledby={titleId}
       onKeyDown={(event) => event.stopPropagation()}
       onPointerDown={(event) => event.stopPropagation()}
@@ -434,12 +477,14 @@ export function DetectiveNotebook({
     >
       <header className="detective-header">
         <div>
-          <p className="detective-kicker">Detektivens anteckningsbok</p>
+          <p className="detective-kicker">
+            <GameIcon name="detective.notebook" size={23} /> Detektivens anteckningsbok
+          </p>
           <h2 id={titleId}>{stage?.name ?? "Utredningen är avslutad"}</h2>
         </div>
         {onClose && (
           <button className="detective-close" type="button" onClick={onClose}>
-            Stäng <span aria-hidden="true">×</span>
+            Stäng <GameIcon name="menu.close" size={20} />
           </button>
         )}
       </header>

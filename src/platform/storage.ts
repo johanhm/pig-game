@@ -4,6 +4,21 @@ import type { GameState, PlayerCharacterId, SaveData, SceneId, Vector3Like } fro
 export const STORAGE_KEY = "find-the-onki-save-v3";
 export const LEGACY_STORAGE_KEY = "find-the-onki-save-v2";
 
+/** Identity is opaque and local to this playthrough, never derived from player names. */
+export function createGameIdentity(): string {
+  const crypto = globalThis.crypto;
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
+    n.toString(16).padStart(2, "0"),
+  ).join("");
+}
+export function isGameIdentity(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    /^(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/.test(value)
+  );
+}
+
 function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === "string");
 }
@@ -94,6 +109,7 @@ export function toSaveData(state: GameState): SaveData {
 
   return {
     version: 3,
+    gameIdentity: state.gameIdentity,
     worldPosition: state.worldPosition,
     worldVehicle: state.worldVehicle,
     detective: state.detective,
@@ -127,16 +143,11 @@ export function saveGameState(state: GameState) {
   }
 }
 
-export function loadSaveData(): SaveData | null {
-  if (typeof window === "undefined") {
-    return null;
-  }
-
+/** Validate the current story data independently of any storage namespace. */
+export function decodeSaveData(value: unknown): SaveData | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   try {
-    const rawValue =
-      window.localStorage.getItem(STORAGE_KEY) ?? window.localStorage.getItem(LEGACY_STORAGE_KEY);
-    if (!rawValue) return null;
-    const parsed = JSON.parse(rawValue) as Partial<SaveData>;
+    const parsed = value as Partial<SaveData>;
     if (
       (parsed.version !== 2 && parsed.version !== 3) ||
       typeof parsed.audioEnabled !== "boolean" ||
@@ -148,6 +159,7 @@ export function loadSaveData(): SaveData | null {
 
     return {
       version: parsed.version,
+      gameIdentity: isGameIdentity(parsed.gameIdentity) ? parsed.gameIdentity : null,
       worldPosition: isVector3Like(parsed.worldPosition) ? parsed.worldPosition : undefined,
       worldVehicle:
         parsed.worldVehicle &&
@@ -216,6 +228,17 @@ export function loadSaveData(): SaveData | null {
       magnifierEnabled:
         typeof parsed.magnifierEnabled === "boolean" ? parsed.magnifierEnabled : false,
     };
+  } catch {
+    return null;
+  }
+}
+
+export function loadSaveData(): SaveData | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const text =
+      window.localStorage.getItem(STORAGE_KEY) ?? window.localStorage.getItem(LEGACY_STORAGE_KEY);
+    return text ? decodeSaveData(JSON.parse(text)) : null;
   } catch {
     return null;
   }

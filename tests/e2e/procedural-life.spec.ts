@@ -1,0 +1,433 @@
+import { expect, test, type Page, type Locator } from "@playwright/test";
+import {
+  createNewComposedTerrain,
+  sameTerrainIdentity,
+} from "../../src/domain/world/terrainAuthority";
+import { mountainStarterSiteTemplates } from "../../src/content/world/mountainSiteTemplates";
+import {
+  materializePlannedFacilities,
+  relocateAuthoredPosition,
+  plannedSite,
+} from "../../src/application/plannedWorldFacilities";
+import { avatarStandStatus } from "../../src/domain/world/terrainCollision";
+import { giantPlaygroundId, playgroundToWorld } from "../../src/domain/activities/world";
+import {
+  farmBoardStandoff,
+  initialFarmVehicleSession,
+  type FarmVehicleSession,
+} from "../../src/domain/farmActivity/worldSession";
+import { FARM_VEHICLE_SAVE_KEY } from "../../src/platform/farmVehiclePersistence";
+import { activityStorageKey } from "../../src/platform/activityPersistence";
+import type { Vector3Like } from "../../src/domain/model";
+import type { ReadyProceduralGame } from "../../src/platform/proceduralGameCheckpoint";
+
+async function ready(page: Page) {
+  await expect(page.locator("canvas")).toBeVisible({ timeout: 120_000 });
+  await expect(page.locator(".terrain-tool-hud")).not.toContainText("Laddar terräng", {
+    timeout: 120_000,
+  });
+}
+async function snapshot(page: Page): Promise<ReadyProceduralGame> {
+  return page.evaluate(() => {
+    const id = localStorage.getItem("find-the-onki-v4-active-world");
+    return JSON.parse(localStorage.getItem(`find-the-onki-v4-checkpoint:${id}`)!);
+  });
+}
+async function newGame(page: Page, seed = 12345) {
+  await page.goto("./");
+  await page.getByRole("button", { name: "Nytt äventyr" }).click();
+  await page.getByRole("button", { name: /Johan/i }).click();
+  await page.getByRole("button", { name: "Nästa" }).click();
+  await page.getByLabel("Världsfrö").fill(String(seed));
+  await page.getByRole("button", { name: "Börja", exact: true }).click();
+  await ready(page);
+  const initial = await snapshot(page);
+  const bound = createNewComposedTerrain(initial.seed, mountainStarterSiteTemplates);
+  expect(sameTerrainIdentity(bound.authority.identity, initial.link.identity)).toBe(true);
+  expect(bound.plan).not.toBeNull();
+  return { initial, bound, facilities: materializePlannedFacilities(bound.plan!) };
+}
+/** Test fixture only: use a verified authored standing pose on the exact generated
+ * surface for a distant facility. Never write vehicle, story, progress, IDB or audio. */
+async function distantWalkingCheckpoint(
+  page: Page,
+  point: Vector3Like,
+  bound: ReturnType<typeof createNewComposedTerrain>,
+) {
+  const before = await snapshot(page);
+  expect(avatarStandStatus(bound.authority.sampleBase, [point.x, point.y, point.z])).toBe("safe");
+  await page.evaluate((position) => {
+    const id = localStorage.getItem("find-the-onki-v4-active-world");
+    const key = `find-the-onki-v4-checkpoint:${id}`;
+    const save = JSON.parse(localStorage.getItem(key)!);
+    save.story.worldPosition = position;
+    localStorage.setItem(key, JSON.stringify(save));
+  }, point);
+  const written = await snapshot(page);
+  expect(written).toEqual({ ...before, story: { ...before.story, worldPosition: point } });
+  await page.reload();
+  await page.getByRole("button", { name: /^Fortsätt/ }).click();
+  await ready(page);
+  expect((await snapshot(page)).link).toEqual(before.link);
+}
+async function clickWorldMarker(page: Page, marker: Locator) {
+  await expect(marker).toBeVisible({ timeout: 45_000 });
+  const hit = () =>
+    marker.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const x = r.x + r.width / 2,
+        y = r.y + r.height / 2;
+      const top = document.elementFromPoint(x, y);
+      return top && el.contains(top) ? { x, y } : null;
+    });
+  await expect.poll(hit, { timeout: 30_000 }).not.toBeNull();
+  const p = await hit();
+  if (!p) throw Error("No genuine marker pointer target");
+  await page.mouse.click(p.x, p.y);
+}
+async function assertSameCanvas(
+  canvas: NonNullable<Awaited<ReturnType<Locator["elementHandle"]>>>,
+) {
+  expect(
+    await canvas.evaluate(
+      (el) =>
+        el === document.querySelector("canvas") && !!(el as HTMLCanvasElement).getContext("webgl2"),
+    ),
+  ).toBe(true);
+}
+const distance = (a: Vector3Like, b: Vector3Like) => Math.hypot(a.x - b.x, a.z - b.z);
+async function pressUntil(page: Page, key: string, assertion: () => Promise<void>) {
+  await page.keyboard.down(key);
+  try {
+    await assertion();
+  } finally {
+    await page.keyboard.up(key);
+  }
+}
+
+test("generated V4 countryside displays a bounded moving Nordic wildlife population", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const { bound, initial } = await newGame(page);
+  const position = relocateAuthoredPosition(plannedSite(bound.plan!, "hub"), {
+    x: -12,
+    y: 0,
+    z: -5,
+  });
+  await distantWalkingCheckpoint(page, position, bound);
+  const canvas = (await page.locator("canvas").elementHandle())!;
+  const count = () =>
+    page.locator("[data-animal-count]").getAttribute("data-animal-count").then(Number);
+  await expect.poll(count, { timeout: 60_000 }).toBeGreaterThan(0);
+  expect(await count()).toBeLessThanOrEqual(32);
+  await expect
+    .poll(
+      () =>
+        page
+          .locator("[data-walking-animal-count]")
+          .getAttribute("data-walking-animal-count")
+          .then(Number),
+      { timeout: 60_000 },
+    )
+    .toBeGreaterThan(0);
+  expect((await snapshot(page)).story.detective).toEqual(initial.story.detective);
+  await assertSameCanvas(canvas);
+  await page.screenshot({ path: "test-results/v4-life-wildlife.png" });
+  expect(errors).toEqual([]);
+});
+
+test("actual generated rocket launches, steers and lands at the same dock with unchanged story and vehicle", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const { bound, facilities } = await newGame(page);
+  const dock = facilities.rocketDock.dock;
+  await distantWalkingCheckpoint(page, dock.exitPosition, bound);
+  const before = await snapshot(page);
+  const canvas = (await page.locator("canvas").elementHandle())!;
+  await expect(page.getByText(/^Enter\/E: Stig ombord på Stjärnbärsraketen$/i)).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.keyboard.press("e");
+  await expect(page.getByRole("heading", { name: "Redo för rymdäventyr!" })).toBeVisible();
+  await assertSameCanvas(canvas);
+  await page.getByRole("button", { name: "Starta!" }).click();
+  await expect(page.getByRole("heading", { name: "Runt vår lilla planet" })).toBeVisible({
+    timeout: 45_000,
+  });
+  await expect(page.getByRole("button", { name: "Stig ur" })).toHaveCount(0);
+  await pressUntil(page, "ArrowRight", () =>
+    expect(page.getByText(/^Riktning: [1-9]/)).toBeVisible(),
+  );
+  await pressUntil(page, "ArrowUp", () => expect(page.getByText(/^Rymdhöjd: [1-9]/)).toBeVisible());
+  await page.screenshot({ path: "test-results/v4-life-rocket.png" });
+  await page.getByRole("button", { name: "Åk hem" }).click();
+  await expect(page.getByRole("heading", { name: "Tryggt tillbaka" })).toBeVisible({
+    timeout: 45_000,
+  });
+  await page.getByRole("button", { name: "Stig ur" }).click();
+  await expect(page.getByRole("heading", { name: "Redo för rymdäventyr!" })).toHaveCount(0);
+  await expect(page.getByText(/^Enter\/E: Stig ombord på Stjärnbärsraketen$/i)).toBeVisible();
+  await expect
+    .poll(async () => distance((await snapshot(page)).story.worldPosition!, dock.exitPosition))
+    .toBeLessThan(0.5);
+  const after = await snapshot(page);
+  expect(after.story.worldVehicle).toEqual(before.story.worldVehicle);
+  expect(after.story.detective).toEqual(before.story.detective);
+  expect(after.story.checkpoint.activeSceneId).toBe("overworld");
+  expect(after.link).toEqual(before.link);
+  await assertSameCanvas(canvas);
+  expect(errors).toEqual([]);
+});
+
+test("generated playground captures one eager held key and real touch without replacing world", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const { bound, facilities, initial } = await newGame(page);
+  const gate = facilities.activities.targets.find((t) => t.id === giantPlaygroundId)!;
+  await distantWalkingCheckpoint(page, gate.approach, bound);
+  const canvas = (await page.locator("canvas").elementHandle())!;
+  // Compute real world-space heading before opening, then send exactly one
+  // genuine held key immediately after the marker click, without waiting for
+  // either the HUD or an animation/frame. This previously lost the down event.
+  const from = playgroundToWorld(
+    facilities.activities.playground,
+    facilities.activities.playground.definition.start,
+  );
+  const to = playgroundToWorld(facilities.activities.playground, [0, 5.6]);
+  const dx = to.x - from.x,
+    dz = to.z - from.z;
+  const key = Math.abs(dx) >= Math.abs(dz) ? (dx > 0 ? "d" : "a") : dz > 0 ? "s" : "w";
+  const hud = page.getByRole("region", { name: "Leksaksrally" });
+  const count = async () => {
+    const readout = hud.locator(".game-mode-readout");
+    if (!(await readout.count())) return -1; // waiting for real renderer HUD, not fake zero
+    const text = await readout.textContent();
+    const match = /^\s*Leksaker:\s*(\d+)\s*\/\s*25\s*$/.exec(text ?? "");
+    return match ? Number(match[1]) : -1;
+  };
+  await clickWorldMarker(page, page.getByRole("button", { name: "Öppna Leksaksrally" }));
+  await page.keyboard.down(key);
+  let entry: ReadyProceduralGame;
+  try {
+    await expect(hud).toBeVisible();
+    entry = await snapshot(page);
+    expect(distance(entry.story.worldPosition!, gate.approach)).toBeLessThan(2);
+    // Collection, not a fictional loading counter, proves first input reached
+    // actual bounded physics and rendering despite separate DOM/Canvas commits.
+    await expect.poll(count, { timeout: 40000 }).toBeGreaterThan(0);
+  } finally {
+    await page.keyboard.up(key);
+  }
+  await page.screenshot({ path: "test-results/v4-life-playground-eager.png" });
+  await page.keyboard.press("r");
+  await expect.poll(count).toBe(0);
+  // Actual Chromium touch, not a synthetic React handler invocation. The
+  // correctly oriented direction button must collect again from fresh state.
+  const label = { a: "Rulla vänster", d: "Rulla höger", w: "Rulla upp", s: "Rulla ned" }[key];
+  const direction = hud.getByRole("button", { name: label, exact: true });
+  await expect(direction).toBeVisible();
+  const box = await direction.boundingBox();
+  if (!box) throw Error("No genuine touch target");
+  const x = box.x + box.width / 2,
+    y = box.y + box.height / 2;
+  expect(
+    await direction.evaluate((el, { x, y }) => el.contains(document.elementFromPoint(x, y)), {
+      x,
+      y,
+    }),
+  ).toBe(true);
+  const client = await page.context().newCDPSession(page);
+  await client.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x, y, id: 1 }],
+  });
+  try {
+    await expect.poll(count, { timeout: 40000 }).toBeGreaterThan(0);
+  } finally {
+    await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await client.detach();
+  }
+  await page.screenshot({ path: "test-results/v4-life-playground-touch.png" });
+  await page.keyboard.press("r");
+  await expect.poll(count).toBe(0);
+  await page.keyboard.press("Escape");
+  await expect(hud).toHaveCount(0);
+  expect((await snapshot(page)).story.worldPosition).toEqual(entry.story.worldPosition);
+  await assertSameCanvas(canvas);
+  expect((await snapshot(page)).story.detective).toEqual(initial.story.detective);
+  expect((await snapshot(page)).story.worldVehicle).toEqual(initial.story.worldVehicle);
+  expect(errors).toEqual([]);
+});
+
+test("generated village puzzle solves and persists without changing detective progress", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const { bound, facilities, initial } = await newGame(page);
+  // Far-side village facility; independent safe standing setup rather than rewriting the activity.
+  const puzzle = facilities.activities.targets.find((t) => t.id === "toy-ball-target")!;
+  await distantWalkingCheckpoint(page, puzzle.approach, bound);
+  const puzzleCanvas = (await page.locator("canvas").elementHandle())!;
+  await clickWorldMarker(page, page.getByRole("button", { name: "Öppna Rulla bollen" }));
+  const dialog = page.getByRole("dialog", { name: "Rulla bollen" });
+  await expect(dialog).toBeVisible();
+  for (const direction of ["Upp", "Upp", "Höger", "Höger", "Höger", "Höger", "Ned", "Ned"]) {
+    await dialog.getByRole("button", { name: direction, exact: true }).click();
+  }
+  await expect(dialog.getByText("Mitt i prick! Bollen hittade stjärnan.")).toBeVisible();
+  const scope = activityStorageKey(initial.worldId)!;
+  const completed = () =>
+    page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "{}").completed ?? [], scope);
+  await expect.poll(completed).toContain("toy-ball-target");
+  const after = await snapshot(page);
+  expect(after.story.detective).toEqual(initial.story.detective);
+  expect(after.story.worldVehicle).toEqual(initial.story.worldVehicle);
+  await assertSameCanvas(puzzleCanvas);
+  await page.reload();
+  await page.getByRole("button", { name: /^Fortsätt/ }).click();
+  await ready(page);
+  await expect(page.getByRole("dialog", { name: "Rulla bollen" })).toHaveCount(0);
+  expect(await completed()).toContain("toy-ball-target");
+  expect(errors).toEqual([]);
+});
+
+test("generated tractor loads, drives to real drop, exits and reloads retained delivery", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const { bound, facilities } = await newGame(page);
+  const site = facilities.farmVehicle.site;
+  const standing = farmBoardStandoff(site, initialFarmVehicleSession(site))!;
+  await distantWalkingCheckpoint(page, standing, bound);
+  const before = await snapshot(page);
+  const canvas = (await page.locator("canvas").elementHandle())!;
+  await expect(page.getByText(/^Enter\/E: Kör traktorn$/i)).toBeVisible({ timeout: 60_000 });
+  await page.keyboard.press("e");
+  const hud = page.getByRole("region", { name: "Traktorns reglage och gårdsuppdrag" });
+  await expect(hud.getByRole("heading", { name: "På gården" })).toBeVisible();
+  await hud.getByRole("button", { name: "Koppla släp" }).click();
+  await hud.getByRole("button", { name: "Lasta hö" }).click();
+  await expect(hud.getByText("Hö på släpet! Kör till avlastningen.")).toBeVisible();
+  const session = () =>
+    page.evaluate(
+      (key) => JSON.parse(localStorage.getItem(key)!).session as FarmVehicleSession,
+      FARM_VEHICLE_SAVE_KEY,
+    );
+  const speed = () => hud.getByLabel("Traktorns fart").getAttribute("data-speed").then(Number);
+  // Reuse the authored steering route as local coordinates, rotate/translate using the actual seed plan.
+  const sol = plannedSite(bound.plan!, "solglantan");
+  const targets = [
+    { x: 35, y: 0, z: -62 },
+    { x: 43.7, y: 0, z: -59.6 },
+  ].map((p) => relocateAuthoredPosition(sol, p));
+  const held = new Set<string>();
+  async function keys(next: string[]) {
+    for (const key of [...held])
+      if (!next.includes(key)) {
+        await page.keyboard.up(key);
+        held.delete(key);
+      }
+    for (const key of next)
+      if (!held.has(key)) {
+        await page.keyboard.down(key);
+        held.add(key);
+      }
+  }
+  try {
+    for (const target of targets) {
+      let reached = false;
+      for (let i = 0; i < 240; i++) {
+        const state = await session();
+        const p = state.tractor.position;
+        if (distance(p, target) < 0.85) {
+          reached = true;
+          break;
+        }
+        const bearing = Math.atan2(target.x - p.x, target.z - p.z) - state.tractor.yaw;
+        const diff = Math.atan2(Math.sin(bearing), Math.cos(bearing));
+        const actualSpeed = await speed(),
+          targetSpeed = Math.abs(diff) > 0.45 ? 1.5 : 2.5;
+        const desired: string[] = [];
+        if (actualSpeed < targetSpeed) desired.push("ArrowUp");
+        else if (actualSpeed > targetSpeed + 0.3) desired.push("ArrowDown");
+        if (diff > 0.05) desired.push("ArrowLeft");
+        else if (diff < -0.05) desired.push("ArrowRight");
+        await keys(desired);
+        await page.waitForTimeout(140);
+      }
+      expect(reached, `real steering reaches generated ${JSON.stringify(target)}`).toBeTruthy();
+    }
+    await keys(["Shift"]);
+    await expect.poll(async () => Math.abs(await speed()), { timeout: 20_000 }).toBeLessThan(0.22);
+  } finally {
+    await keys([]);
+  }
+  await hud.getByRole("button", { name: "Lämna hö" }).click();
+  await expect(hud.getByText("Höet är levererat! Bra jobbat.")).toBeVisible();
+  await page.screenshot({ path: "test-results/v4-life-tractor.png" });
+  await hud.getByRole("button", { name: "Stig ur traktorn" }).click();
+  await expect(hud).toHaveCount(0);
+  const parked = await session();
+  expect(parked.occupied).toBe(false);
+  expect(parked.delivery.completed).toBe(true);
+  const after = await snapshot(page);
+  expect(after.story.worldVehicle).toEqual(before.story.worldVehicle);
+  expect(after.story.detective).toEqual(before.story.detective);
+  expect(distance(after.story.worldPosition!, farmBoardStandoff(site, parked)!)).toBeLessThan(0.5);
+  await assertSameCanvas(canvas);
+  await page.reload();
+  await page.getByRole("button", { name: /^Fortsätt/ }).click();
+  await ready(page);
+  await expect(page.getByText(/^Enter\/E: Kör traktorn$/i)).toBeVisible();
+  expect(await session()).toEqual(parked);
+  expect(errors).toEqual([]);
+});
+
+test.describe("generated mobile natural activity", () => {
+  test.use({
+    viewport: { width: 393, height: 852 },
+    isMobile: true,
+    hasTouch: true,
+    deviceScaleFactor: 1,
+  });
+  test("native mobile touches a real activity marker and returns to the same full-screen world", async ({
+    page,
+  }) => {
+    test.setTimeout(180000);
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const { bound, facilities, initial } = await newGame(page);
+    const gate = facilities.activities.targets.find((target) => target.id === giantPlaygroundId)!;
+    await distantWalkingCheckpoint(page, gate.approach, bound);
+    const canvas = (await page.locator("canvas").elementHandle())!;
+    const marker = page.getByRole("button", { name: "Öppna Leksaksrally" });
+    await expect(marker).toBeVisible({ timeout: 45000 });
+    await marker.tap();
+    const hud = page.getByRole("region", { name: "Leksaksrally" });
+    await expect(hud).toBeVisible();
+    await expect(hud.locator(".game-mode-readout")).toBeVisible();
+    await page.screenshot({ path: "test-results/v4-life-mobile-marker.png" });
+    await hud.getByRole("button", { name: /Lämna/ }).tap();
+    await expect(hud).toHaveCount(0);
+    await assertSameCanvas(canvas);
+    expect((await snapshot(page)).story.detective).toEqual(initial.story.detective);
+    expect((await snapshot(page)).story.worldVehicle).toEqual(initial.story.worldVehicle);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1),
+    ).toBe(true);
+    expect(errors).toEqual([]);
+  });
+});

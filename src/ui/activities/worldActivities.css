@@ -1,0 +1,67 @@
+.world-activity-modal {
+  position: absolute;
+  inset: 0;
+  z-index: 35;
+  display: grid;
+  place-content: center;
+  background: #101f1d88;
+  pointer-events: auto;
+  padding: calc(env(safe-area-inset-top, 0px) + 8px) calc(env(safe-area-inset-right, 0px) + 8px)
+    calc(env(safe-area-inset-bottom, 0px) + 8px) calc(env(safe-area-inset-left, 0px) + 8px);
+}
+.world-activity-storage {
+  background: var(--game-paper);
+  padding: 7px;
+  border-radius: 8px;
+  color: var(--game-paper-ink);
+  max-width: 28rem;
+}
+.world-activity-tag {
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--game-hud-bg, #20342ee8);
+  border: 1px solid var(--game-brass, #b98a42);
+  color: var(--game-ivory, #fff5df);
+  font: 650 13px system-ui;
+  border-radius: 8px;
+  box-shadow: var(--game-shadow, 0 3px 12px #101f1d55);
+  padding: 6px 9px;
+  pointer-events: auto;
+  cursor: pointer;
+  min-height: 44px;
+}
+.world-activity-tag:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+.world-activity-tag:focus-visible {
+  outline: 3px solid var(--game-focus-dark, #78dbee);
+  outline-offset: 3px;
+}
+.world-playground-hud {
+  border-color: var(--game-brass);
+}
+.world-playground-hud small {
+  line-height: 1.35;
+}
+.world-activity-fallback {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  padding: 7px;
+}
+.world-activity-fallback button {
+  min-height: 44px;
+}
+.world-playground-fallback {
+  display: grid;
+  place-content: center;
+  min-height: 320px;
+  background: #d1dfbd;
+}
+.world-playground-fallback svg {
+  width: min(90vw, 540px);
+  max-height: 62vh;
+}

@@ -1,3 +1,7 @@
+import type { TerrainReader } from "../../domain/world/terrainCollision";
+import type { TerrainVisualCoverage } from "./terrain/visualTerrainCoverage";
+import { placementGrounded, surfaceCellGrounded } from "./terrain/visualSceneryGround";
+import { groundedFootpathCells } from "./groundedFootpaths";
 import { memo, useEffect, useMemo, useState, type ComponentType } from "react";
 import type { Vector3Like, WorldInteractable } from "../../domain/model";
 import type {
@@ -31,6 +35,9 @@ export interface WorldAssetPlacementsProps {
   readonly focusPosition: Vector3Like;
   readonly onInteractableClick: (item: WorldInteractable) => void;
   readonly clueArtwork?: LiteralClueArtworkAdapter;
+  readonly requireGrounded?: boolean;
+  readonly coverage?: TerrainVisualCoverage;
+  readonly coverageVersion?: number;
 }
 
 function InspectionFallback() {
@@ -147,6 +154,9 @@ export function WorldAssetPlacements({
   focusPosition,
   onInteractableClick,
   clueArtwork,
+  requireGrounded = false,
+  coverage,
+  coverageVersion,
 }: WorldAssetPlacementsProps) {
   const [previous, setPrevious] = useState<ReadonlyMap<string, AssetLodLevel>>(() => new Map());
   const renders = useMemo(
@@ -161,9 +171,26 @@ export function WorldAssetPlacements({
         : next,
     );
   }, [renders]);
+  const groundedRenders = useMemo(
+    () =>
+      requireGrounded
+        ? coverage
+          ? renders.filter((selection) =>
+              placementGrounded(
+                coverage,
+                worldView,
+                selection.placement,
+                selection.asset,
+                coverageVersion,
+              ),
+            )
+          : []
+        : renders,
+    [requireGrounded, coverage, coverageVersion, renders, worldView],
+  );
   return (
     <group name="world-registry-placements">
-      {renders.map((selection) => (
+      {groundedRenders.map((selection) => (
         <PlacementBody
           key={selection.placement.entityId}
           selection={selection}
@@ -178,9 +205,62 @@ export function WorldAssetPlacements({
 /** Authored walking surfaces, never roads and never new navigation edges. */
 export const WorldAssetFootpaths = memo(function WorldAssetFootpaths({
   footpaths,
+  terrainRead,
+  roadCells,
+  requireGrounded = false,
+  coverage,
+  coverageVersion,
 }: {
   footpaths: readonly WorldFootpath[];
+  terrainRead?: TerrainReader;
+  roadCells?: readonly { x: number; z: number }[];
+  requireGrounded?: boolean;
+  coverage?: TerrainVisualCoverage;
+  coverageVersion?: number;
 }) {
+  const grounded = useMemo(() => {
+    if (requireGrounded && (!terrainRead || !coverage)) return [];
+    if (!terrainRead) return null;
+    const cells = groundedFootpathCells(footpaths, terrainRead, roadCells ?? []);
+    return coverage
+      ? cells.filter((c) => surfaceCellGrounded(coverage, c.x, c.y, c.z, coverageVersion))
+      : cells;
+  }, [footpaths, terrainRead, roadCells, requireGrounded, coverage, coverageVersion]);
+  const buffers = useMemo(() => {
+    if (!grounded) return null;
+    const position: number[] = [],
+      color: number[] = [];
+    for (const c of grounded) {
+      const y = c.y + 0.019,
+        shade = c.surface === "gravel" ? [0.63, 0.51, 0.36] : [0.48, 0.36, 0.25];
+      for (const v of [
+        [c.x, y, c.z],
+        [c.x, y, c.z + 1],
+        [c.x + 1, y, c.z + 1],
+        [c.x, y, c.z],
+        [c.x + 1, y, c.z + 1],
+        [c.x + 1, y, c.z],
+      ]) {
+        position.push(...v);
+        color.push(...shade);
+      }
+    }
+    const normals = new Float32Array(position.length);
+    for (let i = 1; i < normals.length; i += 3) normals[i] = 1;
+    return { position: new Float32Array(position), color: new Float32Array(color), normals };
+  }, [grounded]);
+  if (buffers && !buffers.position.length) return null;
+  if (buffers)
+    return (
+      <mesh name="actual-grounded-footpaths" receiveShadow>
+        <bufferGeometry>
+          <bufferAttribute attach="attributes-position" args={[buffers.position, 3]} />
+          <bufferAttribute attach="attributes-normal" args={[buffers.normals, 3]} />
+          <bufferAttribute attach="attributes-color" args={[buffers.color, 3]} />
+        </bufferGeometry>
+        <meshStandardMaterial vertexColors roughness={0.96} />
+      </mesh>
+    );
   return (
     <group name="authored-world-footpaths">
       {footpaths.map(({ id, start, end, width, surface }) => {
@@ -191,7 +271,7 @@ export const WorldAssetFootpaths = memo(function WorldAssetFootpaths({
         return (
           <mesh
             key={id}
-            position={[(start.x + end.x) / 2, 0.015, (start.z + end.z) / 2]}
+            position={[(start.x + end.x) / 2, (start.y + end.y) / 2 + 0.015, (start.z + end.z) / 2]}
             rotation={[0, Math.atan2(dx, dz), 0]}
             receiveShadow
           >

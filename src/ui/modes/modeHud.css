@@ -1,0 +1,278 @@
+/* Mode-specific HUDs are read-only visual layers. Transparent world area stays
+   pointer transparent. Safe areas belong to the controls, not the canvas. */
+.game-mode-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  color: var(--game-ivory);
+  --mode-top: env(safe-area-inset-top, 0px);
+  --mode-bottom: env(safe-area-inset-bottom, 0px);
+  --mode-left: env(safe-area-inset-left, 0px);
+  --mode-right: env(safe-area-inset-right, 0px);
+}
+.game-mode-status {
+  position: absolute;
+  top: calc(var(--mode-top, 0px) + 60px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(420px, calc(100% - 24px));
+  padding: 12px 16px;
+  pointer-events: none;
+  text-align: center;
+}
+.game-mode-status h2 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  font-size: clamp(16px, 2.4vw, 20px);
+  margin: 0 0 5px;
+  line-height: 1.2;
+}
+.game-mode-status p {
+  margin: 5px 0;
+  font-size: 14px;
+}
+.game-mode-status small,
+.game-mode-help {
+  display: block;
+  font-size: 12px;
+  color: var(--game-muted);
+}
+.game-mode-readout {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  color: var(--game-ivory);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  background: var(--game-ink-deep);
+  border: 1px solid var(--game-brass-shadow);
+  border-radius: 8px;
+  padding: 4px 10px;
+}
+.game-direction-pad {
+  display: grid;
+  grid-template-columns: repeat(3, 48px);
+  grid-auto-rows: 48px;
+  gap: 5px;
+  width: max-content;
+  pointer-events: none;
+}
+.game-direction-pad .game-button {
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  min-height: 48px;
+  touch-action: none;
+  pointer-events: auto;
+  border-radius: 12px;
+}
+.game-direction-pad .game-held-control--up {
+  grid-column: 2;
+  grid-row: 1;
+}
+.game-direction-pad .game-held-control--left {
+  grid-column: 1;
+  grid-row: 2;
+}
+.game-direction-pad .game-held-control--down {
+  grid-column: 2;
+  grid-row: 2;
+}
+.game-direction-pad .game-held-control--right {
+  grid-column: 3;
+  grid-row: 2;
+}
+.game-direction-pad .game-held-control--handbrake {
+  grid-column: 2;
+  grid-row: 3;
+}
+.game-mode-drive {
+  position: absolute;
+  right: calc(var(--mode-right, 0px) + 18px);
+  bottom: calc(var(--mode-bottom, 0px) + 18px);
+}
+.game-mode-actions {
+  position: absolute;
+  left: calc(var(--mode-left, 0px) + 18px);
+  bottom: calc(var(--mode-bottom, 0px) + 18px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 195px);
+  pointer-events: none;
+}
+.game-mode-actions .game-button {
+  pointer-events: auto;
+}
+.game-mode-actions .game-button:not(:disabled) {
+  touch-action: manipulation;
+}
+.mode-tool-hotbar {
+  position: relative;
+  pointer-events: auto;
+  width: max-content;
+  max-width: 100%;
+}
+.mode-tool-hotbar .game-toolbelt {
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 100%;
+}
+.game-tool-slot {
+  display: grid;
+  place-items: center;
+  gap: 3px;
+  min-width: 62px;
+  min-height: 62px;
+  padding: 6px;
+}
+.game-tool-slot .game-button__label {
+  display: contents;
+}
+.game-tool-slot__key {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  font-size: 10px;
+  color: var(--game-muted);
+}
+.game-tool-slot__label {
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.game-tool-more {
+  display: none;
+}
+.game-tool-expanded {
+  display: none;
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  padding: 8px;
+  gap: 5px;
+  pointer-events: auto;
+}
+.game-resource-pouch {
+  width: min(440px, 100%);
+  padding: 16px;
+  max-height: min(80dvh, 600px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  pointer-events: auto;
+}
+.game-resource-pouch header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.game-resource-pouch h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 22px;
+}
+.game-resource-pouch ul {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 12px 0;
+}
+.game-resource-pouch li {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid var(--game-paper-edge);
+  border-radius: 8px;
+  background: var(--game-paper-light);
+}
+.game-resource-pouch li small {
+  display: block;
+  font-size: 12px;
+}
+.game-resource-pouch output {
+  font-weight: 800;
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 620px) {
+  .game-mode-status {
+    top: calc(var(--mode-top, 0px) + 56px);
+    max-width: calc(100% - 20px);
+    padding: 9px 12px;
+  }
+  .game-mode-status p {
+    font-size: 13px;
+  }
+  .game-mode-help {
+    font-size: 11px;
+  }
+  .game-mode-drive {
+    right: calc(var(--mode-right, 0px) + 9px);
+    bottom: calc(var(--mode-bottom, 0px) + 12px);
+  }
+  .game-mode-actions {
+    left: calc(var(--mode-left, 0px) + 9px);
+    bottom: calc(var(--mode-bottom, 0px) + 12px);
+    max-width: calc(100% - 170px);
+    gap: 5px;
+  }
+  .game-mode-actions .game-button {
+    min-height: 44px;
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+  .mode-tool-hotbar .game-tool-slot {
+    display: none;
+    min-width: 50px;
+    min-height: 50px;
+    padding: 4px;
+  }
+  .mode-tool-hotbar .game-tool-slot--compact {
+    display: grid;
+  }
+  .mode-tool-hotbar .game-tool-more {
+    display: inline-flex;
+  }
+  .mode-tool-hotbar .game-tool-expanded {
+    display: grid;
+  }
+  .game-tool-slot__label {
+    font-size: 10px;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .game-mode-status {
+    top: calc(var(--mode-top, 0px) + 50px);
+    padding: 6px 10px;
+  }
+  .game-mode-status h2 {
+    font-size: 16px;
+    margin: 0;
+  }
+  .game-mode-status p {
+    font-size: 12px;
+    margin: 2px 0;
+  }
+  .game-mode-help {
+    display: none;
+  }
+  .game-mode-drive {
+    bottom: calc(var(--mode-bottom, 0px) + 8px);
+  }
+  .game-mode-actions {
+    bottom: calc(var(--mode-bottom, 0px) + 8px);
+  }
+}

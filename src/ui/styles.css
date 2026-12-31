@@ -304,6 +304,8 @@ button:disabled {
 
 .character-art {
   max-width: 160px;
+  aspect-ratio: 1;
+  border-radius: 20px;
   filter: drop-shadow(0 12px 12px rgba(45, 37, 29, 0.12));
 }
 
@@ -326,6 +328,11 @@ button:disabled {
   border-radius: 16px;
   overflow: hidden;
   min-height: 112px;
+}
+
+.onki-art {
+  aspect-ratio: 1;
+  border-radius: 20px;
 }
 
 .onki-art,

@@ -1,0 +1,65 @@
+.farm-activity-status {
+  border-color: var(--game-brass);
+}
+.farm-delivery-status,
+.farm-race-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.farm-race-status {
+  font-variant-numeric: tabular-nums;
+}
+.farm-task-buttons {
+  align-items: stretch;
+  max-width: min(620px, calc(100% - 195px));
+}
+.farm-task-buttons .game-button {
+  flex: 0 1 auto;
+}
+.farm-field-label {
+  color: var(--game-paper-ink, #2d2924);
+  background: var(--game-paper, #f7ead0);
+  border: 1px solid var(--game-brass-shadow, #755633);
+  border-radius: 8px;
+  padding: 4px 8px;
+  white-space: nowrap;
+  pointer-events: none;
+  font:
+    700 13px system-ui,
+    sans-serif;
+  box-shadow: 0 2px 6px #101f1d44;
+}
+@media (max-width: 620px) {
+  .farm-activity-status {
+    width: min(340px, calc(100% - 20px));
+  }
+  .farm-task-buttons {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: end;
+    max-width: min(190px, calc(100% - 170px));
+  }
+  .farm-task-buttons .game-button {
+    justify-content: flex-start;
+    text-align: left;
+  }
+  .farm-task-buttons .game-button .game-icon {
+    width: 20px;
+    height: 20px;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .farm-task-buttons {
+    max-width: calc(100% - 185px);
+  }
+  .farm-task-buttons .game-button {
+    font-size: 12px;
+    min-height: 44px;
+    padding: 6px;
+  }
+  .farm-activity-status .game-mode-help {
+    display: none;
+  }
+}

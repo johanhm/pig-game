@@ -1,7 +1,15 @@
 import { Html } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { useRef, type ReactNode } from "react";
-import { Group, Vector3 } from "three";
+import { Group, Vector3, type Camera, type Object3D } from "three";
+
+// The anchor stays in front of the camera for visibility, but fullscreen DOM
+// layout is always centered on the pixel viewport, independent of camera lerp.
+const screenCenter = (
+  _object: Object3D,
+  _camera: Camera,
+  size: { width: number; height: number },
+) => [size.width / 2, size.height / 2];
 
 /** Full-screen DOM overlays must never be occluded by an arbitrary world origin.
  * Drei still checks whether the anchor is behind the camera even in fullscreen
@@ -17,7 +25,11 @@ export function ScreenSpaceHtml({ children }: { children: ReactNode }) {
   });
   return (
     <group ref={anchor}>
-      <Html fullscreen>{children}</Html>
+      {/* The transparent fullscreen wrapper must never intercept scene labels
+          or ground clicks. Actual HUD buttons opt into pointer events. */}
+      <Html fullscreen calculatePosition={screenCenter} style={{ pointerEvents: "none" }}>
+        {children}
+      </Html>
     </group>
   );
 }

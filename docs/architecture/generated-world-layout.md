@@ -1,0 +1,16 @@
+# Generated mountain world semantic layout
+
+The new V4 world binds the complete `mountainStarterSiteTemplates` catalogue. It places five original semantic roles in terrain-compatible locations, including their actual walkable pads, rotated scenes, clue/NPC coordinates, seven village activities, eleven animal habitats, rocket dock, Volvo, tractor field, mining dock and construction yard. The template IDs and content digests pin the complete semantic layout. The northeast meadow is intentionally separate from the northwest toy playground.
+
+## Single generated coordinate authority
+
+- `selectPlannedOpenWorldView(state, bound, position, previousRegion, stage, liveRead?)` requires the final raw V3/composed V4 bound plan. It returns the aggregate view, canonical scene, site plan, initial Volvo, explicit activity/farm/mining layouts, rocket dock and habitats. It never uses the old global flat coordinates for a generated world.
+- `resolvePlannedInitialPose`, `resolvePlannedTemplatePosition`, `resolvePlannedWorldLocation` and `resolvePlannedInteractionTarget` bind the rule catalogue to those same semantic positions. The template-position helper converts an authored local template point, not an old user save or a persisted world pose. `canReachPlannedInteraction` requires a short 3D reach and actual loaded Air along an unobstructed ray; unknown or underground terrain cannot grant a clue.
+- Starter roads and region discovery use the exact terrain plan, not the legacy regular flat road graph. A bounded four-region local selection and eight-entry cache preserve canonical shared port IDs. Unavailable steep regions do not invent roads or farms. Road cells render at the actual graded voxel tops; a live reader suppresses any unsupported or unready road cell. Trees use first-Air surface positions and declared reserves.
+- Farm scene geometry uses the exact local template, group position and quarter-turn yaw. Its global interaction IDs and actor positions come from the corresponding relocated scene, not duplicate visual logic. Footpaths use their actual site elevation.
+
+## Optional play
+
+Pass the generated layouts explicitly to `composeActivityWorld`, `buildFarmVehicleWorldData` and `buildAnimalWorldPlan`. They refuse legacy defaults in the planned world. Tractor/trailer transforms and visual marker elevations use the real field height; terrain-backed frames require the caller's live occupancy predicate. `readyFarmVehicleSurface`, `readyStandingSurface` and `flatTerrainFootprintSupported` fail closed when any needed support/clearance cell is unavailable or excavated. Generic vehicle/teaser interactions for the drill and construction yard carry stable IDs for the owning controllers; they do not remotely activate an activity. The drill approach connects at the actual hub exit and walks around the three-metre body envelope.
+
+The App/renderer integration owner binds the rule catalogue, input, persistence and active terrain readiness. This source adapter does not publish on its own or change the shared App/SceneRenderer/WorldViewport lifecycle. Prepared-pad tests and actual composed authority tests cover complete role transforms, all story evidence and animal species, terrain-backed tractor frames, reachability, and refusal of missing or stale terrain.

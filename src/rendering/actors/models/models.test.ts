@@ -167,3 +167,63 @@ describe("Original procedural models", () => {
     expect(sharedDisposals).toBe(0);
   });
 });
+
+describe("Character surface detail", () => {
+  it("uses deterministic shared, immutable micro-relief without external texture loading", () => {
+    const first = createAvatarModel("human", "#ab6442", "#302941");
+    const second = createAvatarModel("human", "#ab6442", "#302941");
+    const textures = getModelMaterials(first).flatMap((material) =>
+      material.bumpMap ? [material.bumpMap] : [],
+    );
+    expect(new Set(textures).size).toBeGreaterThanOrEqual(4);
+    const otherTextures = getModelMaterials(second).map((material) => material.bumpMap);
+    let textureDisposals = 0;
+    for (const texture of new Set(textures)) {
+      expect(texture).toBeInstanceOf(THREE.DataTexture);
+      if (!(texture instanceof THREE.DataTexture)) throw new Error("Expected generated texture");
+      expect(texture.name).toMatch(/^original-character-/);
+      expect(texture.image.width).toBe(64);
+      expect(texture.image.height).toBe(64);
+      expect(texture.image.data).toBeInstanceOf(Uint8Array);
+      expect(new Set(texture.image.data).size).toBeGreaterThan(8);
+      expect(otherTextures).toContain(texture);
+      texture.addEventListener("dispose", () => textureDisposals++);
+    }
+    disposeModel(first);
+    disposeModel(second);
+    expect(textureDisposals).toBe(0);
+  });
+  it("keeps UVs finite on every piece using surface textures and individual silhouettes", () => {
+    const signatures = new Set<string>();
+    const human = variants.map(([, p, s, style]) => createAvatarModel("human", p, s, style));
+    const animals = (["hen", "unicorn", "trex"] as const).map((kind) =>
+      createAvatarModel(kind, "#c2af9a", "#6e7464"),
+    );
+    for (const model of [...human, ...animals, createOnkiModel()]) {
+      let vertices = 0;
+      let textured = 0;
+      model.traverse((object) => {
+        if (!(object instanceof THREE.Mesh)) return;
+        const geometry: THREE.BufferGeometry = object.geometry;
+        vertices += geometry.getAttribute("position").count;
+        if (object.material instanceof THREE.MeshStandardMaterial && object.material.bumpMap) {
+          textured++;
+          const uv = geometry.getAttribute("uv");
+          expect(uv.count).toBe(geometry.getAttribute("position").count);
+          expect(Array.from(uv.array).every(Number.isFinite)).toBe(true);
+        }
+      });
+      expect(textured).toBeGreaterThan(0);
+      const head = requireJoint(model, "head");
+      const size = new THREE.Box3().setFromObject(head).getSize(new THREE.Vector3());
+      signatures.add(
+        `${vertices}:${size
+          .toArray()
+          .map((n) => n.toFixed(5))
+          .join(",")}`,
+      );
+      disposeModel(model);
+    }
+    expect(signatures.size).toBeGreaterThanOrEqual(14);
+  });
+});

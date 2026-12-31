@@ -1,5 +1,6 @@
 import { createInitialState, defaultGameState } from "../application/progression";
 import {
+  createGameIdentity,
   loadSaveData,
   saveGameState,
   STORAGE_KEY,
@@ -11,6 +12,20 @@ import type { GameState } from "../domain/model";
 describe("storage helpers", () => {
   beforeEach(() => {
     window.localStorage.clear();
+  });
+
+  it("round-trips an opaque playthrough identity without inventing one in the legacy reducer", () => {
+    const identity = createGameIdentity();
+    expect(identity).toMatch(/^[a-f0-9-]{32,36}$/);
+    expect(createGameIdentity()).not.toBe(identity);
+    saveGameState({ ...defaultGameState, selectedCharacterId: "johan", gameIdentity: identity });
+    const loaded = loadSaveData();
+    expect(loaded?.gameIdentity).toBe(identity);
+    expect(createInitialState(loaded).gameIdentity).toBe(identity);
+    if (!loaded) throw Error("Missing save");
+    expect(createInitialState({ ...loaded, gameIdentity: null }).gameIdentity).toBeNull();
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...loaded, gameIdentity: "other" }));
+    expect(loadSaveData()?.gameIdentity).toBeNull();
   });
 
   it("serializes the active 3D scene checkpoint and discovered world data", () => {

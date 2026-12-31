@@ -5,6 +5,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
+import { isDeepStrictEqual } from "node:util";
 import { JSDOM } from "jsdom";
 import { chromium } from "@playwright/test";
 
@@ -164,10 +165,113 @@ export async function inspectPublicArtifact(
   }
   return release;
 }
+const smokeSeed = 12345;
+const starterRoles = ["granbacka", "hub", "kvallsviken", "solglantan", "tulpanfarmen"];
+
+/** A successful UI start must persist a real generated world, not a legacy
+ * record, fixture-only canvas or unrelated IndexedDB row. No writes here. */
+export function assertV4World({ active, record, header }) {
+  const identity = record?.link?.identity;
+  const position = record?.story?.worldPosition;
+  if (
+    typeof active !== "string" ||
+    !/^(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/.test(active) ||
+    record?.schemaVersion !== 4 ||
+    record.status !== "ready" ||
+    record.worldId !== active ||
+    record.seed !== smokeSeed ||
+    record.link?.schemaVersion !== 1 ||
+    record.link.worldId !== active ||
+    identity?.generatorVersion !== 4 ||
+    identity.rawGeneratorVersion !== 3 ||
+    identity.siteBaseVersion !== 2 ||
+    identity.seed !== smokeSeed ||
+    !/^sitebase\.v2\.[a-f0-9]{16}$/.test(identity.sitePlanFingerprint ?? "") ||
+    record.story?.gameIdentity !== active ||
+    record.story.selectedCharacterId !== "johan" ||
+    !position ||
+    ![position.x, position.y, position.z].every(Number.isFinite)
+  )
+    fail("missing or invalid native V4 checkpoint for explicitly selected seed/character");
+  if (
+    header?.schemaVersion !== 1 ||
+    header.worldId !== active ||
+    !isDeepStrictEqual(header.spec, identity) ||
+    header.terrainRevision !== 0 ||
+    !Array.isArray(header.sites) ||
+    !isDeepStrictEqual(header.sites.map((site) => site.roleId).sort(), starterRoles) ||
+    header.sites.some(
+      (site) =>
+        !site.templateId ||
+        !Array.isArray(site.position) ||
+        site.position.length !== 3 ||
+        !site.position.every(Number.isFinite) ||
+        !Number.isFinite(site.yaw),
+    )
+  )
+    fail("native V4 world header does not match checkpoint identity and generated starter sites");
+  return { worldId: active, position, header };
+}
+async function readNativeV4(page, timeout) {
+  return page.evaluate(async (timeoutMs) => {
+    const active = globalThis.localStorage.getItem("find-the-onki-v4-active-world");
+    const record = active
+      ? JSON.parse(
+          globalThis.localStorage.getItem(`find-the-onki-v4-checkpoint:${active}`) ?? "null",
+        )
+      : null;
+    if (!active || !record) return { active, record, header: null };
+    const db = await new Promise((resolve, reject) => {
+      const req = globalThis.indexedDB.open("pig-game-worlds-v4", 1);
+      let expired = false;
+      const timer = setTimeout(() => {
+        expired = true;
+        reject(Error("native world database open timed out"));
+      }, timeoutMs);
+      req.onupgradeneeded = () => {
+        req.transaction.abort();
+        clearTimeout(timer);
+        reject(Error("native world database did not already exist"));
+      };
+      req.onsuccess = () => {
+        clearTimeout(timer);
+        if (expired) req.result.close();
+        else resolve(req.result);
+      };
+      req.onerror = () => {
+        clearTimeout(timer);
+        reject(req.error);
+      };
+    });
+    try {
+      const header = await new Promise((resolve, reject) => {
+        const tx = db.transaction("worlds", "readonly");
+        const req = tx.objectStore("worlds").get(active);
+        const timer = setTimeout(() => {
+          tx.abort();
+          reject(Error("native world header read timed out"));
+        }, timeoutMs);
+        req.onsuccess = () => {
+          clearTimeout(timer);
+          resolve(req.result);
+        };
+        req.onerror = () => {
+          clearTimeout(timer);
+          reject(req.error);
+        };
+      });
+      return { active, record, header };
+    } finally {
+      db.close();
+    }
+  }, timeout);
+}
+
 export async function checkInteractivePage(pageUrl, release, timeoutMs) {
   const base = normalizedPage(pageUrl);
   const started = Date.now();
   const remaining = () => Math.max(1, timeoutMs - (Date.now() - started));
+  const bounded = (ms = 20000) => Math.min(ms, remaining());
   const browser = await chromium.launch({
     timeout: remaining(),
     ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
@@ -175,117 +279,158 @@ export async function checkInteractivePage(pageUrl, release, timeoutMs) {
       : {}),
     args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
   });
-  try {
-    const context = await browser.newContext({
-      viewport: { width: 1200, height: 900 },
-      serviceWorkers: "block",
-    });
-    const page = await context.newPage();
-    const errors = [],
-      assetResponses = new Map(),
-      assets = new Map(release.entries.map((entry) => [entry.path, entry]));
-    page.on("pageerror", (error) => errors.push(error.message));
-    page.on("console", (message) => {
-      if (message.type() === "error") errors.push(message.text());
-    });
-    page.on("response", (response) => {
-      const url = new URL(response.url());
-      if (url.origin === base.origin && assets.has(url.pathname))
-        assetResponses.set(url.pathname, response);
-    });
-    const bounded = (ms = 20000) => Math.min(ms, remaining());
-    const response = await page.goto(base.href, { waitUntil: "load", timeout: bounded() });
-    if (!response || response.status() !== 200 || response.url() !== base.href)
-      fail("browser did not load expected production page URL");
-    requireMedia(response.headers()["content-type"], "html", base.pathname);
-    if (hash(await response.body()) !== release.indexSha256)
-      fail("actual browser document differs from stamped production release");
-    await page.getByRole("button", { name: /Johan/i }).click({ timeout: bounded() });
-    await page.getByRole("button", { name: /Borja 3D-resan/i }).click({ timeout: bounded() });
-    await page
-      .getByRole("heading", { level: 3, name: /^Önkis landsväg$/i })
-      .waitFor({ state: "visible", timeout: bounded() });
-    await page.locator("canvas").waitFor({ state: "visible", timeout: bounded() });
-    await page.waitForFunction(
-      () => {
-        const canvas = globalThis.document.querySelector("canvas");
-        return !!canvas && canvas.width > 0 && canvas.height > 0 && !!canvas.getContext("webgl2");
-      },
-      undefined,
-      { timeout: bounded() },
-    );
-    // Real keyboard movement and persisted position are stronger than a mounted blank canvas.
-    await page.keyboard.down("w");
+  const assets = new Map(release.entries.map((entry) => [entry.path, entry]));
+  async function checkProfile(profile, touch) {
+    const context = await browser.newContext({ ...profile, serviceWorkers: "block" });
     try {
-      await page.waitForFunction(
-        () =>
-          JSON.parse(globalThis.localStorage.getItem("find-the-onki-save-v3") ?? "{}").worldPosition
-            ?.z < 8.5,
-        undefined,
-        { timeout: bounded(30000) },
-      );
-    } finally {
-      await page.keyboard.up("w");
-    }
-    for (const entry of release.entries) {
-      const asset = assetResponses.get(entry.path);
-      if (!asset || asset.status() !== 200)
-        fail(`actual browser did not load ${entry.path} (HTTP 200 required)`);
-      requireMedia(asset.headers()["content-type"], entry.kind, entry.path);
-      if (hash(await asset.body()) !== entry.sha256)
-        fail(`actual browser asset differs from expected release: ${entry.path}`);
-    }
-    if (errors.length) fail(`browser errors: ${errors.join(" | ")}`);
-    await context.close();
-    // The reported incident was a mobile white page. Re-use the same browser with
-    // a fresh touch-size context; accept either a real canvas or actual fallback UI.
-    const mobileContext = await browser.newContext({
-      viewport: { width: 390, height: 844 },
-      isMobile: true,
-      hasTouch: true,
-      deviceScaleFactor: 1,
-      serviceWorkers: "block",
-    });
-    const mobile = await mobileContext.newPage();
-    const mobileErrors = [];
-    mobile.on("pageerror", (error) => mobileErrors.push(error.message));
-    mobile.on("console", (message) => {
-      if (message.type() === "error") mobileErrors.push(message.text());
-    });
-    const mobileResponse = await mobile.goto(base.href, { waitUntil: "load", timeout: bounded() });
-    if (!mobileResponse || mobileResponse.status() !== 200 || mobileResponse.url() !== base.href)
-      fail("mobile-profile browser did not load expected production page URL");
-    requireMedia(mobileResponse.headers()["content-type"], "html", base.pathname);
-    if (hash(await mobileResponse.body()) !== release.indexSha256)
-      fail("mobile-profile browser document differs from stamped release");
-    await mobile.getByRole("button", { name: /Johan/i }).tap({ timeout: bounded() });
-    await mobile.getByRole("button", { name: /Borja 3D-resan/i }).tap({ timeout: bounded() });
-    await mobile
-      .getByRole("heading", { level: 3, name: /^Önkis landsväg$/i })
-      .waitFor({ state: "visible", timeout: bounded() });
-    await mobile.waitForFunction(
-      () => {
-        const fallback = globalThis.document.querySelector(".world-fallback");
-        if (
-          fallback &&
-          fallback.getBoundingClientRect().width > 0 &&
-          fallback.querySelector("button")
-        )
-          return true;
-        const canvas = globalThis.document.querySelector("canvas");
-        return (
-          !!canvas &&
-          canvas.width > 0 &&
-          canvas.height > 0 &&
-          canvas.getBoundingClientRect().width > 0 &&
-          !!canvas.getContext("webgl2")
+      const page = await context.newPage();
+      const errors = [],
+        assetResponses = new Map();
+      const label = touch ? "mobile-profile" : "desktop";
+      page.on("pageerror", (error) => errors.push(error.message));
+      page.on("console", (message) => {
+        if (message.type() === "error") errors.push(message.text());
+      });
+      page.on("response", (response) => {
+        const url = new URL(response.url());
+        if (url.origin === base.origin && assets.has(url.pathname))
+          assetResponses.set(url.pathname, response);
+      });
+      const response = await page.goto(base.href, { waitUntil: "load", timeout: bounded() });
+      if (!response || response.status() !== 200 || response.url() !== base.href)
+        fail(`${label} browser did not load expected production page URL`);
+      requireMedia(response.headers()["content-type"], "html", base.pathname);
+      if (hash(await response.body()) !== release.indexSha256)
+        fail(`${label} actual browser document differs from stamped release`);
+      const click = (locator) =>
+        touch ? locator.tap({ timeout: bounded() }) : locator.click({ timeout: bounded() });
+      const newAdventure = page.getByRole("button", { name: "Nytt äventyr", exact: true });
+      await newAdventure.waitFor({ state: "visible", timeout: bounded() });
+      const fullscreen = page.getByRole("button", { name: "Helskärm", exact: true });
+      if (!touch && (await fullscreen.isVisible()) && (await fullscreen.isEnabled())) {
+        await fullscreen.click({ timeout: bounded() });
+        await page.waitForFunction(
+          () => globalThis.document.fullscreenElement?.id === "root",
+          undefined,
+          {
+            timeout: bounded(),
+          },
         );
+      }
+      await click(newAdventure);
+      await click(
+        page
+          .getByRole("group", { name: "Spelbara figurer" })
+          .getByRole("button", { name: /Johan/i }),
+      );
+      await click(page.getByRole("button", { name: "Nästa", exact: true }));
+      await page
+        .getByLabel("Världsfrö", { exact: true })
+        .fill(String(smokeSeed), { timeout: bounded() });
+      await click(page.getByRole("button", { name: "Börja", exact: true }));
+      // The generated native world must be ready, have an actual full-viewport
+      // WebGL canvas and no page scroll; a fallback or white screen is a failure.
+      await page.waitForFunction(
+        () => {
+          const canvas = globalThis.document.querySelector("canvas"),
+            rect = canvas?.getBoundingClientRect();
+          return (
+            !!globalThis.document.querySelector('.pig-shell[data-screen="world"]') &&
+            !!globalThis.document.querySelector('[data-terrain-ready="true"]') &&
+            !!canvas &&
+            canvas.width > 0 &&
+            canvas.height > 0 &&
+            !!canvas.getContext("webgl2") &&
+            !!rect &&
+            Math.abs(rect.width - globalThis.innerWidth) < 2 &&
+            Math.abs(rect.height - globalThis.innerHeight) < 2 &&
+            globalThis.document.documentElement.scrollHeight <= globalThis.innerHeight + 1
+          );
+        },
+        undefined,
+        { timeout: bounded(120000) },
+      );
+      const before = assertV4World(await readNativeV4(page, bounded()));
+      async function waitForMovement(minimum) {
+        await page.waitForFunction(
+          ({ worldId, position, minimum }) => {
+            const active = globalThis.localStorage.getItem("find-the-onki-v4-active-world");
+            const record = JSON.parse(
+              globalThis.localStorage.getItem(`find-the-onki-v4-checkpoint:${active}`) ?? "null",
+            );
+            const current = record?.story?.worldPosition;
+            return (
+              active === worldId &&
+              record?.worldId === worldId &&
+              record.status === "ready" &&
+              !!current &&
+              Math.hypot(current.x - position.x, current.z - position.z) > minimum
+            );
+          },
+          { worldId: before.worldId, position: before.position, minimum },
+          { timeout: bounded(60000) },
+        );
+      }
+      if (touch) {
+        const pad = page.getByRole("button", { name: "Gå upp", exact: true });
+        await pad.waitFor({ state: "visible", timeout: bounded() });
+        const box = await pad.boundingBox();
+        if (!box || box.width <= 0 || box.height <= 0)
+          fail("mobile touch movement control is absent");
+        const client = await context.newCDPSession(page);
+        try {
+          await client.send("Input.dispatchTouchEvent", {
+            type: "touchStart",
+            touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+          });
+          try {
+            await waitForMovement(0.8);
+          } finally {
+            await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+          }
+        } finally {
+          await client.detach();
+        }
+      } else {
+        await page.keyboard.down("w");
+        try {
+          await waitForMovement(1);
+        } finally {
+          await page.keyboard.up("w");
+        }
+      }
+      const after = assertV4World(await readNativeV4(page, bounded()));
+      if (after.worldId !== before.worldId || !isDeepStrictEqual(after.header, before.header))
+        fail(`${label} movement changed native world identity/header`);
+      for (const entry of release.entries) {
+        const asset = assetResponses.get(entry.path);
+        if (!asset || asset.status() !== 200)
+          fail(`${label} actual browser did not load ${entry.path} (HTTP 200 required)`);
+        requireMedia(asset.headers()["content-type"], entry.kind, entry.path);
+        if (hash(await asset.body()) !== entry.sha256)
+          fail(`${label} actual browser asset differs from expected release: ${entry.path}`);
+      }
+      if (errors.length) fail(`${label} browser errors: ${errors.join(" | ")}`);
+      return before.worldId;
+    } finally {
+      await context.close();
+    }
+  }
+  try {
+    const desktopId = await checkProfile({ viewport: { width: 1200, height: 900 } }, false);
+    // The reported incident was a mobile white page. Use genuinely native
+    // touch events on a fresh context and prove persistent movement again.
+    const mobileId = await checkProfile(
+      {
+        viewport: { width: 390, height: 844 },
+        isMobile: true,
+        hasTouch: true,
+        deviceScaleFactor: 1,
       },
-      undefined,
-      { timeout: bounded() },
+      true,
     );
-    if (mobileErrors.length) fail(`mobile-profile browser errors: ${mobileErrors.join(" | ")}`);
-    await mobileContext.close();
+    if (desktopId === mobileId) fail("fresh desktop and mobile contexts reused one game world ID");
+    if (Date.now() - started >= timeoutMs) fail("deadline expired during browser verification");
   } finally {
     await browser.close();
   }
@@ -314,6 +459,8 @@ export async function smokeWithRetry(page, expectedCommit, timeoutSeconds) {
         entries: release.entries.length,
         desktopMovement: true,
         mobileTouchStart: true,
+        mobileTouchMovement: true,
+        nativeV4World: true,
       };
     } catch (error) {
       last = error;

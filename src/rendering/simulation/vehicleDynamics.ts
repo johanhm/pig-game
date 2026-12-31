@@ -15,7 +15,7 @@ export interface VehicleControls {
 /** Advance the local actor state by one frame, without DOM, React or audio side effects. */
 export function stepVehicle(
   vehicleState: VehicleActorState,
-  vehicle: VehicleActorConfig,
+  vehicle: Pick<VehicleActorConfig, "physics">,
   controls: VehicleControls,
   bounds: WorldBounds,
   elapsedSeconds: number,

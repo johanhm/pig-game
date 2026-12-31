@@ -121,6 +121,7 @@ export interface AuthoredWorldRegion {
 
 export interface WorldRegionRenderData {
   readonly id: WorldRegionId;
+  readonly yaw?: number;
   readonly origin: Vector3Like;
   /** World-space bounds, not local. */
   readonly bounds: WorldBounds;
@@ -167,7 +168,23 @@ export interface WorldFootpath {
   readonly surface: "gravel" | "packed-earth";
 }
 
+export interface PlannedTerrainScenery {
+  readonly hubOrigin: Vector3Like;
+  readonly hubYaw: number;
+  readonly roadCells: readonly { readonly x: number; readonly z: number; readonly y: number }[];
+  readonly trees: readonly {
+    readonly id: string;
+    readonly position: CoordinateTuple;
+    readonly scale: number;
+  }[];
+  readonly regionalFarms: readonly {
+    readonly id: string;
+    readonly position: Vector3Like;
+    readonly yaw: number;
+  }[];
+}
 export interface OpenWorldRenderView {
+  readonly plannedTerrain?: PlannedTerrainScenery;
   /** Aggregate compatibility view; never use its sceneId as a changing physical area. */
   readonly worldScene: WorldLevelConfig;
   readonly rocketDock?: { dock: RocketDock; yaw: number; interactionId: string };

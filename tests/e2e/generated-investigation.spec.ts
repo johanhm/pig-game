@@ -1,0 +1,490 @@
+import { expectHudDisjoint, expectHudTargets } from "./fixtures/hudGeometry";
+import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { availableEnvironmentAssets } from "../../src/application/gameView";
+import { availableFarmVehicleAssets } from "../../src/application/farmVehicleWorld";
+import { createMiningObstacleView } from "../../src/application/miningObstacleView";
+import { TerrainMaterial } from "../../src/domain/terrain";
+import type { AssetManifest, OpenWorldRenderView } from "../../src/domain/world/types";
+import type { TerrainReader } from "../../src/domain/world/terrainCollision";
+import type { MiningObstacleVolume } from "../../src/domain/world/miningRuntimePort";
+import {
+  VOLVO_HALF_LENGTH,
+  VOLVO_HALF_WIDTH,
+  VOLVO_CLEARANCE_HEIGHT,
+} from "../../src/domain/world/volvoSurface";
+import { campaign } from "../../src/content/story/campaign";
+import {
+  getActiveStage,
+  getAvailableInterviews,
+  type EvidenceCard,
+} from "../../src/domain/detective";
+import {
+  createNewComposedTerrain,
+  sameTerrainIdentity,
+  type BoundTerrain,
+} from "../../src/domain/world/terrainAuthority";
+import { mountainStarterSiteTemplates } from "../../src/content/world/mountainSiteTemplates";
+import { avatarStandStatus } from "../../src/domain/world/terrainCollision";
+import { createPlannedGameRules } from "../../src/application/plannedProgression";
+import {
+  canReachPlannedInteraction,
+  selectPlannedOpenWorldView,
+} from "../../src/application/plannedOpenWorldView";
+import { findNearestNodeId, findShortestPath } from "../../src/domain/navigation";
+import type { Vector3Like, WorldInteractable } from "../../src/domain/model";
+import type { ReadyProceduralGame } from "../../src/platform/proceduralGameCheckpoint";
+const manifest = JSON.parse(
+  readFileSync(new URL("../../public/assets/models/props/manifest.json", import.meta.url), "utf8"),
+) as AssetManifest;
+const assets = [...availableEnvironmentAssets, ...availableFarmVehicleAssets, ...manifest.entries];
+const seed = 12345;
+const distance = (a: Vector3Like, b: Vector3Like) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+const horizontal = (a: Vector3Like, b: Vector3Like) => Math.hypot(a.x - b.x, a.z - b.z);
+async function snapshot(page: Page): Promise<ReadyProceduralGame> {
+  return page.evaluate(() => {
+    const id = localStorage.getItem("find-the-onki-v4-active-world");
+    if (!id) throw Error("No active world");
+    return JSON.parse(localStorage.getItem(`find-the-onki-v4-checkpoint:${id}`)!);
+  });
+}
+async function progress(page: Page) {
+  return (await snapshot(page)).story.detective!;
+}
+async function ready(page: Page) {
+  await expect(page.locator("canvas")).toBeVisible({ timeout: 120_000 });
+  await expect(page.locator("[data-terrain-ready]")).toHaveAttribute("data-terrain-ready", "true", {
+    timeout: 120_000,
+  });
+}
+async function newGame(page: Page, requestedSeed = seed) {
+  await page.goto("./");
+  await page.getByRole("button", { name: "Nytt äventyr" }).click();
+  await page.getByRole("button", { name: /Johan/i }).click();
+  await page.getByRole("button", { name: "Nästa" }).click();
+  await page.getByLabel("Världsfrö").fill(String(requestedSeed));
+  await page.getByRole("button", { name: "Börja", exact: true }).click();
+  await ready(page);
+  const r = await snapshot(page);
+  const bound = createNewComposedTerrain(r.seed, mountainStarterSiteTemplates);
+  expect(sameTerrainIdentity(bound.authority.identity, r.link.identity)).toBe(true);
+  expect(r.story.worldVehicle?.occupied).toBe(false);
+  return bound;
+}
+function actualView(bound: BoundTerrain, record: ReadyProceduralGame, focus?: Vector3Like) {
+  const state = createPlannedGameRules(bound.plan!).createInitialState(record.story);
+  return selectPlannedOpenWorldView(
+    state,
+    bound,
+    focus ?? state.worldPosition,
+    state.worldRegionId,
+    getActiveStage(campaign, state.detective)?.id,
+  );
+}
+function itemFor(bound: BoundTerrain, record: ReadyProceduralGame, card: EvidenceCard) {
+  if (card.discovery.kind === "reveal") throw Error(`Reveal ${card.id} should already be granted`);
+  const view = actualView(bound, record).view;
+  const discovery = card.discovery;
+  const bindings = new Set(
+    view.interactionBindings
+      .filter((b) => b.legacySceneId === discovery.sceneId)
+      .map((b) => b.interactableId),
+  );
+  const item = view.worldScene.interactables.find(
+    (i) =>
+      bindings.has(i.id) &&
+      (discovery.kind === "inspect"
+        ? i.clueId === discovery.targetId
+        : i.npcId === discovery.npcId),
+  );
+  if (!item) throw Error(`No actual generated physical interaction for ${card.id}`);
+  return { item, view };
+}
+/** Fresh generated campaign does not alter terrain or object ledgers. Reuse the
+ * product's explicit static collider projection and measured parked Volvo volume.
+ * Runtime moving animals are still handled by real gameplay, never fabricated. */
+function obstacleReader(
+  bound: BoundTerrain,
+  record: ReadyProceduralGame,
+  view: OpenWorldRenderView,
+): TerrainReader {
+  const oracle = createMiningObstacleView(view, assets, []);
+  const car = record.story.worldVehicle,
+    id = view.worldScene.vehicleActors?.[0]?.id;
+  const volumes: MiningObstacleVolume[] = [];
+  if (car && id) {
+    const p = car.position,
+      c = Math.abs(Math.cos(car.rotationY)),
+      s = Math.abs(Math.sin(car.rotationY));
+    const hx = VOLVO_HALF_WIDTH * c + VOLVO_HALF_LENGTH * s,
+      hz = VOLVO_HALF_LENGTH * c + VOLVO_HALF_WIDTH * s;
+    volumes.push({
+      entityId: id,
+      kind: "vehicle",
+      min: [p.x - hx, p.y, p.z - hz],
+      max: [p.x + hx, p.y + VOLVO_CLEARANCE_HEIGHT, p.z + hz],
+    });
+  }
+  return (cell) => {
+    const material = bound.authority.sampleBase(cell);
+    return material === TerrainMaterial.Air && oracle.blockedCell(cell, "exit", volumes)
+      ? TerrainMaterial.Stone
+      : material;
+  };
+}
+function safeStand(
+  bound: BoundTerrain,
+  record: ReadyProceduralGame,
+  item: WorldInteractable,
+  all: readonly WorldInteractable[],
+): Vector3Like {
+  const read = obstacleReader(bound, record, actualView(bound, record, item.position).view);
+  const candidates: Vector3Like[] = [];
+  const reachable: Vector3Like[] = [];
+  for (
+    let x = Math.floor(item.position.x - item.radius - 1);
+    x <= Math.ceil(item.position.x + item.radius + 1);
+    x++
+  )
+    for (
+      let z = Math.floor(item.position.z - item.radius - 1);
+      z <= Math.ceil(item.position.z + item.radius + 1);
+      z++
+    ) {
+      const y = bound.authority.surfaceHeight(x, z) + 0.001,
+        p = { x: x + 0.5, y, z: z + 0.5 };
+      if (
+        avatarStandStatus(read, [p.x, p.y, p.z]) !== "safe" ||
+        !canReachPlannedInteraction(bound.authority.sampleBase, p, item)
+      )
+        continue;
+      reachable.push(p);
+      const nearest = [...all]
+        .filter(
+          (i) => Math.abs(i.position.y - p.y) < 1.4 && distance(i.position, p) <= i.radius + 0.7,
+        )
+        .sort((a, b) => distance(a.position, p) - distance(b.position, p))[0];
+      if (nearest?.id === item.id) candidates.push(p);
+    }
+  candidates.sort((a, b) => distance(a, item.position) - distance(b, item.position));
+  reachable.sort((a, b) => distance(a, item.position) - distance(b, item.position));
+  if (!reachable.length) throw Error(`No physically safe reachable position for ${item.id}`);
+  if (!candidates.length) console.log("Overlapping target; using real context cycle", item.id);
+  return candidates[0] ?? reachable[0];
+}
+/** Key remains held until actual persisted movement reaches an axis goal.
+ * Do not assume wall-clock duration equals simulation time under software GL. */
+async function pointWalk(page: Page, target: Vector3Like, tolerance = 0.7) {
+  for (let attempt = 0; attempt < 35; attempt++) {
+    const p = (await snapshot(page)).story.worldPosition!;
+    const dx = target.x - p.x,
+      dz = target.z - p.z;
+    if (horizontal(p, target) <= tolerance) return;
+    const axes = [
+      ...(Math.abs(dx) > 0.35
+        ? [{ key: dx > 0 ? "d" : "a", axis: "x" as const, sign: Math.sign(dx) }]
+        : []),
+      ...(Math.abs(dz) > 0.35
+        ? [{ key: dz > 0 ? "s" : "w", axis: "z" as const, sign: Math.sign(dz) }]
+        : []),
+    ];
+    if (!axes.length) return;
+    for (const a of axes) await page.keyboard.down(a.key);
+    try {
+      await expect
+        .poll(
+          async () => {
+            const q = (await snapshot(page)).story.worldPosition!;
+            return (
+              horizontal(q, target) <= tolerance ||
+              axes.some((a) => a.sign * (target[a.axis] - q[a.axis]) < 0.45)
+            );
+          },
+          {
+            timeout: 120_000,
+            intervals: [100, 200, 300],
+            message: `Actual held movement from ${JSON.stringify(p)} to ${JSON.stringify(target)}`,
+          },
+        )
+        .toBe(true);
+    } finally {
+      for (const a of axes) await page.keyboard.up(a.key);
+    }
+  }
+  throw Error(`Actual walking iteration budget exhausted aiming ${JSON.stringify(target)}`);
+}
+/** Bounded cardinal grid search between authored route nodes. The same actual
+ * terrain and collider oracle certifies every standing cell. Compress straight
+ * runs so normal held controls can traverse them without artificial time scaling. */
+function detour(
+  bound: BoundTerrain,
+  record: ReadyProceduralGame,
+  target: Vector3Like,
+  exact: boolean,
+): Vector3Like[] {
+  const origin = record.story.worldPosition!;
+  const read = obstacleReader(bound, record, actualView(bound, record, origin).view);
+  const minX = Math.floor(Math.min(origin.x, target.x)) - 12,
+    maxX = Math.ceil(Math.max(origin.x, target.x)) + 12;
+  const minZ = Math.floor(Math.min(origin.z, target.z)) - 12,
+    maxZ = Math.ceil(Math.max(origin.z, target.z)) + 12;
+  const find = (x: number, z: number): Vector3Like | null => {
+    if (x < minX || x > maxX || z < minZ || z > maxZ) return null;
+    const p = { x: x + 0.5, y: bound.authority.surfaceHeight(x, z) + 0.001, z: z + 0.5 };
+    return avatarStandStatus(read, [p.x, p.y, p.z]) === "safe" ? p : null;
+  };
+  const key = (p: Vector3Like) => `${p.x},${p.z}`;
+  const start = find(Math.floor(origin.x), Math.floor(origin.z));
+  if (!start) throw Error(`Actual walking pose has no safe cell center ${JSON.stringify(origin)}`);
+  const targets: Vector3Like[] = [];
+  for (let dx = -2; dx <= 2; dx++)
+    for (let dz = -2; dz <= 2; dz++) {
+      const p = find(Math.floor(target.x) + dx, Math.floor(target.z) + dz);
+      if (p && horizontal(p, target) <= (exact ? 0.75 : 2.6)) targets.push(p);
+    }
+  targets.sort((a, b) => horizontal(a, target) - horizontal(b, target));
+  if (!targets.length) throw Error(`No safe stand beside route node ${JSON.stringify(target)}`);
+  const targetSet = new Set(targets.map(key));
+  const open = [{ p: start, g: 0, f: horizontal(start, target) }],
+    best = new Map([[key(start), 0]]),
+    previous = new Map<string, Vector3Like>();
+  let last: Vector3Like | null = null;
+  while (open.length && best.size < 10000) {
+    open.sort((a, b) => a.f - b.f);
+    const { p, g } = open.shift()!;
+    if (g !== best.get(key(p))) continue;
+    if (targetSet.has(key(p))) {
+      last = p;
+      break;
+    }
+    for (const [dx, dz] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
+      const next = find(Math.floor(p.x) + dx, Math.floor(p.z) + dz);
+      if (!next || Math.abs(next.y - p.y) > 1.01) continue;
+      const k = key(next),
+        cost = g + 1 + Math.abs(next.y - p.y) * 0.2;
+      if (cost >= (best.get(k) ?? Infinity)) continue;
+      best.set(k, cost);
+      previous.set(k, p);
+      open.push({ p: next, g: cost, f: cost + horizontal(next, target) });
+    }
+  }
+  if (!last)
+    throw Error(
+      `No physically validated local route from ${JSON.stringify(origin)} to ${JSON.stringify(target)}`,
+    );
+  const path = [last];
+  while (key(path[0]) !== key(start)) path.unshift(previous.get(key(path[0]))!);
+  const waypoints = path.filter(
+    (p, i) =>
+      i === path.length - 1 ||
+      i === 0 ||
+      !(
+        (p.x === path[i - 1].x && p.x === path[i + 1].x) ||
+        (p.z === path[i - 1].z && p.z === path[i + 1].z)
+      ),
+  );
+  return waypoints;
+}
+async function obstacleWalk(page: Page, bound: BoundTerrain, target: Vector3Like, exact = false) {
+  const record = await snapshot(page);
+  const waypoints = detour(bound, record, target, exact);
+  console.log("Physically validated local route", waypoints.length, waypoints);
+  for (const waypoint of waypoints)
+    if (horizontal((await snapshot(page)).story.worldPosition!, waypoint) > 0.55)
+      await pointWalk(page, waypoint, 0.55);
+}
+async function graphWalk(
+  page: Page,
+  bound: BoundTerrain,
+  item: WorldInteractable,
+  view: ReturnType<typeof actualView>["view"],
+  stand: Vector3Like,
+) {
+  const origin = (await snapshot(page)).story.worldPosition!,
+    nodes = view.worldScene.navigationNodes,
+    nearest = findNearestNodeId(nodes, origin),
+    path = findShortestPath(nodes, nearest, item.navigationNodeId);
+  expect(path.nodeIds.length).toBeGreaterThan(0);
+  console.log("Actual navigation", item.id, path.nodeIds.length, path.distance);
+  for (const id of path.nodeIds) {
+    const node = nodes.find((n) => n.id === id)!;
+    if (horizontal((await snapshot(page)).story.worldPosition!, node.position) > 1.0)
+      await obstacleWalk(page, bound, node.position);
+    console.log("Reached real route node", id, (await snapshot(page)).story.worldPosition);
+  }
+  await obstacleWalk(page, bound, stand, true);
+}
+async function poseOnly(page: Page, stand: Vector3Like) {
+  const before = await snapshot(page);
+  await page.evaluate(
+    ({ worldId, position, expected }) => {
+      const key = `find-the-onki-v4-checkpoint:${worldId}`,
+        actual = JSON.parse(localStorage.getItem(key)!);
+      if (
+        actual.worldId !== worldId ||
+        JSON.stringify(actual.story.detective) !== JSON.stringify(expected)
+      )
+        throw Error("Progress changed before pose-only setup");
+      localStorage.setItem(
+        key,
+        JSON.stringify({ ...actual, story: { ...actual.story, worldPosition: position } }),
+      );
+    },
+    { worldId: before.worldId, position: stand, expected: before.story.detective },
+  );
+  await page.reload();
+  await page.getByRole("button", { name: /^Fortsätt/ }).click();
+  await ready(page);
+  const after = await snapshot(page);
+  expect(after.worldId).toBe(before.worldId);
+  expect(after.link).toEqual(before.link);
+  expect(after.story.detective).toEqual(before.story.detective);
+  expect(distance(after.story.worldPosition!, stand)).toBeLessThan(1.0);
+}
+async function act(page: Page, item: WorldInteractable, card: EvidenceCard) {
+  if (item.requiresMagnifier && !(await snapshot(page)).story.magnifierEnabled)
+    await page.keyboard.press("f");
+  const selected = page.getByRole("button", { name: item.prompt, exact: true });
+  const next = page.getByRole("button", { name: "Nästa mål (Q)", exact: true });
+  await expect
+    .poll(async () => (await selected.isVisible()) || (await next.isVisible()), { timeout: 30000 })
+    .toBe(true);
+  let cycled = false;
+  if (!(await selected.isVisible())) {
+    const context = page.locator(".pig-context button").first();
+    const advance = async (keyboard: boolean) => {
+      const previous = await context.innerText();
+      if (keyboard) await page.keyboard.press("q");
+      else await next.click();
+      // Cycle command is consumed by a real frame. Wait for the displayed
+      // target change before issuing another command, even on software GL.
+      await expect.poll(() => context.innerText(), { timeout: 30000 }).not.toBe(previous);
+    };
+    await advance(true);
+    // Exercise both public routes, even if the first Q selected this target.
+    await advance(false);
+    for (let i = 0; i < 24 && !(await selected.isVisible()); i++) await advance(false);
+    cycled = true;
+  }
+  await expect(selected).toBeVisible({ timeout: 30000 });
+  if (cycled) await selected.click();
+  else await page.keyboard.press("e");
+  if (card.discovery.kind === "interview") {
+    const d = card.discovery;
+    const available = getAvailableInterviews(
+      campaign,
+      await progress(page),
+      d.sceneId,
+      d.npcId,
+    ).find((q) => q.evidenceIds.includes(card.id));
+    if (!available) throw Error(`Interview not publicly available for ${card.id}`);
+    await page.locator(`[data-interview-id="${available.id}"]`).click({ timeout: 30000 });
+    await expect
+      .poll(async () => (await progress(page)).evidenceIds, { timeout: 30000 })
+      .toContain(card.id);
+    await page.getByRole("button", { name: "Stäng", exact: true }).click();
+  } else
+    await expect
+      .poll(async () => (await progress(page)).evidenceIds, { timeout: 30000 })
+      .toContain(card.id);
+}
+async function gather(page: Page, bound: BoundTerrain, id: string) {
+  if ((await progress(page)).evidenceIds.includes(id)) return;
+  const card = campaign.evidence.find((c) => c.id === id);
+  if (!card) throw Error(`Unknown evidence ${id}`);
+  for (const pre of card.requires ?? []) await gather(page, bound, pre);
+  if (card.discovery.kind === "interview") {
+    const d = card.discovery;
+    const interview = campaign.interviews.find(
+      (q) => q.sceneId === d.sceneId && q.npcId === d.npcId && q.evidenceIds.includes(id),
+    );
+    for (const pre of interview?.requires ?? []) await gather(page, bound, pre);
+  }
+  const record = await snapshot(page),
+    { item, view } = itemFor(bound, record, card),
+    stand = safeStand(bound, record, item, view.worldScene.interactables);
+  if (horizontal(record.story.worldPosition!, stand) > 0.5) {
+    console.log(
+      "Pose-only checkpoint setup (actual validated terrain; no progress mutation)",
+      id,
+      stand,
+    );
+    await poseOnly(page, stand);
+  }
+  await act(page, item, card);
+}
+test("V4 real generated hub to Solgläntan via normal keyboard path, physical track requires magnifier", async ({
+  page,
+}, info) => {
+  test.setTimeout(900_000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const bound = await newGame(page, 20894);
+  const before = await snapshot(page);
+  const card = campaign.evidence.find((c) => c.id === "sol-hoofprints")!;
+  const { item, view } = itemFor(bound, before, card),
+    stand = safeStand(bound, before, item, view.worldScene.interactables);
+  await graphWalk(page, bound, item, view, stand);
+  expect(
+    horizontal((await snapshot(page)).story.worldPosition!, before.story.worldPosition!),
+  ).toBeGreaterThan(10);
+  expect(item.requiresMagnifier).toBe(true);
+  expect((await snapshot(page)).story.magnifierEnabled).toBe(false);
+  await page.keyboard.press("e");
+  await page.waitForTimeout(600);
+  expect((await progress(page)).evidenceIds).not.toContain(card.id);
+  await act(page, item, card);
+  await expectHudDisjoint(page, ".detective-conversation-preview", ".pig-context");
+  await expectHudTargets(page, ".pig-context button, .detective-conversation-preview button");
+  await page.screenshot({ path: info.outputPath("actual-generated-track.png") });
+  expect(errors).toEqual([]);
+});
+
+test("V4 all six stages using actual generated safe pose-only setup and normal clue/interview/deduction inputs", async ({
+  page,
+}, info) => {
+  test.setTimeout(1_200_000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const bound = await newGame(page),
+    identity = (await snapshot(page)).worldId;
+  for (const stage of campaign.stages) {
+    expect(getActiveStage(campaign, await progress(page))?.id).toBe(stage.id);
+    const answers = stage.questions.map((q) => ({
+      q,
+      proof: stage.id === "solglantan" ? (q.proofSets[2] ?? q.proofSets[0]) : q.proofSets[0],
+    }));
+    for (const { proof } of answers) for (const id of proof) await gather(page, bound, id);
+    const found = await progress(page);
+    for (const { proof } of answers)
+      for (const id of proof) expect(found.evidenceIds, `${stage.id}: ${id}`).toContain(id);
+    await page.getByRole("button", { name: /Anteckningsbok(en)?/, exact: true }).click();
+    await page.getByRole("button", { name: "Hypotes", exact: true }).click();
+    if (stage.id === "solglantan") {
+      await page.locator(`[data-option-id="${stage.questions[0].answerId}"]`).check();
+      await page.getByRole("button", { name: "Pröva hela hypotesen" }).click();
+      await expect(page.getByRole("dialog").getByRole("alert")).toContainText("Fler belägg behövs");
+      expect((await progress(page)).evidenceIds).toEqual(found.evidenceIds);
+    }
+    for (const { q, proof } of answers) {
+      await page.locator(`[data-question-id="${q.id}"]`).click();
+      await page.locator(`[data-option-id="${q.answerId}"]`).check();
+      for (const id of proof) await page.locator(`[data-evidence-id="${id}"]`).check();
+    }
+    await page.getByRole("button", { name: "Pröva hela hypotesen" }).click();
+    await expect
+      .poll(async () => (await progress(page)).completedStageIds, { timeout: 30000 })
+      .toContain(stage.id);
+    await page.screenshot({ path: info.outputPath(`${stage.id}-reveal.png`) });
+    await page.getByRole("button", { name: /Fortsätt utforska/i }).click();
+    expect((await snapshot(page)).worldId).toBe(identity);
+    console.log("Verified normal deduction", stage.id);
+  }
+  expect((await progress(page)).completedStageIds).toHaveLength(6);
+  expect(errors).toEqual([]);
+});

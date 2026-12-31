@@ -1,5 +1,7 @@
-import { useEffect, useRef, type PointerEvent } from "react";
+import { useLayoutEffect, useRef, type PointerEvent } from "react";
 import type { FlightInput, RocketPhase, RocketFlight } from "../domain/rocket/flight";
+import { GameButton, GameIcon, GamePanel } from "./art";
+import { DirectionPad, useButtonDirectionKeys, type ModeDirection } from "./modes";
 
 type Direction = "left" | "right" | "up" | "down";
 const keyDirection = (key: string): Direction | undefined =>
@@ -26,7 +28,9 @@ export const phaseLabel: Record<RocketPhase, string> = {
 export function useRocketInput(phase: RocketPhase | null) {
   const keys = useRef(new Set<string>());
   const touches = useRef(new Map<number, Direction>());
-  useEffect(() => {
+  const buttonKeys = useButtonDirectionKeys<Direction>();
+  // Own or release capture-phase keyboard input before the visible mode commits.
+  useLayoutEffect(() => {
     if (!phase) return;
     const down = (e: KeyboardEvent) => {
       if (keyDirection(e.key)) {
@@ -45,6 +49,7 @@ export function useRocketInput(phase: RocketPhase | null) {
     const clear = () => {
       keys.current.clear();
       touches.current.clear();
+      buttonKeys.clear();
     };
     clear();
     window.addEventListener("keydown", down, true);
@@ -58,10 +63,11 @@ export function useRocketInput(phase: RocketPhase | null) {
       document.removeEventListener("visibilitychange", clear);
       clear();
     };
-  }, [phase]);
+  }, [phase, buttonKeys]);
   const read = (): FlightInput => {
     const active = new Set([...keys.current].map(keyDirection));
     touches.current.forEach((direction) => active.add(direction));
+    buttonKeys.read().forEach((d) => active.add(d));
     return {
       horizontal: Number(active.has("right")) - Number(active.has("left")),
       vertical: Number(active.has("up")) - Number(active.has("down")),
@@ -75,7 +81,7 @@ export function useRocketInput(phase: RocketPhase | null) {
   const release = (event: PointerEvent<HTMLButtonElement>) => {
     touches.current.delete(event.pointerId);
   };
-  return { read, press, release };
+  return { read, press, release, buttonKeys };
 }
 
 export function RocketControls({
@@ -92,66 +98,97 @@ export function RocketControls({
   onExit: () => void;
 }) {
   const grounded = phase === "aboard" || phase === "landed";
-  const directions: readonly [Direction, string, string][] = [
-    ["up", "↑", "Högre"],
-    ["left", "←", "Vänster"],
-    ["down", "↓", "Lägre"],
-    ["right", "→", "Höger"],
+  const directions: readonly ModeDirection[] = [
+    { direction: "up", icon: "touch.direction.north", label: "Högre" },
+    { direction: "left", icon: "touch.direction.west", label: "Vänster" },
+    { direction: "down", icon: "touch.direction.south", label: "Lägre" },
+    { direction: "right", icon: "touch.direction.east", label: "Höger" },
   ];
   return (
-    <section className="rocket-controls" aria-label="Rymdraketens reglage">
-      <h2 aria-live="polite">{phaseLabel[phase]}</h2>
-      <p>
-        {phase === "orbit"
-          ? "Styr med piltangenterna, WASD eller knapparna. Du kan alltid åka hem."
-          : "Stjärngodis och fantasi! Ingen fara, raketen hittar hem."}
-      </p>
+    <section className="rocket-controls" aria-label="Rymdraketens reglage" data-phase={phase}>
+      <GamePanel motif="swallow" className="rocket-status-card">
+        <h2 aria-live="polite">
+          <GameIcon name="mode.rocket" size={28} />
+          {phaseLabel[phase]}
+        </h2>
+        <p>
+          {phase === "orbit"
+            ? "Styr med piltangenterna, WASD eller knapparna. Du kan alltid åka hem."
+            : "Stjärngodis och fantasi! Ingen fara, raketen hittar hem."}
+        </p>
+        {(phase === "launch" || phase === "return") && (
+          <p role="status">
+            <GameIcon name="status.loading" />
+            {phase === "launch" ? "Håll i hatten!" : "Landar på samma plats…"}
+          </p>
+        )}
+      </GamePanel>
       {grounded && (
-        <>
-          <button type="button" onClick={onLaunch}>
+        <div className="rocket-action-strip">
+          <GameButton variant="primary" icon="rocket.launch" onClick={onLaunch}>
             Starta!
-          </button>
-          <button type="button" onClick={onExit}>
+          </GameButton>
+          <GameButton icon="hud.context.exit" onClick={onExit}>
             Stig ur
-          </button>
-        </>
+          </GameButton>
+        </div>
       )}
       {phase === "orbit" && (
         <>
-          <div className="rocket-directions">
-            {directions.map(([direction, symbol, label]) => (
-              <button
-                type="button"
-                key={direction}
-                aria-label={label}
-                onPointerDown={(event) => input.press(direction, event)}
-                onPointerUp={input.release}
-                onPointerCancel={input.release}
-                onLostPointerCapture={input.release}
-              >
-                {symbol}
-              </button>
-            ))}
+          <DirectionPad
+            directions={directions}
+            label="Rymdraketens riktning"
+            className="rocket-directions"
+            onPointerDown={(direction, event) => {
+              if (direction !== "handbrake") input.press(direction, event);
+            }}
+            onPointerRelease={(_direction, event) => input.release(event)}
+            onKeyDown={(direction, event) => {
+              if (direction !== "handbrake") input.buttonKeys.press(direction, event);
+            }}
+            onKeyUp={(direction, event) => {
+              if (direction !== "handbrake") input.buttonKeys.release(direction, event);
+            }}
+            onBlur={(direction) => {
+              if (direction !== "handbrake") input.buttonKeys.blur(direction);
+            }}
+          />
+          <div className="rocket-action-strip">
+            <GameButton icon="rocket.return" onClick={onReturn}>
+              Åk hem
+            </GameButton>
           </div>
-          <button type="button" onClick={onReturn}>
-            Åk hem
-          </button>
         </>
-      )}
-      {(phase === "launch" || phase === "return") && (
-        <p role="status">{phase === "launch" ? "Håll i hatten!" : "Landar på samma plats…"}</p>
       )}
     </section>
   );
 }
 
 export function RocketInstruments({ flight }: { flight: RocketFlight }) {
+  const progressLabel = flight.phase === "return" ? "Återfärd" : "Startförlopp";
   return (
-    <div className="rocket-instruments" aria-label="Flygvärden">
-      <span>Höjd: {Math.round(flight.progress * 100)}%</span>
-      <span>Riktning: {Math.round(flight.turn * 100)}</span>
-      <span>Omlopp: {Math.round((flight.orbitAngle * 180) / Math.PI)}°</span>
-      <span>Rymdhöjd: {Math.round(flight.orbitHeight * 100)}</span>
-    </div>
+    <GamePanel
+      className="rocket-instruments game-instrument-panel"
+      motif="swallow"
+      aria-label="Flygvärden"
+    >
+      <span className="rocket-metric">
+        <GameIcon name="rocket.launch" size={18} />
+        {progressLabel}: {Math.round(flight.progress * 100)}%
+      </span>
+      <span className="rocket-metric">
+        <GameIcon name="rocket.steer" size={18} />
+        Riktning: {Math.round(flight.turn * 100)}
+      </span>
+      <span className="rocket-metric">
+        <GameIcon name="rocket.phase" size={18} />
+        Omlopp: {Math.round((flight.orbitAngle * 180) / Math.PI)}°
+      </span>
+      <span className="rocket-metric">
+        <GameIcon name="miner.depth" size={18} />
+        Rymdhöjd: {Math.round(flight.orbitHeight * 100)}
+      </span>
+      <small>Spelvärden</small>
+    </GamePanel>
   );
 }

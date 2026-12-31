@@ -1,11 +1,27 @@
-import { memo, useEffect, useMemo, useState, type ComponentProps } from "react";
+import type { TerrainReader } from "../../domain/world/terrainCollision";
+import {
+  memo,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ComponentProps,
+} from "react";
 import type {
   AssetManifestEntry,
   OpenWorldRenderView,
   WorldLandmark,
 } from "../../domain/world/types";
+import type { TerrainVisualCoverage } from "./terrain/visualTerrainCoverage";
+import {
+  landmarkGrounded,
+  regionGrounded,
+  noCoverageSubscription,
+  noCoverageSnapshot,
+} from "./terrain/visualSceneryGround";
 import { WorldAssetPlacements, WorldAssetFootpaths } from "./WorldAssetPlacements";
 import { DetectiveClueArtwork, hasLiteralClueArtwork } from "./clueArtwork/DetectiveClueArtwork";
+import { PlannedTerrainScenery } from "./PlannedTerrainScenery";
 import { WorldSceneGeometry } from "./WorldSceneGeometry";
 import {
   canonicalInteraction,
@@ -21,7 +37,9 @@ export interface OpenWorldSceneryProps extends Omit<
   "scene" | "interactables" | "excludedSceneryBounds"
 > {
   worldView: OpenWorldRenderView;
+  terrainVisualSupport?: TerrainVisualCoverage;
   assets: readonly AssetManifestEntry[];
+  terrainRead?: TerrainReader;
 }
 
 const FarRegionLandmarks = memo(function FarRegionLandmarks({
@@ -81,8 +99,21 @@ const FarRegionLandmarks = memo(function FarRegionLandmarks({
   );
 });
 
-export function OpenWorldScenery({ worldView, assets, ...shared }: OpenWorldSceneryProps) {
+export function OpenWorldScenery({
+  worldView,
+  assets,
+  terrainRead,
+  terrainVisualSupport,
+  ...shared
+}: OpenWorldSceneryProps) {
   const { worldScene, roadNavigationNodes, regions, reservedBounds, currentRegionId } = worldView;
+  const requiresCoverage = worldView.plannedTerrain !== undefined;
+  const coverage = requiresCoverage ? terrainVisualSupport : undefined;
+  const coverageVersion = useSyncExternalStore(
+    coverage?.subscribe ?? noCoverageSubscription,
+    coverage?.getSnapshot ?? noCoverageSnapshot,
+    noCoverageSnapshot,
+  );
   const { focusPosition, onInteractableClick } = shared;
   const ownedIds = useMemo(
     () =>
@@ -108,28 +139,62 @@ export function OpenWorldScenery({ worldView, assets, ...shared }: OpenWorldScen
   );
   return (
     <>
-      <WorldSceneGeometry
-        {...shared}
-        scene={roadScene}
-        interactables={roadScene.interactables.filter((item) => !ownedIds.has(item.id))}
-        excludedSceneryBounds={[...reservedBounds, ...worldView.placementReservedBounds]}
-        magnifierEnabled={false}
+      {worldView.plannedTerrain ? (
+        <PlannedTerrainScenery
+          worldView={worldView}
+          onInteractableClick={onInteractableClick}
+          coverage={coverage}
+          coverageVersion={coverageVersion}
+        />
+      ) : (
+        <WorldSceneGeometry
+          {...shared}
+          scene={roadScene}
+          interactables={roadScene.interactables.filter((item) => !ownedIds.has(item.id))}
+          excludedSceneryBounds={[...reservedBounds, ...worldView.placementReservedBounds]}
+          magnifierEnabled={false}
+        />
+      )}
+      <WorldAssetFootpaths
+        footpaths={worldView.footpaths}
+        terrainRead={terrainRead}
+        roadCells={worldView.plannedTerrain?.roadCells}
+        requireGrounded={requiresCoverage}
+        coverage={coverage}
+        coverageVersion={coverageVersion}
       />
-      <WorldAssetFootpaths footpaths={worldView.footpaths} />
       <WorldAssetPlacements
         worldView={worldView}
         assets={assets}
         focusPosition={focusPosition}
         onInteractableClick={onInteractableClick}
         clueArtwork={{ Component: DetectiveClueArtwork, hasArtwork: hasLiteralClueArtwork }}
+        requireGrounded={requiresCoverage}
+        coverage={coverage}
+        coverageVersion={coverageVersion}
       />
       {regions.map((region) => {
         const level = levels[region.id] ?? "unloaded";
-        if (level === "unloaded") return null;
+        if (level === "unloaded" || (requiresCoverage && !coverage)) return null;
+        const detailed =
+          level === "detail" && (!coverage || regionGrounded(coverage, region, coverageVersion));
+        const drawDetails =
+          detailed ||
+          (!requiresCoverage && level === "silhouette" && region.landmarks.length === 0);
+        const supportedLandmarks = coverage
+          ? region.landmarks.filter((landmark) =>
+              landmarkGrounded(coverage, region, landmark, coverageVersion),
+            )
+          : region.landmarks;
+        if (!drawDetails && supportedLandmarks.length === 0) return null;
         return (
-          <group key={region.id} position={[region.origin.x, region.origin.y, region.origin.z]}>
-            {level === "silhouette" && region.landmarks.length > 0 ? (
-              <FarRegionLandmarks landmarks={region.landmarks} />
+          <group
+            key={region.id}
+            position={[region.origin.x, region.origin.y, region.origin.z]}
+            rotation={[0, region.yaw ?? 0, 0]}
+          >
+            {!drawDetails ? (
+              <FarRegionLandmarks landmarks={supportedLandmarks} />
             ) : (
               <WorldSceneGeometry
                 {...shared}
@@ -137,17 +202,17 @@ export function OpenWorldScenery({ worldView, assets, ...shared }: OpenWorldScen
                 interactables={region.localScene.interactables.filter(
                   (item) => !ownedIds.has(item.id),
                 )}
-                focusPosition={worldToLocal(focusPosition, region.origin)}
+                focusPosition={worldToLocal(focusPosition, region.origin, region.yaw)}
                 hideStaticLabels={level === "silhouette" || shared.hideStaticLabels}
                 hideGenericLabels={level === "silhouette" || shared.hideGenericLabels}
                 magnifierEnabled={
-                  level === "detail" && region.id === currentRegionId && shared.magnifierEnabled
+                  detailed && region.id === currentRegionId && shared.magnifierEnabled
                 }
                 tulipCuddleActive={
-                  level === "detail" && region.id === "tulpanfarmen" && shared.tulipCuddleActive
+                  detailed && region.id === "tulpanfarmen" && shared.tulipCuddleActive
                 }
                 onInteractableClick={(local) => {
-                  if (level !== "detail") return;
+                  if (!detailed) return;
                   const canonical = canonicalInteraction(local, worldById);
                   if (canonical) onInteractableClick(canonical);
                 }}

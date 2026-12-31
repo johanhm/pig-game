@@ -1,3 +1,8 @@
+import type { BoundTerrain } from "../domain/world/terrainAuthority";
+import { selectPlannedOpenWorldView } from "./plannedOpenWorldView";
+import { composeActivityWorld } from "./activityWorldView";
+import { composeFarmVehicleWorld, availableFarmVehicleSite } from "./farmVehicleWorld";
+import { initialFarmVehicleSession } from "../domain/farmActivity/worldSession";
 import { selectOpenWorldView } from "./openWorldView";
 import { defaultGameState } from "./progression";
 import type { Vector3Like, WorldBounds } from "../domain/model";
@@ -120,7 +125,10 @@ export function buildAnimalWorldPlan(
   view: OpenWorldRenderView,
   assets: readonly AssetManifestEntry[],
   wildlifePatches: readonly WildlifeCellPatch[] = [],
+  authoredHabitats: readonly AnimalHabitat[] = starterAnimalHabitats,
 ): AnimalPopulationPlan {
+  if (view.plannedTerrain && authoredHabitats === starterAnimalHabitats)
+    throw Error("Generated habitat layout required");
   // Avoid accepting an unbounded generated catalog as a single active window.
   if (wildlifePatches.length > 128) throw new Error("Provide only local wildlife cell patches");
   const focus = animalPopulationPlanFocus(view.worldPosition);
@@ -129,14 +137,14 @@ export function buildAnimalWorldPlan(
     const w = view.worldScene.bounds;
     return b.minX >= w.minX && b.maxX <= w.maxX && b.minZ >= w.minZ && b.maxZ <= w.maxZ;
   };
-  const authored = starterAnimalHabitats.filter(nearby);
+  const authored = authoredHabitats.filter(nearby);
   const generated = wildlifePatches.flatMap((patch) => {
     const habitat = makeSeededWildlifeHabitat(seed, patch);
     if (
       !habitat ||
       !nearby(habitat) ||
       !withinWorld(habitat.bounds) ||
-      starterAnimalHabitats.some((h) => overlapsArea(h.bounds, habitat.bounds)) ||
+      authoredHabitats.some((h) => overlapsArea(h.bounds, habitat.bounds)) ||
       view.reservedBounds.some((b) => boundsOverlap(b, habitat.bounds))
     )
       return [];
@@ -151,7 +159,7 @@ export function buildAnimalWorldPlan(
     .slice(0, maxNearbyHabitats);
   return buildAnimalPopulationPlan(seed, habitats, [
     ...animalWorldObstacles(view, assets),
-    ...canonicalHabitatObstacles(view, habitats),
+    ...(view.plannedTerrain ? [] : canonicalHabitatObstacles(view, habitats)),
   ]);
 }
 
@@ -164,5 +172,47 @@ export function animalPlanForChunk(
 ) {
   const focus = animalPopulationPlanFocus(position);
   const view = selectOpenWorldView({ ...defaultGameState, unlockedCaseIds }, focus, null, stageId);
-  return buildAnimalWorldPlan("pig-game-starter-v1", view, assets);
+  const farmView = composeFarmVehicleWorld(
+    view,
+    initialFarmVehicleSession(availableFarmVehicleSite),
+  );
+  const composed = composeActivityWorld(farmView, farmView.worldScene, null).worldView;
+  return buildAnimalWorldPlan("pig-game-starter-v1", composed, assets);
+}
+
+/** Cache-friendly canonical generated ecology per stable owner chunk. Native
+ * terrain grade and facility transforms are actual, not live render overlays. */
+export function plannedAnimalPlanForChunk(
+  bound: BoundTerrain,
+  position: Vector3Like,
+  assets: readonly AssetManifestEntry[],
+  stageId: string | null,
+  unlockedCaseIds: string[],
+) {
+  const focus = animalPopulationPlanFocus(position);
+  const generated = selectPlannedOpenWorldView(
+    { ...defaultGameState, unlockedCaseIds },
+    bound,
+    focus,
+    null,
+    stageId,
+  );
+  const farmView = composeFarmVehicleWorld(
+    generated.view,
+    initialFarmVehicleSession(generated.farmVehicle.site),
+    generated.farmVehicle,
+  );
+  const composed = composeActivityWorld(
+    farmView,
+    farmView.worldScene,
+    null,
+    generated.activities,
+  ).worldView;
+  return buildAnimalWorldPlan(
+    String(bound.authority.identity.seed),
+    composed,
+    assets,
+    [],
+    generated.habitats,
+  );
 }

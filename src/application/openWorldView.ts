@@ -1,3 +1,5 @@
+import { activityReservations } from "../content/activities/worldLocations";
+import { farmVehicleReservation } from "./farmVehicleWorld";
 import {
   rocketDock,
   rocketInteractionId,
@@ -150,7 +152,11 @@ export function selectOpenWorldView(
       const center = { x, y, z };
       return roadBounds(center, center, 2);
     });
-  placementReservedBounds.push(roadBounds(rocketDock.position, rocketDock.position, 2.1));
+  placementReservedBounds.push(
+    roadBounds(rocketDock.position, rocketDock.position, 2.1),
+    ...activityReservations,
+    farmVehicleReservation,
+  );
   const proceduralExclusions = [...reservedBounds, ...placementReservedBounds];
   const currentRegionId = regionAtWorldPosition(authoredRegions, worldPosition, previousRegionId);
   const oldWindow = buildInfiniteOverworldScene(base, worldPosition, state.unlockedCaseIds);

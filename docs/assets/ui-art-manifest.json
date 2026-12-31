@@ -1,0 +1,2593 @@
+{
+  "schemaVersion": 1,
+  "specification": "docs/design/ui-design-specification.md §17",
+  "license": "LicenseRef-ProjectOriginal",
+  "iconRuntime": "src/ui/art/GameIcon.tsx",
+  "artStatus": "Visual primitives and original symbols are implemented; live modes, map data, and wiring are owned by application integration. No asset implies an unavailable gameplay feature.",
+  "assets": [
+    {
+      "assetId": "ui.title.wordmark",
+      "visualBrief": "“Find the Önki” letterforms engraved into a simple curved brass farm nameplate; small curled pig tail flourish at right, not competing with text; Falu-red carved accent underline",
+      "plannedSize": "SVG 640×180, horizontal, transparent; live title text equivalent",
+      "states": "A, high contrast, no animated text",
+      "implementation": {
+        "kind": "original-art",
+        "source": "src/ui/art/GameWordmark.tsx"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.title.countryside",
+      "visualBrief": "Original stylized widescreen scene: birch and pine, red barn, curving gravel road toward distant hills, tiny playful pink pig silhouette, warm early evening light. Composition empty center/top for menu, no UI text baked in. Match actual world palette and authored character proportions, do not misrepresent map.",
+      "plannedSize": "WebP 1920×1080 optional 1280×720 and portrait 1080×1920 crop; use art generator only for illustration, not UI",
+      "states": "A, CSS fallback green gradient, no network fetch",
+      "implementation": {
+        "kind": "original-art",
+        "source": "src/ui/art/GameTitleBackdrop.tsx"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.title.menu-plaque",
+      "visualBrief": "dark spruce carved sign, shallow bevel, subtle corner pin and one Falu-red accent rule; restrained silhouette, no fake 3D deep emboss",
+      "plannedSize": "CSS/SVG nine-slice corners 24×24, responsive",
+      "states": "P, main menu text contrast",
+      "implementation": {
+        "kind": "style-primitive",
+        "source": "src/ui/art/game-art.css",
+        "selector": ".game-panel--modal"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.panel.hud",
+      "visualBrief": "matte dark woven fabric, thin brass-rim corner; no ornamental shading behind digits",
+      "plannedSize": "CSS 8px radius, variable rectangle",
+      "states": "P, opaque enough",
+      "implementation": {
+        "kind": "style-primitive",
+        "source": "src/ui/art/game-art.css",
+        "selector": ".game-panel--hud"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.panel.modal",
+      "visualBrief": "deep spruce outer frame, warm inner paper or dark content (as selected template); original two small rivet accents only on large panels",
+      "plannedSize": "CSS/SVG corner atlas 32×32",
+      "states": "M, fit safe-area",
+      "implementation": {
+        "kind": "style-primitive",
+        "source": "src/ui/art/game-art.css",
+        "selector": ".game-panel--modal"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.panel.paper",
+      "visualBrief": "cream notebook paper, subtle outer edge and short shadow; optional fine horizontal margin line away from content",
+      "plannedSize": "CSS/SVG 24px corner, scalable",
+      "states": "M, ink contrast",
+      "implementation": {
+        "kind": "style-primitive",
+        "source": "src/ui/art/game-art.css",
+        "selector": ".game-panel--paper"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.panel.divider",
+      "visualBrief": "brass/brown 1px line with tiny engraved center diamond only for chapter headers",
+      "plannedSize": "SVG/CSS scalable 120×8",
+      "states": "P, decorative aria-hidden",
+      "implementation": {
+        "kind": "style-primitive",
+        "source": "src/ui/art/game-art.css",
+        "selector": ".game-divider"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.button.primary",
+      "visualBrief": "warm brass rectangular nameplate, shaved corners, deep ink text and pressed inset",
+      "plannedSize": "CSS, 44–52px high, variable width",
+      "states": "S",
+      "implementation": {
+        "kind": "style-primitive",
+        "source": "src/ui/art/game-art.css",
+        "selector": ".game-button--primary"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.button.secondary",
+      "visualBrief": "spruce cloth inset, brass-shadow edge, ivory label",
+      "plannedSize": "CSS, 44–52px high",
+      "states": "S",
+      "implementation": {
+        "kind": "style-primitive",
+        "source": "src/ui/art/game-art.css",
+        "selector": ".game-button--secondary"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.button.icon",
+      "visualBrief": "square 44–48px recessed bezel, icon centered 24–28px, visible selected ring and tooltip",
+      "plannedSize": "CSS/SVG variable",
+      "states": "S, label equivalent",
+      "implementation": {
+        "kind": "style-primitive",
+        "source": "src/ui/art/game-art.css",
+        "selector": ".game-button--icon"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.menu.close",
+      "visualBrief": "original rounded ×, two diagonal brass strokes, clear over dark/paper",
+      "plannedSize": "SVG 24×24 in 44px target",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/menuIcons.ts",
+        "name": "menu.close",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.menu.back",
+      "visualBrief": "left arrow with short curved return hook, not chevron-only icon",
+      "plannedSize": "SVG 24×24",
+      "states": "S; label Tillbaka",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/menuIcons.ts",
+        "name": "menu.back",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.menu.resume",
+      "visualBrief": "filled play triangle with clipped corner inside single engraved ring",
+      "plannedSize": "SVG 24×24",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/menuIcons.ts",
+        "name": "menu.resume",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.menu.new",
+      "visualBrief": "sprout and page with plus notch, distinguishes new world from resume",
+      "plannedSize": "SVG 24×24",
+      "states": "S; action confirm",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/menuIcons.ts",
+        "name": "menu.new",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.menu.continue",
+      "visualBrief": "tiny footpath curving forward into sun circle, not duplicate play icon",
+      "plannedSize": "SVG 24×24",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/menuIcons.ts",
+        "name": "menu.continue",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.menu.pause",
+      "visualBrief": "two balanced vertical bars inside brass circular edge",
+      "plannedSize": "SVG 24×24",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/menuIcons.ts",
+        "name": "menu.pause",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.menu.settings",
+      "visualBrief": "eight simple gear teeth and central circle, true settings silhouette",
+      "plannedSize": "SVG 24×24",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/menuIcons.ts",
+        "name": "menu.settings",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.menu.controls",
+      "visualBrief": "gamepad outline with cross and two circles, not brand shape",
+      "plannedSize": "SVG 28×24",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/menuIcons.ts",
+        "name": "menu.controls",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.menu.fullscreen.enter",
+      "visualBrief": "four outward right-angle brackets, clean and clear",
+      "plannedSize": "SVG 24×24",
+      "states": "S, true support",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/menuIcons.ts",
+        "name": "menu.fullscreen.enter",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.menu.fullscreen.exit",
+      "visualBrief": "four inward right-angle brackets pointed toward center",
+      "plannedSize": "SVG 24×24",
+      "states": "S, actual state",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/menuIcons.ts",
+        "name": "menu.fullscreen.exit",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.menu.sound.on",
+      "visualBrief": "speaker trapezium and two curved wave lines",
+      "plannedSize": "SVG 24×24",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/menuIcons.ts",
+        "name": "menu.sound.on",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.menu.sound.off",
+      "visualBrief": "same speaker plus diagonal slash, not red alone",
+      "plannedSize": "SVG 24×24",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/menuIcons.ts",
+        "name": "menu.sound.off",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.menu.music",
+      "visualBrief": "single eighth note and short stave stroke, original",
+      "plannedSize": "SVG 24×24",
+      "states": "S only if mixer supports",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/menuIcons.ts",
+        "name": "menu.music",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.menu.effects",
+      "visualBrief": "small bell with two impact rays, no musical note",
+      "plannedSize": "SVG 24×24",
+      "states": "S only if supported",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/menuIcons.ts",
+        "name": "menu.effects",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.menu.accessibility",
+      "visualBrief": "upright human simple silhouette with arm spread inside ring",
+      "plannedSize": "SVG 24×24",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/menuIcons.ts",
+        "name": "menu.accessibility",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.menu.textsize",
+      "visualBrief": "large A and small A with size arrow",
+      "plannedSize": "SVG 26×24",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/menuIcons.ts",
+        "name": "menu.textsize",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.menu.motion",
+      "visualBrief": "gentle curved wave and pause mark",
+      "plannedSize": "SVG 26×24",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/menuIcons.ts",
+        "name": "menu.motion",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.menu.returntitle",
+      "visualBrief": "house roof/door and return arrow; different from restart",
+      "plannedSize": "SVG 24×24",
+      "states": "S confirm if loss",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/menuIcons.ts",
+        "name": "menu.returntitle",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.menu.restart",
+      "visualBrief": "circular arrow around a seed dot, explicit label",
+      "plannedSize": "SVG 24×24",
+      "states": "S confirmation",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/menuIcons.ts",
+        "name": "menu.restart",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.menu.seed",
+      "visualBrief": "seed shape with tiny spruce sprout and number tag corner",
+      "plannedSize": "SVG 28×28",
+      "states": "S, actual seed text",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/menuIcons.ts",
+        "name": "menu.seed",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.menu.randomseed",
+      "visualBrief": "two original wooden dice with rounded pip markings, not gambling decoration",
+      "plannedSize": "SVG 28×24",
+      "states": "S, only randomize seed",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/menuIcons.ts",
+        "name": "menu.randomseed",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.menu.worldload",
+      "visualBrief": "old brass lantern flame, subtle light radiating, no fake percentage",
+      "plannedSize": "SVG 40×40; animation CSS optional",
+      "states": "P, reduced motion static",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/menuIcons.ts",
+        "name": "menu.worldload",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.menu.worlderror",
+      "visualBrief": "lantern with exclamation tag (not broken world scare)",
+      "plannedSize": "SVG 36×36",
+      "states": "P, actual error text",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/menuIcons.ts",
+        "name": "menu.worlderror",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.character.johan",
+      "visualBrief": "existing approved Johan art, orange work jacket and navigation cap; preserve identity",
+      "plannedSize": "existing portrait/3D render, WebP/PNG 512×512 alpha or 1:1 square crop; small HUD 64×64 variant",
+      "states": "A + S on selection, no invented attributes",
+      "implementation": {
+        "kind": "existing-project-art",
+        "source": "src/ui/GameArt.tsx"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.character.jennie",
+      "visualBrief": "Jennie approved face/blue tailored clothes, distinct pose",
+      "plannedSize": "same dimensions/reuse",
+      "states": "A + S",
+      "implementation": {
+        "kind": "existing-project-art",
+        "source": "public/portraits/jennie-player.svg"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.character.hamna",
+      "visualBrief": "Hamna approved star forehead and rainbow-eye detail, bright blue/gold wardrobe",
+      "plannedSize": "same dimensions/reuse",
+      "states": "A + S",
+      "implementation": {
+        "kind": "existing-project-art",
+        "source": "src/ui/GameArt.tsx"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.character.henny",
+      "visualBrief": "white hen with articulated feather wings and red comb, friendly pose",
+      "plannedSize": "same dimensions/reuse",
+      "states": "A + S",
+      "implementation": {
+        "kind": "existing-project-art",
+        "source": "src/ui/GameArt.tsx"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.character.stella",
+      "visualBrief": "unicorn with golden horn, rainbow mane and pink hooves, original pony silhouette",
+      "plannedSize": "same dimensions/reuse",
+      "states": "A + S",
+      "implementation": {
+        "kind": "existing-project-art",
+        "source": "src/ui/GameArt.tsx"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.character.ture",
+      "visualBrief": "green friendly rex silhouette, visible tooth/jaw/claws not threatening",
+      "plannedSize": "same dimensions/reuse",
+      "states": "A + S",
+      "implementation": {
+        "kind": "existing-project-art",
+        "source": "src/ui/GameArt.tsx"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.character.frame",
+      "visualBrief": "single thin brass frame over portrait; selected top corner check and name below; inactive dark frame, focus ring independent",
+      "plannedSize": "SVG/CSS 1:1, 120–170px desktop / 88–120 mobile cards",
+      "states": "S, name/role text",
+      "implementation": {
+        "kind": "style-primitive",
+        "source": "src/ui/art/game-art.css",
+        "selector": ".game-character-frame"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.character.preview",
+      "visualBrief": "actual current runtime model turntable or existing approved high-res portrait, neutral sage floor, no fabricated model not shipped",
+      "plannedSize": "3D render or existing bitmap 768×768",
+      "states": "A; no extra idle rendering during active game",
+      "implementation": {
+        "kind": "existing-project-art",
+        "source": "src/ui/GameArt.tsx"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.npc.portrait.*",
+      "visualBrief": "existing approved distinct named NPC portraits (Marta, Rune, Kim, Berta, Stig, Lollo, Ulla, Per, Signe), matching clothing, full player portrait references only as existing",
+      "plannedSize": "existing 1:1 512×512, HUD 64–96",
+      "states": "A, speaker name live and accessible",
+      "implementation": {
+        "kind": "existing-project-art",
+        "source": "public/portraits/"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.story.onki",
+      "visualBrief": "approved Önki pig artwork, rosy pig with curled tail and friendly eyes; discovery celebration pose",
+      "plannedSize": "existing original illustration 768×768 alpha",
+      "states": "A",
+      "implementation": {
+        "kind": "existing-project-art",
+        "source": "src/ui/GameArt.tsx"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.story.finale",
+      "visualBrief": "all-known farms and Önki safe at home, warm evening scene, no spoilers before completion; existing story art if suitable",
+      "plannedSize": "original WebP 1280×720 backdrop",
+      "states": "A, actual solved stats live",
+      "implementation": {
+        "kind": "existing-project-art",
+        "source": "src/ui/screens/FinaleScreen.tsx"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.story.toilet",
+      "visualBrief": "original little wooden Swedish outhouse sign, humorous not humiliating, no graphic content",
+      "plannedSize": "SVG/bitmap 256×256",
+      "states": "A, real continue button",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/statusIcons.ts",
+        "name": "story.toilet",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.story.discovery",
+      "visualBrief": "original magnifier catching a tiny brass glint, not confetti explosion",
+      "plannedSize": "SVG 48×48; CSS short fade",
+      "states": "P, actual evidence text",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/statusIcons.ts",
+        "name": "story.discovery",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.hud.location",
+      "visualBrief": "tiny red barn roof, white timber cross-window, no generic location emoji",
+      "plannedSize": "SVG 24×24",
+      "states": "P, actual location label",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/hudIcons.ts",
+        "name": "hud.location",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.hud.objective",
+      "visualBrief": "folded paper ribbon with small brass pin",
+      "plannedSize": "SVG 24×24",
+      "states": "P, current objective text",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/hudIcons.ts",
+        "name": "hud.objective",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.hud.objective.complete",
+      "visualBrief": "paper ribbon with embossed check, not green alone",
+      "plannedSize": "SVG 24×24",
+      "states": "P confirmed",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/hudIcons.ts",
+        "name": "hud.objective.complete",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.hud.compass.bezel",
+      "visualBrief": "thin antique brass rounded frame, engraved tick track",
+      "plannedSize": "SVG/CSS 320×42, scalable",
+      "states": "G, true heading",
+      "implementation": {
+        "kind": "style-primitive",
+        "source": "src/ui/art/game-art.css",
+        "selector": ".game-compass"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.hud.compass.needle",
+      "visualBrief": "slim two-sided brass/ivory pointer, tiny dark tail, centered marker",
+      "plannedSize": "SVG 16×28",
+      "states": "G, true heading",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/hudIcons.ts",
+        "name": "hud.compass.needle",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.hud.compass.cardinals",
+      "visualBrief": "live text N Ö S V, cardinal tick major, minor short; no raster text",
+      "plannedSize": "CSS/SVG 320×40",
+      "states": "G, accessible direction",
+      "implementation": {
+        "kind": "generated-from-authoritative-state",
+        "owner": "map/compass integration; never mock data"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.hud.compass.target",
+      "visualBrief": "small hollow diamond with center dot, warm brass; only known goal",
+      "plannedSize": "SVG 14×14",
+      "states": "G true target",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/hudIcons.ts",
+        "name": "hud.compass.target",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.hud.map.frame",
+      "visualBrief": "rounded wood/brass edge, inner parchment backing, two fine rivet points",
+      "plannedSize": "CSS/SVG variable square",
+      "states": "P/G",
+      "implementation": {
+        "kind": "style-primitive",
+        "source": "src/ui/art/game-art.css",
+        "selector": ".game-map-frame"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.hud.map.player",
+      "visualBrief": "pointed dark-spruce arrow with ivory outline, heading tip",
+      "plannedSize": "SVG 20×20",
+      "states": "G",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/hudIcons.ts",
+        "name": "hud.map.player",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.hud.map.farm",
+      "visualBrief": "tiny roof+window silhouette, known farm label",
+      "plannedSize": "SVG 16×16",
+      "states": "G",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/hudIcons.ts",
+        "name": "hud.map.farm",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.hud.map.hub",
+      "visualBrief": "crossroads with small signpost and ring",
+      "plannedSize": "SVG 16×16",
+      "states": "G",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/hudIcons.ts",
+        "name": "hud.map.hub",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.hud.map.road",
+      "visualBrief": "twin thin tan lines or solid path trace at low scale, true route data",
+      "plannedSize": "generated SVG/pixels",
+      "states": "G",
+      "implementation": {
+        "kind": "generated-from-authoritative-state",
+        "owner": "map/compass integration; never mock data"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.hud.map.water",
+      "visualBrief": "subdued blue actual water shape, contour, no fake water patches",
+      "plannedSize": "G actual map",
+      "states": "G",
+      "implementation": {
+        "kind": "generated-from-authoritative-state",
+        "owner": "map/compass integration; never mock data"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.hud.map.unknown",
+      "visualBrief": "diagonal dark gray-green hatch; “Ej utforskat” legend",
+      "plannedSize": "SVG pattern 8×8 tile",
+      "states": "G truth",
+      "implementation": {
+        "kind": "generated-from-authoritative-state",
+        "owner": "map/compass integration; never mock data"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.hud.map.cave",
+      "visualBrief": "dotted discovered tunnel path, depth legend separate from scan field",
+      "plannedSize": "G generated only actual visited data",
+      "states": "G",
+      "implementation": {
+        "kind": "generated-from-authoritative-state",
+        "owner": "map/compass integration; never mock data"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.hud.map.recenter",
+      "visualBrief": "target ring with four short crosshair ticks and central dot",
+      "plannedSize": "SVG 24×24",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/hudIcons.ts",
+        "name": "hud.map.recenter",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.hud.map.zoomplus",
+      "visualBrief": "magnifier outline with plus, distinct from tool magnifier",
+      "plannedSize": "SVG 24×24",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/hudIcons.ts",
+        "name": "hud.map.zoomplus",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.hud.map.zoomminus",
+      "visualBrief": "magnifier outline with minus",
+      "plannedSize": "SVG 24×24",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/hudIcons.ts",
+        "name": "hud.map.zoomminus",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.hud.map",
+      "visualBrief": "folded paper map with winding line and pinpoint, no protected map art",
+      "plannedSize": "SVG 28×28",
+      "states": "S if supported",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/hudIcons.ts",
+        "name": "hud.map",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.hud.context.tag",
+      "visualBrief": "dark stitched-tag rounded rectangle, brass keycap, live action phrase",
+      "plannedSize": "CSS responsive 44–46 high",
+      "states": "S, actionable reach only",
+      "implementation": {
+        "kind": "style-primitive",
+        "source": "src/ui/art/game-art.css",
+        "selector": ".game-context-tag"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.hud.context.interact",
+      "visualBrief": "open hand approaching small circle, simple silhouette",
+      "plannedSize": "SVG 24×24",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/hudIcons.ts",
+        "name": "hud.context.interact",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.hud.context.talk",
+      "visualBrief": "two speech bubbles offset, one small tail",
+      "plannedSize": "SVG 24×24",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/hudIcons.ts",
+        "name": "hud.context.talk",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.hud.context.enter",
+      "visualBrief": "open door frame with entering arrow",
+      "plannedSize": "SVG 24×24",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/hudIcons.ts",
+        "name": "hud.context.enter",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.hud.context.exit",
+      "visualBrief": "outward door arrow",
+      "plannedSize": "SVG 24×24",
+      "states": "S safe exit only",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/hudIcons.ts",
+        "name": "hud.context.exit",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.hud.context.inspect",
+      "visualBrief": "magnifier with tiny dot in lens, clear inspect",
+      "plannedSize": "SVG 24×24",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/hudIcons.ts",
+        "name": "hud.context.inspect",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.hud.context.collect",
+      "visualBrief": "curved hand/pouch with downward leaf or pebble, no generic plus",
+      "plannedSize": "SVG 24×24",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/hudIcons.ts",
+        "name": "hud.context.collect",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.hud.marker",
+      "visualBrief": "hollow ivory diamond with dark outline and tiny central dot, vertical tether",
+      "plannedSize": "original SVG/depth-aware world marker",
+      "states": "G, actual reach/visibility",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/hudIcons.ts",
+        "name": "hud.marker",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.hud.marker.unready",
+      "visualBrief": "dashed diamond plus question symbol",
+      "plannedSize": "SVG 18×18",
+      "states": "P/G, unready not clickable false positive",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/hudIcons.ts",
+        "name": "hud.marker.unready",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.detective.notebook",
+      "visualBrief": "pocket fieldbook closed, cream pages with brass clasp and tiny red pencil",
+      "plannedSize": "original SVG 32×32",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/detectiveIcons.ts",
+        "name": "detective.notebook",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.detective.cover",
+      "visualBrief": "dark green leather/fabric notebook cover, small embossed magnifier and title area; no fake aged stain behind text",
+      "plannedSize": "CSS/SVG 800×600 scalable backdrop or corners",
+      "states": "M",
+      "implementation": {
+        "kind": "style-primitive",
+        "source": "src/ui/art/game-art.css",
+        "selector": ".game-panel[data-game-motif=owl]"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.detective.pages",
+      "visualBrief": "warm cream inner page, fine paper edge/spine, margin ruled only at exterior, live text",
+      "plannedSize": "CSS 100%",
+      "states": "M",
+      "implementation": {
+        "kind": "style-primitive",
+        "source": "src/ui/art/game-art.css",
+        "selector": ".game-notebook-pages"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.detective.tab.mission",
+      "visualBrief": "folded paper ribbon/briefcase symbol",
+      "plannedSize": "SVG 22×22",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/detectiveIcons.ts",
+        "name": "detective.tab.mission",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.detective.tab.evidence",
+      "visualBrief": "pinned evidence card with magnifier",
+      "plannedSize": "SVG 22×22",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/detectiveIcons.ts",
+        "name": "detective.tab.evidence",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.detective.tab.people",
+      "visualBrief": "two original human silhouette busts",
+      "plannedSize": "SVG 22×22",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/detectiveIcons.ts",
+        "name": "detective.tab.people",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.detective.tab.deductions",
+      "visualBrief": "three connected nodes forming a triangle, one small check",
+      "plannedSize": "SVG 22×22",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/detectiveIcons.ts",
+        "name": "detective.tab.deductions",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.detective.evidence.card",
+      "visualBrief": "clipped paper field note frame, tiny brass pin upper-left, no fake photo",
+      "plannedSize": "CSS variable rectangle",
+      "states": "S/P real evidence text/source",
+      "implementation": {
+        "kind": "style-primitive",
+        "source": "src/ui/art/game-art.css",
+        "selector": ".game-panel--paper"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.detective.evidence.physical",
+      "visualBrief": "outlined footprint over small earth stripe, corpus/category not spoiler",
+      "plannedSize": "SVG 24×24",
+      "states": "P",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/detectiveIcons.ts",
+        "name": "detective.evidence.physical",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.detective.evidence.statement",
+      "visualBrief": "small folded note with speech line",
+      "plannedSize": "SVG 24×24",
+      "states": "P",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/detectiveIcons.ts",
+        "name": "detective.evidence.statement",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.detective.evidence.document",
+      "visualBrief": "page with corner folded and three engraved lines",
+      "plannedSize": "SVG 24×24",
+      "states": "P",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/detectiveIcons.ts",
+        "name": "detective.evidence.document",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.detective.evidence.photo",
+      "visualBrief": "photograph outline with simple sky/hill silhouette; actual clue art displayed when found",
+      "plannedSize": "SVG 24×24",
+      "states": "P",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/detectiveIcons.ts",
+        "name": "detective.evidence.photo",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.detective.evidence.timeline",
+      "visualBrief": "three dots along horizontal line with time mark",
+      "plannedSize": "SVG 24×24",
+      "states": "P",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/detectiveIcons.ts",
+        "name": "detective.evidence.timeline",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.detective.evidence.observation",
+      "visualBrief": "eye with tiny ring overlay; not alarming",
+      "plannedSize": "SVG 24×24",
+      "states": "P",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/detectiveIcons.ts",
+        "name": "detective.evidence.observation",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.detective.interview.question",
+      "visualBrief": "speech bubble with clear question mark",
+      "plannedSize": "SVG 24×24",
+      "states": "S actual option",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/detectiveIcons.ts",
+        "name": "detective.interview.question",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.detective.hint",
+      "visualBrief": "lantern bulb/flame above note, amber hint",
+      "plannedSize": "SVG 24×24",
+      "states": "S, existing hint rules",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/detectiveIcons.ts",
+        "name": "detective.hint",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.detective.deduction.link",
+      "visualBrief": "two interlocking paperclips or connected nodes, accessible selection state",
+      "plannedSize": "SVG 24×24",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/detectiveIcons.ts",
+        "name": "detective.deduction.link",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.detective.deduction.submit",
+      "visualBrief": "sealed envelope with brass check seal",
+      "plannedSize": "SVG 24×24",
+      "states": "S, actual domain submission",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/detectiveIcons.ts",
+        "name": "detective.deduction.submit",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.detective.deduction.review",
+      "visualBrief": "note with small dashed question circle",
+      "plannedSize": "SVG 24×24",
+      "states": "P, invalid/needs review",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/detectiveIcons.ts",
+        "name": "detective.deduction.review",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.detective.conversation.frame",
+      "visualBrief": "dark cloth lower-center card, narrow portrait frame left, cream speaker name; text on very dark/paper surface",
+      "plannedSize": "CSS 720×200 max",
+      "states": "M/P",
+      "implementation": {
+        "kind": "style-primitive",
+        "source": "src/ui/art/game-art.css",
+        "selector": ".game-panel--modal"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.detective.subtitle",
+      "visualBrief": "subtle dark opaque background, centered live ivory text, no decorative border",
+      "plannedSize": "CSS 16–18px",
+      "states": "P accessibility",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/detectiveIcons.ts",
+        "name": "detective.subtitle",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.detective.transcript",
+      "visualBrief": "stack of two conversation notes, bottom corner open",
+      "plannedSize": "SVG 24×24",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/detectiveIcons.ts",
+        "name": "detective.transcript",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.detective.search",
+      "visualBrief": "slim magnifier plus text field, conventional recognizable",
+      "plannedSize": "SVG 20×20",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/detectiveIcons.ts",
+        "name": "detective.search",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.detective.case.done",
+      "visualBrief": "small neat brass rosette with check, not a trophy if no trophy granted",
+      "plannedSize": "SVG 26×26",
+      "states": "P real solved state",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/detectiveIcons.ts",
+        "name": "detective.case.done",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.toolbelt.frame",
+      "visualBrief": "horizontal woven dark belt, shallow leather slots outlined in dull brass, rounded squared corners, no unnecessary stitches per slot",
+      "plannedSize": "CSS/SVG 332×76 desktop, mobile variable",
+      "states": "P/selected",
+      "implementation": {
+        "kind": "style-primitive",
+        "source": "src/ui/art/game-art.css",
+        "selector": ".game-toolbelt"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.tool.hand",
+      "visualBrief": "mittened open hand silhouette in warm beige, thumb distinct",
+      "plannedSize": "SVG 32×32",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/toolIcons.ts",
+        "name": "tool.hand",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.tool.magnifier",
+      "visualBrief": "circular bright brass lens rim, blue-green lens accent, dark tapered wood handle",
+      "plannedSize": "SVG 32×32",
+      "states": "S active ring; F preserved",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/toolIcons.ts",
+        "name": "tool.magnifier",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.tool.shovel",
+      "visualBrief": "small green-painted garden spade, D-handle wood, rounded metal scoop",
+      "plannedSize": "SVG 32×32",
+      "states": "S actual tool",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/toolIcons.ts",
+        "name": "tool.shovel",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.tool.pickaxe",
+      "visualBrief": "toy/mining pickaxe with brushed-metal curved head, short brown handle, no weapon styling",
+      "plannedSize": "SVG 32×32",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/toolIcons.ts",
+        "name": "tool.pickaxe",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.tool.build",
+      "visualBrief": "carpenter's small hammer and timber block, clear noncombat construction symbol",
+      "plannedSize": "SVG 32×32",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/toolIcons.ts",
+        "name": "tool.build",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.tool.lock",
+      "visualBrief": "small padlock outline and explanatory label",
+      "plannedSize": "SVG 14×14 badge",
+      "states": "P unavailable only if real locked state",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/toolIcons.ts",
+        "name": "tool.lock",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.tool.keycap",
+      "visualBrief": "bordered ivory/dark keycap with live number/letter",
+      "plannedSize": "CSS 18–24 square",
+      "states": "P device aware",
+      "implementation": {
+        "kind": "style-primitive",
+        "source": "src/ui/art/game-art.css",
+        "selector": ".game-keycap"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.inventory.pouch",
+      "visualBrief": "small leather farm pouch with tied drawstring and brass tag, original",
+      "plannedSize": "SVG 32×32",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/toolIcons.ts",
+        "name": "inventory.pouch",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.resource.soil",
+      "visualBrief": "warm brown earthy clod with distinct uneven silhouette and tiny grain marks",
+      "plannedSize": "SVG 32×32",
+      "states": "P live count",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/toolIcons.ts",
+        "name": "resource.soil",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.resource.stone",
+      "visualBrief": "cool-gray irregular granite fragment with three angled planes",
+      "plannedSize": "SVG 32×32",
+      "states": "P live count",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/toolIcons.ts",
+        "name": "resource.stone",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.resource.wood",
+      "visualBrief": "two small cut spruce logs, end-grain concentric circles",
+      "plannedSize": "SVG 32×32",
+      "states": "P live count",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/toolIcons.ts",
+        "name": "resource.wood",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.resource.gem",
+      "visualBrief": "turquoise faceted crystal with ivory highlight, no precious-money implication",
+      "plannedSize": "SVG 32×32",
+      "states": "P live count",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/toolIcons.ts",
+        "name": "resource.gem",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.resource.change",
+      "visualBrief": "small plus/check glyph alongside count, no separate animation shower",
+      "plannedSize": "SVG/CSS 20×20",
+      "states": "P only committed grant",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/toolIcons.ts",
+        "name": "resource.change",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.build.panel",
+      "visualBrief": "field carpenter's dark green clipboard with cream piece cards; narrow selection rail and cost area, no large catalog sidebar",
+      "plannedSize": "CSS bounded 320×310 desktop, sheet mobile",
+      "states": "M/S",
+      "implementation": {
+        "kind": "style-primitive",
+        "source": "src/ui/art/game-art.css",
+        "selector": ".game-panel[data-game-motif=beaver]"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.build.woodblock",
+      "visualBrief": "original square timber block with grain stripes and two cut ends, actual build piece representation",
+      "plannedSize": "3D thumbnail or SVG 64×64",
+      "states": "S genuine cost",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "build.woodblock",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.build.stoneblock",
+      "visualBrief": "gray cut stone cube irregular grain, actual piece thumbnail",
+      "plannedSize": "3D thumbnail/SVG 64×64",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "build.stoneblock",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.build.shelter",
+      "visualBrief": "small pitched-roof wooden shelter with open front, exact actual model silhouette",
+      "plannedSize": "3D thumbnail/SVG 72×64",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "build.shelter",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.build.flowerstand",
+      "visualBrief": "small wooden planter/stand with flowers, actual asset outline",
+      "plannedSize": "3D thumbnail/SVG 72×64",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "build.flowerstand",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.build.rotate",
+      "visualBrief": "curved clockwise quarter-turn arrow around cube corner",
+      "plannedSize": "SVG 24×24",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "build.rotate",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.build.place",
+      "visualBrief": "outlined cube snapping onto basal cell with check",
+      "plannedSize": "SVG 24×24",
+      "states": "S valid preview only",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "build.place",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.build.remove",
+      "visualBrief": "outlined cube and upward remove arrow with small cross",
+      "plannedSize": "SVG 24×24",
+      "states": "S, requires exact valid object",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "build.remove",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.build.replant",
+      "visualBrief": "sapling above soil line, small root hint",
+      "plannedSize": "SVG 24×24",
+      "states": "S if actual tree replant",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "build.replant",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.build.preview.ready",
+      "visualBrief": "green wireframe footprint plus check badge, thin outline no fully opaque cube",
+      "plannedSize": "generated 3D overlay + SVG 18×18",
+      "states": "G/S real ready",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "build.preview.ready",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.build.preview.blocked",
+      "visualBrief": "red/ivory crosshatched footprint and X badge",
+      "plannedSize": "generated 3D overlay + SVG 18×18",
+      "states": "G/P real blocked",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "build.preview.blocked",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.build.preview.unknown",
+      "visualBrief": "amber dashed outline with ?",
+      "plannedSize": "generated 3D overlay + SVG 18×18",
+      "states": "G/P real unready",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "build.preview.unknown",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.build.support",
+      "visualBrief": "small stacked cube with underline indicating support, crossed when unsafe",
+      "plannedSize": "SVG 24×24",
+      "states": "P actual support status",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "build.support",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.miner.mode",
+      "visualBrief": "friendly mining mole/tunnel cart silhouette with front spiral cone, original drill's actual model colors",
+      "plannedSize": "SVG 32×32",
+      "states": "P mode",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "miner.mode",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.miner.drilltoggle",
+      "visualBrief": "spiral cone in front of two dark tread strokes, simple toy mechanism not weapon",
+      "plannedSize": "SVG 28×28",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "miner.drilltoggle",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.miner.depth",
+      "visualBrief": "vertical ruler with downward arrow and ground line",
+      "plannedSize": "SVG 24×24",
+      "states": "P only actual depth",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "miner.depth",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.miner.cavity",
+      "visualBrief": "hollow irregular ring with short contour stroke, symbol on scanner",
+      "plannedSize": "SVG 16×16",
+      "states": "P actual coarse bin",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "miner.cavity",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.miner.gem",
+      "visualBrief": "triangular faceted tiny diamond, warm bright border",
+      "plannedSize": "SVG 16×16",
+      "states": "P actual coarse bin",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "miner.gem",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.miner.unknown",
+      "visualBrief": "crosshatched diamond with central ?, distinct shape",
+      "plannedSize": "SVG 16×16",
+      "states": "P true unknown",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "miner.unknown",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.miner.scanner",
+      "visualBrief": "rounded rectangular green-glowing toy radar face with 3 concentric rings and center point",
+      "plannedSize": "SVG 32×32",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "miner.scanner",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.miner.scanner.frame",
+      "visualBrief": "dark spruce/navy inset monitor, rounded brass trim, faint grid and rings, actual plotted data only, legend",
+      "plannedSize": "CSS/SVG 300×260 response, live SVG/Canvas field from domain",
+      "states": "M/G; accessible textual slice legend",
+      "implementation": {
+        "kind": "style-primitive",
+        "source": "src/ui/art/game-art.css",
+        "selector": ".game-instrument-panel"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.miner.scan.slice",
+      "visualBrief": "vertical layer stack with up/down markers and live depth indicator",
+      "plannedSize": "SVG 22×22",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "miner.scan.slice",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.miner.recall",
+      "visualBrief": "brass arrow looping back to small barn/home dock icon",
+      "plannedSize": "SVG 28×28",
+      "states": "S safe validated recall",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "miner.recall",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.miner.wait",
+      "visualBrief": "hourglass/clock mark above small strata lines",
+      "plannedSize": "SVG 24×24",
+      "states": "P pending current readiness",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "miner.wait",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.mode.walk",
+      "visualBrief": "boot footprint silhouette",
+      "plannedSize": "SVG 24×24",
+      "states": "P",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "mode.walk",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.mode.volvo",
+      "visualBrief": "original boxy white farm sedan side-profile, no copied logo/license plate, actual vehicle identity recognizable",
+      "plannedSize": "SVG 32×24",
+      "states": "P",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "mode.volvo",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.mode.tractor",
+      "visualBrief": "compact red toy farm tractor silhouette large rear wheel, smaller front",
+      "plannedSize": "SVG 32×24",
+      "states": "P",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "mode.tractor",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.mode.rocket",
+      "visualBrief": "original child's toy rocket bulbous nose and blue/red fins, no real spacecraft/weapon branding",
+      "plannedSize": "SVG 24×32",
+      "states": "P",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "mode.rocket",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.mode.race",
+      "visualBrief": "two checkered fabric flag squares, simple wood pole",
+      "plannedSize": "SVG 26×26",
+      "states": "P",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "mode.race",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.mode.playground",
+      "visualBrief": "swing frame with small seat, generic original toy world",
+      "plannedSize": "SVG 26×26",
+      "states": "P",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "mode.playground",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.mode.puzzle",
+      "visualBrief": "two interlocking wooden puzzle pieces, distinct from construction",
+      "plannedSize": "SVG 26×26",
+      "states": "P",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "mode.puzzle",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.vehicle.speed",
+      "visualBrief": "tiny circular speed dial with ivory engraved ticks and actual numerical readout, no fake analog limit",
+      "plannedSize": "SVG/CSS 90×60 desktop or live text chip",
+      "states": "P actual speed",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "vehicle.speed",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.vehicle.accelerate",
+      "visualBrief": "right-foot pedal with forward arrow",
+      "plannedSize": "SVG 28×28",
+      "states": "S held",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "vehicle.accelerate",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.vehicle.reverse",
+      "visualBrief": "left-facing curved reverse arrow plus tread stroke",
+      "plannedSize": "SVG 28×28",
+      "states": "S held",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "vehicle.reverse",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.vehicle.brake",
+      "visualBrief": "rectangular pedal with three rib lines and stop bars",
+      "plannedSize": "SVG 28×28",
+      "states": "S held",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "vehicle.brake",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.vehicle.horn",
+      "visualBrief": "old brass horn bell with two curved sound rays",
+      "plannedSize": "SVG 26×26",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "vehicle.horn",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.vehicle.steer.left",
+      "visualBrief": "wheel arc + left directional arrow",
+      "plannedSize": "SVG 28×28",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "vehicle.steer.left",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.vehicle.steer.right",
+      "visualBrief": "mirrored wheel arc + right arrow",
+      "plannedSize": "SVG 28×28",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "vehicle.steer.right",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.tractor.trailer",
+      "visualBrief": "simple two-wheel farm trailer shape, actual towing mode",
+      "plannedSize": "SVG 30×24",
+      "states": "P/S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "tractor.trailer",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.tractor.couple",
+      "visualBrief": "connected tow-eye and hitch loop with tick symbol",
+      "plannedSize": "SVG 26×26",
+      "states": "S valid",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "tractor.couple",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.tractor.uncouple",
+      "visualBrief": "two separated hitch loops with gap",
+      "plannedSize": "SVG 26×26",
+      "states": "S actual state",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "tractor.uncouple",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.tractor.hay",
+      "visualBrief": "three golden straw loops forming bale silhouette",
+      "plannedSize": "SVG 30×24",
+      "states": "S/P actual cargo",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "tractor.hay",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.tractor.delivery",
+      "visualBrief": "bale and farm door with direction arrow",
+      "plannedSize": "SVG 30×24",
+      "states": "P/S actual delivery",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "tractor.delivery",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.race.timer",
+      "visualBrief": "small brass stopwatch silhouette; live numeric timer tabular",
+      "plannedSize": "SVG 24×24",
+      "states": "P actual timer",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "race.timer",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.race.checkpoint",
+      "visualBrief": "wood post with paper flag and dot; checked when domain confirms",
+      "plannedSize": "SVG 24×24",
+      "states": "P",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "race.checkpoint",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.race.finish",
+      "visualBrief": "checkered flag over ring/podium only if actual race complete",
+      "plannedSize": "SVG 32×32",
+      "states": "P",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "race.finish",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.activity.start",
+      "visualBrief": "cream play triangle on small dark tag",
+      "plannedSize": "SVG 24×24",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "activity.start",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.activity.retry",
+      "visualBrief": "single circular arrow with centered dot",
+      "plannedSize": "SVG 24×24",
+      "states": "S preserve rules",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "activity.retry",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.activity.exit",
+      "visualBrief": "shared outward door-arrow silhouette",
+      "plannedSize": "SVG 24×24",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "activity.exit",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.activity.count",
+      "visualBrief": "small tally marks and live actual score label",
+      "plannedSize": "SVG/CSS 24×24",
+      "states": "P",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "activity.count",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.rocket.instruments",
+      "visualBrief": "dark midnight navy slate, two brass rings on actual altitude/phase display, gentle stars only as decorative perimeter, not fake data",
+      "plannedSize": "CSS max 310×108",
+      "states": "P/G",
+      "implementation": {
+        "kind": "style-primitive",
+        "source": "src/ui/art/game-art.css",
+        "selector": ".game-instrument-panel"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.rocket.launch",
+      "visualBrief": "rising rocket silhouette above steady base line",
+      "plannedSize": "SVG 28×32",
+      "states": "S domain launch",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "rocket.launch",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.rocket.return",
+      "visualBrief": "small rocket with curved returning arrow toward barn/dock",
+      "plannedSize": "SVG 28×28",
+      "states": "S valid return",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "rocket.return",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.rocket.phase",
+      "visualBrief": "tiny orbit arc around moon/sun only for actual phase; live phase text",
+      "plannedSize": "SVG 24×24",
+      "states": "P",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "rocket.phase",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.rocket.steer",
+      "visualBrief": "distinct orientation arrows, same common directional buttons, not a second control style",
+      "plannedSize": "SVG 28×28",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "rocket.steer",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.puzzle.hint",
+      "visualBrief": "shared lantern note icon, actual hint action",
+      "plannedSize": "SVG 24×24",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "puzzle.hint",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.puzzle.complete",
+      "visualBrief": "small joined puzzle shape with check, not trophy unless award",
+      "plannedSize": "SVG 28×28",
+      "states": "P confirmed",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "puzzle.complete",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.touch.pad.base",
+      "visualBrief": "recessed circular leather/spruce cup with subtle brass rim 1px and four engraved directional notches",
+      "plannedSize": "CSS/SVG 132×132, landscape108",
+      "states": "S actual capture only",
+      "implementation": {
+        "kind": "style-primitive",
+        "source": "src/ui/art/game-art.css",
+        "selector": ".game-touch-pad"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.touch.pad.thumb",
+      "visualBrief": "matte cream-green circular knob 52px, thin dark outline, finger-friendly",
+      "plannedSize": "CSS/SVG 52×52",
+      "states": "S held, release/cancel",
+      "implementation": {
+        "kind": "style-primitive",
+        "source": "src/ui/art/game-art.css",
+        "selector": ".game-touch-thumb"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.touch.direction.north",
+      "visualBrief": "upward solid triangle with rounded points, high contrast",
+      "plannedSize": "SVG 24×24",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/toolIcons.ts",
+        "name": "touch.direction.north",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.touch.direction.south",
+      "visualBrief": "downward equivalent",
+      "plannedSize": "SVG 24×24",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/toolIcons.ts",
+        "name": "touch.direction.south",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.touch.direction.west",
+      "visualBrief": "left triangle",
+      "plannedSize": "SVG 24×24",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/toolIcons.ts",
+        "name": "touch.direction.west",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.touch.direction.east",
+      "visualBrief": "right triangle",
+      "plannedSize": "SVG 24×24",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/toolIcons.ts",
+        "name": "touch.direction.east",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.touch.jump",
+      "visualBrief": "small boot sole above rising arrow, not generic up direction",
+      "plannedSize": "SVG 28×28",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/toolIcons.ts",
+        "name": "touch.jump",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.touch.interact",
+      "visualBrief": "shared hand/circle context icon; action label changes by actual target",
+      "plannedSize": "SVG 28×28",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/toolIcons.ts",
+        "name": "touch.interact",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.touch.sprint",
+      "visualBrief": "three short movement strokes behind boot silhouette",
+      "plannedSize": "SVG 26×26",
+      "states": "S if actual",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/toolIcons.ts",
+        "name": "touch.sprint",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.touch.tooluse",
+      "visualBrief": "selected tool outline with small press mark; actual selected tool icon in center",
+      "plannedSize": "CSS/SVG 52×52 target",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/toolIcons.ts",
+        "name": "touch.tooluse",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.input.keyboard",
+      "visualBrief": "original rounded rectangular keycap (dark/ivory) with live key label",
+      "plannedSize": "CSS 24×24 optically",
+      "states": "P dynamic label",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "input.keyboard",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.input.mouse",
+      "visualBrief": "neutral mouse outline with distinguishable L/R, not brand",
+      "plannedSize": "SVG 24×30",
+      "states": "P actual help",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "input.mouse",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.input.touch",
+      "visualBrief": "single finger pressing circular ripple",
+      "plannedSize": "SVG 24×24",
+      "states": "P",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "input.touch",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.input.gamepad",
+      "visualBrief": "simple unbranded controller outline, two sticks and button dots",
+      "plannedSize": "SVG 30×24",
+      "states": "P only verified device",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "input.gamepad",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.input.gamepad.face",
+      "visualBrief": "generic circular button ring with live mapped letter/symbol rather than proprietary trademark glyph art",
+      "plannedSize": "SVG/CSS 22–28",
+      "states": "S/G real mapping",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "input.gamepad.face",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.input.gamepad.menu",
+      "visualBrief": "three-line menu mark within small keycap",
+      "plannedSize": "SVG/CSS 24",
+      "states": "S actual mapping",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/activityIcons.ts",
+        "name": "input.gamepad.menu",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.status.saving",
+      "visualBrief": "small notebook/page and rotating dot or static ellipsis reduced motion",
+      "plannedSize": "SVG 20×20",
+      "states": "P truthful",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/statusIcons.ts",
+        "name": "status.saving",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.status.saved",
+      "visualBrief": "page with check, pale green icon plus “Sparat”",
+      "plannedSize": "SVG 20×20",
+      "states": "P confirmed",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/statusIcons.ts",
+        "name": "status.saved",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.status.not_saved",
+      "visualBrief": "page with exclamation, warm amber icon/text",
+      "plannedSize": "SVG 20×20",
+      "states": "P actual error",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/statusIcons.ts",
+        "name": "status.not_saved",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.status.loading",
+      "visualBrief": "small hourglass/lantern shape with dot, no fake percentage",
+      "plannedSize": "SVG 24×24",
+      "states": "P",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/statusIcons.ts",
+        "name": "status.loading",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.status.success",
+      "visualBrief": "clean check inside open circle, pale warm green",
+      "plannedSize": "SVG 24×24",
+      "states": "P actual success",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/statusIcons.ts",
+        "name": "status.success",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.status.warn",
+      "visualBrief": "muted gold triangle, exclamation center",
+      "plannedSize": "SVG 24×24",
+      "states": "P",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/statusIcons.ts",
+        "name": "status.warn",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.status.error",
+      "visualBrief": "rusty cross within circle, high-contrast explanation",
+      "plannedSize": "SVG 24×24",
+      "states": "P",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/statusIcons.ts",
+        "name": "status.error",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.status.retry",
+      "visualBrief": "curved return arrow and text",
+      "plannedSize": "SVG 24×24",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/statusIcons.ts",
+        "name": "status.retry",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.status.info",
+      "visualBrief": "rounded information `i`, calm ivory",
+      "plannedSize": "SVG 22×22",
+      "states": "P",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/statusIcons.ts",
+        "name": "status.info",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.status.recovery",
+      "visualBrief": "house outline with outward path and safe check, warm amber as status",
+      "plannedSize": "SVG 28×28",
+      "states": "P/S real safe action",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/statusIcons.ts",
+        "name": "status.recovery",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.status.alertframe",
+      "visualBrief": "narrow cloth notification strip with one reserved 24px icon zone and close if needed; no overlay click interception",
+      "plannedSize": "CSS max 310×48",
+      "states": "P/S",
+      "implementation": {
+        "kind": "style-primitive",
+        "source": "src/ui/art/game-art.css",
+        "selector": ".game-toast"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.status.toast",
+      "visualBrief": "dark HUD chip, thin brass line, very modest soft fade; icon/name/count live",
+      "plannedSize": "CSS 250×44",
+      "states": "P no focus theft",
+      "implementation": {
+        "kind": "style-primitive",
+        "source": "src/ui/art/game-art.css",
+        "selector": ".game-toast"
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.a11y.focus",
+      "visualBrief": "universal distinct 3px outline in focus tokens, no animation",
+      "plannedSize": "CSS",
+      "states": "S keyboard/gamepad",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/statusIcons.ts",
+        "name": "a11y.focus",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.a11y.subtitles",
+      "visualBrief": "two text lines inside speech rectangle",
+      "plannedSize": "SVG 24×24",
+      "states": "S",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/statusIcons.ts",
+        "name": "a11y.subtitles",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.a11y.contrast",
+      "visualBrief": "circle half cream half deep spruce divided vertical",
+      "plannedSize": "SVG 24×24",
+      "states": "S if real option",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/statusIcons.ts",
+        "name": "a11y.contrast",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    },
+    {
+      "assetId": "ui.a11y.lefthand",
+      "visualBrief": "hand silhouette mirrored over touch layout arrows",
+      "plannedSize": "SVG 24×24",
+      "states": "S if actual option",
+      "implementation": {
+        "kind": "icon",
+        "source": "src/ui/art/icons/statusIcons.ts",
+        "name": "a11y.lefthand",
+        "viewBox": [0, 0, 24, 24]
+      },
+      "provenance": "original-project art or explicitly existing project asset"
+    }
+  ],
+  "titleArtFiles": [
+    {
+      "source": "public/ui-art/title-countryside.webp",
+      "bytes": 405456,
+      "sha256": "fa6d9e3e5f960f29aef4f60e09824b643daa1ec2b6942255f73c7857507ed855",
+      "provenance": "original generated title illustration, optimized from user-directed artwork"
+    },
+    {
+      "source": "public/ui-art/title-countryside-mobile.webp",
+      "bytes": 154508,
+      "sha256": "69db3cd21443516ac51517cfc4486d450b96d64f4680ac089374693197e0f655",
+      "provenance": "original generated title illustration, optimized from user-directed artwork"
+    },
+    {
+      "source": "public/ui-art/title-countryside.svg",
+      "bytes": 8370,
+      "sha256": "b3795cd74245f19f6db1c4dd73f48a0a3c782dc333b908dd9d978396f462894a",
+      "provenance": "original authored vector fallback"
+    }
+  ],
+  "aliases": [
+    {
+      "assetId": "ui.menu.play",
+      "aliasOf": "ui.menu.resume"
+    },
+    {
+      "assetId": "ui.status.warning",
+      "aliasOf": "ui.status.warn"
+    }
+  ]
+}

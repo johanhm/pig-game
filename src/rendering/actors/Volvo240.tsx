@@ -48,7 +48,12 @@ export function Volvo240({
   useFrame((_, delta) => {
     if (rootRef.current) {
       rootRef.current.position.set(state.position.x, state.position.y + 0.08, state.position.z);
-      rootRef.current.rotation.y = state.rotationY;
+      rootRef.current.rotation.set(
+        state.terrainPitch ?? 0,
+        state.rotationY,
+        state.terrainRoll ?? 0,
+        "YXZ",
+      );
     }
 
     if (shellRef.current) {

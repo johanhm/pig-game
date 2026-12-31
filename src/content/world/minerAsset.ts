@@ -1,0 +1,70 @@
+import type { AssetManifestEntry } from "../../domain/world/types";
+/** Original giant decorative vehicle; live mining simulation owns its body collision. */
+export const minerAsset: AssetManifestEntry = {
+  assetId: "vehicle.cavern-crawler",
+  version: "1.0.0",
+  label: "Grottmullvaden",
+  category: "fantasy-vehicle",
+  repeatable: false,
+  provenance: {
+    kind: "original-procedural",
+    source: "src/rendering/actors/mining/minerModel.ts",
+    license: "LicenseRef-ProjectOriginal",
+    authorship: "Pig Game original procedural artwork",
+  },
+  origin: { pivot: "ground-center", units: "nominal-m", up: "+Y", forward: "+Z" },
+  localBounds: { min: [-2.496, 0, -2.561], max: [2.496, 4.066, 4.781] },
+  colliderOwner: "simulation",
+  colliders: [],
+  lods: [
+    {
+      level: "high",
+      sourceKind: "generator",
+      source: "src/rendering/actors/mining/minerModel.ts",
+      maxDistance: 24,
+      triangleBudget: 27900,
+      maxDrawCalls: 28,
+    },
+    {
+      level: "medium",
+      sourceKind: "generator",
+      source: "src/rendering/actors/mining/minerModel.ts",
+      maxDistance: 55,
+      triangleBudget: 19200,
+      maxDrawCalls: 28,
+    },
+    {
+      level: "low",
+      sourceKind: "generator",
+      source: "src/rendering/actors/mining/minerModel.ts",
+      maxDistance: 100,
+      triangleBudget: 5900,
+      maxDrawCalls: 26,
+    },
+  ],
+  materials: [
+    "sunflower",
+    "teal",
+    "slate",
+    "rubber",
+    "silver",
+    "glass",
+    "glow",
+    "berry",
+    "crystal",
+  ],
+  rig: {
+    nodes: [
+      "body",
+      "drill",
+      "track-left",
+      "track-right",
+      "left-front",
+      "left-rear",
+      "right-front",
+      "right-rear",
+    ],
+  },
+  placementNotes:
+    "Intrinsic ground-centered geometry. For occupied gameplay, use MiningVehicleActor's 0.6 scale and body-center offset; radius-3 gameplay envelope intersected with the measured projected vertical hull encloses visual bounds. No world collider.",
+};
