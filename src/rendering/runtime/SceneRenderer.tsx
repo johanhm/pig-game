@@ -979,6 +979,7 @@ export function SceneRenderer({
       >
         <ActorFigure
           primaryColor={npc.primaryColor}
+          characterId={npc.npcId}
           secondaryColor={npc.secondaryColor}
           isWalking={false}
           avatarStyle="human"
@@ -1135,6 +1136,7 @@ export function SceneRenderer({
       <group ref={playerGroupRef} position={[playerPosition.x, playerPosition.y, playerPosition.z]}>
         <ActorFigure
           primaryColor={avatarConfig.primaryColor}
+          characterId={character.id}
           secondaryColor={avatarConfig.secondaryColor}
           isWalking={waypoints.length > 0 || isKeyboardMoving}
           avatarStyle={character.avatarStyle}

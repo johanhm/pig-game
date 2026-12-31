@@ -2,7 +2,8 @@ import type { Vector3Like, WorldLevelConfig } from "../../domain/model";
 import { getSceneBaseColors } from "./palette";
 import { type ReactNode, useMemo } from "react";
 import { seededNoise } from "../shared/math";
-import * as THREE from "three";
+import { DetailedGroundSurface, DetailedTreeBody, DetailedTulipBatch } from "./DetailedEnvironment";
+import { WORLD_GROUND_Y, FARM_GROUND_Y } from "./surfaceLevels";
 import type { ThreeEvent } from "@react-three/fiber";
 
 export function GroundPlane({
@@ -27,16 +28,12 @@ export function GroundPlane({
       for (let offsetZ = -tileRadius; offsetZ <= tileRadius; offsetZ += 1) {
         const tileX = centerX + offsetX * tileSize;
         const tileZ = centerZ + offsetZ * tileSize;
-        const tileSeed = seededNoise(tileX * 0.021 + tileZ * 0.017 + 0.8);
-        const tileColor = new THREE.Color(colors.ground)
-          .offsetHSL(0, -0.02 + tileSeed * 0.03, (tileSeed - 0.5) * 0.06)
-          .getStyle();
 
         tiles.push(
           <mesh
             key={`ground-${tileX}-${tileZ}`}
             rotation={[-Math.PI / 2, 0, 0]}
-            position={[tileX, 0, tileZ]}
+            position={[tileX, WORLD_GROUND_Y, tileZ]}
             receiveShadow
             onClick={(event) => {
               event.stopPropagation();
@@ -47,8 +44,13 @@ export function GroundPlane({
               });
             }}
           >
-            <planeGeometry args={[tileSize + 4, tileSize + 4, 1, 1]} />
-            <meshStandardMaterial color={tileColor} />
+            <DetailedGroundSurface
+              width={tileSize}
+              depth={tileSize}
+              centerX={tileX}
+              centerZ={tileZ}
+              color={colors.ground}
+            />
           </mesh>,
         );
       }
@@ -63,7 +65,7 @@ export function GroundPlane({
   return (
     <mesh
       rotation={[-Math.PI / 2, 0, 0]}
-      position={[0, -0.02, 0]}
+      position={[0, FARM_GROUND_Y, 0]}
       receiveShadow
       onClick={(event) => {
         event.stopPropagation();
@@ -74,8 +76,13 @@ export function GroundPlane({
         });
       }}
     >
-      <planeGeometry args={[width + 10, depth + 10, 1, 1]} />
-      <meshStandardMaterial color={colors.ground} />
+      <DetailedGroundSurface
+        width={width + 10}
+        depth={depth + 10}
+        centerX={0}
+        centerZ={0}
+        color={colors.ground}
+      />
     </mesh>
   );
 }
@@ -92,11 +99,6 @@ export function Tree({
   const leanZ = (seededNoise(seed + 2.7) - 0.5) * 0.08;
   const crownRotation = seededNoise(seed + 3.4) * Math.PI * 2;
   const shadowScale = 1 + seededNoise(seed + 4.9) * 0.24;
-  const crownTiers = [
-    { y: 1.45, radius: 1.12, height: 1.12, dark: "#284e33", light: "#4a7a4e" },
-    { y: 2.05, radius: 0.9, height: 1.04, dark: "#2f6039", light: "#5d8d58" },
-    { y: 2.62, radius: 0.68, height: 0.9, dark: "#346b3f", light: "#72a365" },
-  ] as const;
 
   return (
     <group position={position} scale={scale}>
@@ -109,35 +111,7 @@ export function Tree({
         <meshBasicMaterial color="#3d5f34" transparent opacity={0.1} />
       </mesh>
       <group rotation={[leanX, crownRotation, leanZ]}>
-        <mesh position={[0, 0.22, 0]} castShadow receiveShadow>
-          <cylinderGeometry args={[0.28, 0.38, 0.2, 10]} />
-          <meshStandardMaterial color="#65472f" roughness={1} />
-        </mesh>
-        <mesh position={[0, 0.94, 0]} castShadow>
-          <cylinderGeometry args={[0.13, 0.2, 1.54, 10]} />
-          <meshStandardMaterial color="#7a5836" roughness={1} />
-        </mesh>
-        {crownTiers.map((tier, index) => {
-          const xOffset = (seededNoise(seed + 6.1 + index) - 0.5) * 0.12;
-          const zOffset = (seededNoise(seed + 8.8 + index) - 0.5) * 0.12;
-
-          return (
-            <group key={`${tier.y}-${tier.radius}`}>
-              <mesh position={[xOffset, tier.y, zOffset]} castShadow>
-                <coneGeometry args={[tier.radius, tier.height, 14]} />
-                <meshStandardMaterial color={tier.dark} roughness={1} />
-              </mesh>
-              <mesh position={[xOffset * 0.45, tier.y + 0.08, zOffset * 0.45]} castShadow>
-                <coneGeometry args={[tier.radius * 0.74, tier.height * 0.76, 14]} />
-                <meshStandardMaterial color={tier.light} roughness={0.96} />
-              </mesh>
-            </group>
-          );
-        })}
-        <mesh position={[0, 3.16, 0]} castShadow>
-          <coneGeometry args={[0.34, 0.72, 14]} />
-          <meshStandardMaterial color="#7cab69" roughness={0.94} />
-        </mesh>
+        <DetailedTreeBody kind={seededNoise(seed + 13.4) > 0.77 ? "birch" : "spruce"} seed={seed} />
       </group>
     </group>
   );
@@ -153,73 +127,6 @@ const tulipColors = [
   "#b94de1",
   "#7d5cff",
 ] as const;
-
-function Tulip({
-  position,
-  color,
-  scale = 1,
-  rotationY = 0,
-}: {
-  position: [number, number, number];
-  color: string;
-  scale?: number;
-  rotationY?: number;
-}) {
-  const bloomLift = 0.82;
-
-  return (
-    <group position={position} scale={scale} rotation={[0, rotationY, 0]}>
-      <mesh position={[0, 0.32, 0]} castShadow>
-        <cylinderGeometry args={[0.018, 0.026, 0.64, 7]} />
-        <meshStandardMaterial color="#4b7837" roughness={1} />
-      </mesh>
-      <mesh position={[-0.075, 0.24, 0.02]} rotation={[0.16, 0.28, 0.96]} castShadow>
-        <capsuleGeometry args={[0.018, 0.24, 4, 6]} />
-        <meshStandardMaterial color="#6fa04c" roughness={1} />
-      </mesh>
-      <mesh position={[0.082, 0.28, -0.01]} rotation={[-0.14, -0.24, -0.92]} castShadow>
-        <capsuleGeometry args={[0.018, 0.26, 4, 6]} />
-        <meshStandardMaterial color="#85b160" roughness={1} />
-      </mesh>
-      <mesh
-        position={[0, bloomLift, -0.018]}
-        rotation={[0.12, 0, 0]}
-        scale={[0.58, 0.9, 0.62]}
-        castShadow
-      >
-        <sphereGeometry args={[0.12, 12, 12]} />
-        <meshStandardMaterial color={color} roughness={0.68} />
-      </mesh>
-      <mesh
-        position={[-0.055, bloomLift + 0.02, 0.01]}
-        rotation={[0.22, 0.18, -0.34]}
-        scale={[0.42, 0.86, 0.46]}
-        castShadow
-      >
-        <sphereGeometry args={[0.12, 12, 12]} />
-        <meshStandardMaterial color={color} roughness={0.62} />
-      </mesh>
-      <mesh
-        position={[0.055, bloomLift + 0.02, 0.01]}
-        rotation={[0.22, -0.18, 0.34]}
-        scale={[0.42, 0.86, 0.46]}
-        castShadow
-      >
-        <sphereGeometry args={[0.12, 12, 12]} />
-        <meshStandardMaterial color={color} roughness={0.62} />
-      </mesh>
-      <mesh
-        position={[0, bloomLift + 0.08, 0.04]}
-        rotation={[-0.08, 0, 0]}
-        scale={[0.34, 0.78, 0.38]}
-        castShadow
-      >
-        <sphereGeometry args={[0.12, 12, 12]} />
-        <meshStandardMaterial color="#fff3dd" roughness={0.5} />
-      </mesh>
-    </group>
-  );
-}
 
 export function TulipField({
   position,
@@ -319,15 +226,7 @@ export function TulipField({
           <meshStandardMaterial color="#628f4b" roughness={1} />
         </mesh>
       ))}
-      {tulips.map((tulip, index) => (
-        <Tulip
-          key={`${tulip.position.join("-")}-${index}`}
-          position={tulip.position}
-          color={tulip.color}
-          rotationY={tulip.rotationY}
-          scale={tulip.scale}
-        />
-      ))}
+      <DetailedTulipBatch items={tulips} />
       {postXPositions.flatMap((x, index) => [
         <mesh key={`post-top-${index}`} position={[x, 0.54, -fenceInsetZ]} castShadow>
           <boxGeometry args={[0.12, 0.84, 0.12]} />

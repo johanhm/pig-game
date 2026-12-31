@@ -1,0 +1,16 @@
+# Original procedural actor models
+
+The model factories in `src/rendering/actors/models/` author original 3D geometry with the project's existing Three.js dependency. These are source-owned procedural assets; they do not incorporate downloaded models, textures or third-party artwork. Their license follows the repository's project-owned contribution terms (`LicenseRef-ProjectOriginal`, not an invented third-party license). Existing player and NPC portraits remain unchanged. The source factories are canonical; generated preview GLBs are not loaded by the application.
+
+## Identity, bounds and animation
+
+- Model roots use existing game units and a ground-centered pivot. Three.js Y-up. Human, unicorn, Rex and Volvo forward +Z; Önki and Henny native forward +X, as before. Visual bounds are not new collision volumes. Existing movement, interaction radius, scene positioning, vehicle dynamics and progression stay authoritative.
+- `actor.onki`: continuous body surface, curled tail, cloven hooves, expressive eyes and ears; `body`, `head`, `tail`, and `leg_0` through `leg_3` named rigid joints. Native palette slots skin, accent, hoof, detail, eyeHighlight, skinBlush all participate in sighting/silhouette opacity.
+- `vehicle.volvo240`: separate chamfered body panels, curved wheel arches, classic grille, rectangular lamps, pillars, windows, cabin and rims. Original `shell`, `wheelSteer_0..3` and `wheelSpin_0..3` hierarchy, axle positions unchanged. Body and trim colors configurable; separate headlight, rearLight, reverseLight roles; plate never emits when reversing. Existing driving audio, dust and input interactions unchanged.
+- `actor.human`, `actor.hen`, `actor.unicorn`, `actor.rex`: typed factory with named head/arm/leg, optional tail/jaw joints. Humans preserve primary/secondary authored clothing palette and named portrait-informed wardrobe. The three human players preserve cap, swept/long hair, Hamna's star and rainbow eyes; nine NPCs have distinct hats, jackets, aprons, scarves, suspenders and bow tie. Henny has wings, feathered tail and comb; Stella's rainbow mane/tail and horn remain; Ture has animated jaw, short arms and claws.
+
+## Rendering budget and ownership
+
+Immutable primitive geometries are cached by complete dimensional key and shared. Each model owns separately created materials and derived geometry; opaque material-compatible rigid geometry is merged within one joint only. Transparent glass and separate light meshes remain unmerged. `disposeModel` releases unique derived geometry and materials, without disposing cached geometry used by other actors. React Three Fiber's externally constructed `primitive` opts out of automatic disposal; its owning actor releases resources when no longer mounted. Factories run only when the visual variant or colors change, not per frame.
+
+Unit tests exercise all existing visual variants, finite positions/normals, triangle/mesh ceilings, expected axes/anchor transforms, articulated movement and independent-instance disposal. The design budgets are 28 meshes / 14k triangles for each player or NPC, 25 / 16k for Önki, and 35 / 18k for the single Volvo. These are geometric ceilings, not an FPS guarantee; measure whole-scene browser performance separately before changing LOD or asset quality.

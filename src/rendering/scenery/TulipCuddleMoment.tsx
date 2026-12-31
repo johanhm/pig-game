@@ -192,6 +192,7 @@ export function TulipCuddleMoment({
       <group ref={playerRef} position={[2.2, 0, 2]} rotation={[0, -0.72, 0]}>
         <ActorFigure
           primaryColor={avatarConfig.primaryColor}
+          characterId={character.id}
           secondaryColor={avatarConfig.secondaryColor}
           isWalking={false}
           avatarStyle={character.avatarStyle}

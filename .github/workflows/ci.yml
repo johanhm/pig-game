@@ -6,16 +6,32 @@ permissions:
   contents: read
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: source
     steps:
-      - uses: actions/checkout@v4
+      # The repository uses SHA-256 object IDs. checkout@v4 initialized a
+      # SHA-1 repository and could not fetch the 64-character event revision.
+      # Public repository clone negotiates the object format. Verify the exact
+      # event revision (including refs/pull/.../merge) before running any code.
+      - name: Checkout exact event revision
+        working-directory: .
+        shell: bash
+        run: |
+          git clone --no-checkout --no-tags "https://github.com/${GITHUB_REPOSITORY}.git" source
+          git -C source fetch --no-tags origin "${GITHUB_REF}"
+          git -C source checkout --detach "${GITHUB_SHA}"
+          test "$(git -C source rev-parse HEAD)" = "${GITHUB_SHA}"
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
           cache: npm
+          cache-dependency-path: source/package-lock.json
       - run: npm ci
       - run: npm audit --audit-level=high
       - run: npm run verify
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      - run: npm run test:e2e:pages

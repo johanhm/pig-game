@@ -14,7 +14,9 @@ import {
   toVectorLike,
 } from "../shared/math";
 import * as THREE from "three";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { createOnkiModel } from "./models/heroModels";
+import { disposeModel, getModelMaterials, requireJoint } from "./models/geometry";
 import { useFrame } from "@react-three/fiber";
 
 function getOnkiSequenceDuration(beats: OnkiBehaviorBeat[]) {
@@ -93,14 +95,13 @@ export function OnkiActorEntity({
   onOnkiSoundCue: (soundCue: OnkiSoundCue) => void;
 }) {
   const groupRef = useRef<THREE.Group>(null);
-  const bodyRef = useRef<THREE.Group>(null);
-  const headRef = useRef<THREE.Group>(null);
-  const tailRef = useRef<THREE.Mesh>(null);
-  const legRefs = useRef<Array<THREE.Mesh | null>>([]);
-  const skinMaterialsRef = useRef<THREE.MeshStandardMaterial[]>([]);
-  const accentMaterialsRef = useRef<THREE.MeshStandardMaterial[]>([]);
-  const hoofMaterialsRef = useRef<THREE.MeshStandardMaterial[]>([]);
-  const detailMaterialsRef = useRef<THREE.MeshStandardMaterial[]>([]);
+  const model = useMemo(createOnkiModel, []);
+  useEffect(() => () => disposeModel(model), [model]);
+  const bodyRef = { current: requireJoint(model, "body") };
+  const headRef = { current: requireJoint(model, "head") };
+  const tailRef = { current: requireJoint(model, "tail") };
+  const legRefs = { current: [0, 1, 2, 3].map((index) => requireJoint(model, `leg_${index}`)) };
+  const materials = useMemo(() => getModelMaterials(model), [model]);
   const activeSequenceRef = useRef<ActiveOnkiSequence | null>(null);
   const sightingCooldownsRef = useRef<Record<string, number>>({});
 
@@ -239,36 +240,37 @@ export function OnkiActorEntity({
               emissiveIntensity: 0,
             };
 
-    const materials = [
-      ...skinMaterialsRef.current,
-      ...accentMaterialsRef.current,
-      ...hoofMaterialsRef.current,
-      ...detailMaterialsRef.current,
-    ];
     materials.forEach((material) => {
-      material.transparent = true;
+      const transparent = visibility < 0.999;
+      if (material.transparent !== transparent) {
+        material.transparent = transparent;
+        material.needsUpdate = true;
+      }
       material.opacity = visibility;
       material.depthWrite = visibility > 0.4;
-    });
-    skinMaterialsRef.current.forEach((material) => {
-      material.color.set(palette.skin);
-      material.emissive.set(palette.emissive);
-      material.emissiveIntensity = palette.emissiveIntensity;
-    });
-    accentMaterialsRef.current.forEach((material) => {
-      material.color.set(palette.accent);
-      material.emissive.set(palette.emissive);
-      material.emissiveIntensity = palette.emissiveIntensity * 0.75;
-    });
-    hoofMaterialsRef.current.forEach((material) => {
-      material.color.set(palette.hoof);
-      material.emissive.set("#000000");
-      material.emissiveIntensity = 0;
-    });
-    detailMaterialsRef.current.forEach((material) => {
-      material.color.set(palette.detail);
-      material.emissive.set("#000000");
-      material.emissiveIntensity = 0;
+      // All material roles follow the same sighting visibility; highlights cannot leak the hidden actor.
+      const isSkin = material.name === "skin" || material.name === "skinBlush";
+      const isAccent = material.name === "accent" || material.name === "eyeHighlight";
+      const isSolid = sequence.appearance === "solid";
+      material.color.set(
+        material.name === "skinBlush" && isSolid
+          ? "#cc8b96"
+          : material.name === "eyeHighlight" && isSolid
+            ? "#fff4de"
+            : isSkin
+              ? palette.skin
+              : isAccent
+                ? palette.accent
+                : material.name === "hoof"
+                  ? palette.hoof
+                  : palette.detail,
+      );
+      material.emissive.set(isSkin || isAccent ? palette.emissive : "#000000");
+      material.emissiveIntensity = isSkin
+        ? palette.emissiveIntensity
+        : isAccent
+          ? palette.emissiveIntensity * 0.75
+          : 0;
     });
 
     const t = clock.getElapsedTime();
@@ -354,138 +356,9 @@ export function OnkiActorEntity({
     });
   });
 
-  function registerMaterial(
-    collectionRef: { current: THREE.MeshStandardMaterial[] },
-    material: THREE.MeshStandardMaterial | null,
-  ) {
-    if (!material || collectionRef.current.includes(material)) {
-      return;
-    }
-
-    collectionRef.current.push(material);
-  }
-
-  function setLegRef(index: number, value: THREE.Mesh | null) {
-    legRefs.current[index] = value;
-  }
-
   return (
-    <group ref={groupRef}>
-      <group ref={bodyRef} position={[0, 0.95, 0]}>
-        <mesh scale={[1.22, 0.82, 0.94]} castShadow>
-          <sphereGeometry args={[0.72, 20, 20]} />
-          <meshStandardMaterial
-            ref={(value) => registerMaterial(skinMaterialsRef, value)}
-            color="#e4a7ac"
-          />
-        </mesh>
-        <mesh position={[-0.46, -0.02, 0]} scale={[0.86, 0.72, 0.82]} castShadow>
-          <sphereGeometry args={[0.44, 18, 18]} />
-          <meshStandardMaterial
-            ref={(value) => registerMaterial(skinMaterialsRef, value)}
-            color="#e4a7ac"
-          />
-        </mesh>
-        <mesh position={[0.48, 0.02, 0]} scale={[0.84, 0.74, 0.82]} castShadow>
-          <sphereGeometry args={[0.46, 18, 18]} />
-          <meshStandardMaterial
-            ref={(value) => registerMaterial(skinMaterialsRef, value)}
-            color="#e4a7ac"
-          />
-        </mesh>
-        <mesh position={[0, -0.12, 0]} scale={[0.92, 0.52, 0.74]} castShadow>
-          <sphereGeometry args={[0.48, 16, 16]} />
-          <meshStandardMaterial
-            ref={(value) => registerMaterial(accentMaterialsRef, value)}
-            color="#f5c9cb"
-          />
-        </mesh>
-      </group>
-      <group ref={headRef} position={[0.86, 1.05, 0.02]}>
-        <mesh scale={[0.96, 0.84, 0.84]} castShadow>
-          <sphereGeometry args={[0.44, 18, 18]} />
-          <meshStandardMaterial
-            ref={(value) => registerMaterial(skinMaterialsRef, value)}
-            color="#e4a7ac"
-          />
-        </mesh>
-        <mesh position={[0.06, 0.28, 0.22]} rotation={[0, 0, -0.52]} castShadow>
-          <coneGeometry args={[0.14, 0.32, 4]} />
-          <meshStandardMaterial
-            ref={(value) => registerMaterial(skinMaterialsRef, value)}
-            color="#e4a7ac"
-          />
-        </mesh>
-        <mesh position={[0.06, 0.28, -0.2]} rotation={[0, 0, -0.26]} castShadow>
-          <coneGeometry args={[0.14, 0.32, 4]} />
-          <meshStandardMaterial
-            ref={(value) => registerMaterial(skinMaterialsRef, value)}
-            color="#e4a7ac"
-          />
-        </mesh>
-        <mesh position={[0.42, -0.04, 0.02]} rotation={[0, 0, Math.PI / 2]} castShadow>
-          <cylinderGeometry args={[0.2, 0.18, 0.34, 18]} />
-          <meshStandardMaterial
-            ref={(value) => registerMaterial(accentMaterialsRef, value)}
-            color="#f5c9cb"
-          />
-        </mesh>
-        <mesh position={[0.53, -0.05, 0.08]} castShadow>
-          <sphereGeometry args={[0.04, 10, 10]} />
-          <meshStandardMaterial
-            ref={(value) => registerMaterial(detailMaterialsRef, value)}
-            color="#3e2b22"
-          />
-        </mesh>
-        <mesh position={[0.53, -0.05, -0.04]} castShadow>
-          <sphereGeometry args={[0.04, 10, 10]} />
-          <meshStandardMaterial
-            ref={(value) => registerMaterial(detailMaterialsRef, value)}
-            color="#3e2b22"
-          />
-        </mesh>
-        <mesh position={[0.18, 0.08, 0.17]} castShadow>
-          <sphereGeometry args={[0.04, 12, 12]} />
-          <meshStandardMaterial
-            ref={(value) => registerMaterial(detailMaterialsRef, value)}
-            color="#3e2b22"
-          />
-        </mesh>
-        <mesh position={[0.18, 0.08, -0.13]} castShadow>
-          <sphereGeometry args={[0.04, 12, 12]} />
-          <meshStandardMaterial
-            ref={(value) => registerMaterial(detailMaterialsRef, value)}
-            color="#3e2b22"
-          />
-        </mesh>
-      </group>
-      <mesh ref={tailRef} position={[-0.72, 1.18, 0]} rotation={[0, 0, 0.9]} castShadow>
-        <torusGeometry args={[0.14, 0.035, 8, 16]} />
-        <meshStandardMaterial
-          ref={(value) => registerMaterial(hoofMaterialsRef, value)}
-          color="#8a6556"
-        />
-      </mesh>
-      {[
-        [-0.42, 0.22, 0.24],
-        [-0.08, 0.22, -0.24],
-        [0.32, 0.22, 0.24],
-        [0.66, 0.22, -0.24],
-      ].map((position, index) => (
-        <mesh
-          // Legs alternate front/back swing so wander and startled reads better.
-          key={index}
-          ref={(value) => setLegRef(index, value)}
-          position={position as [number, number, number]}
-          castShadow
-        >
-          <cylinderGeometry args={[0.1, 0.1, 0.36, 8]} />
-          <meshStandardMaterial
-            ref={(value) => registerMaterial(hoofMaterialsRef, value)}
-            color="#8a6556"
-          />
-        </mesh>
-      ))}
+    <group ref={groupRef} visible={false}>
+      <primitive object={model} dispose={null} />
     </group>
   );
 }

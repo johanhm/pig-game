@@ -10,6 +10,7 @@ export default tseslint.config(
       "coverage/**",
       "node_modules/**",
       "playwright-report/**",
+      "playwright/.cache/**",
       "test-results/**",
     ],
   },
@@ -17,6 +18,7 @@ export default tseslint.config(
   js.configs.recommended,
   { rules: { "no-eval": "error", "no-implied-eval": "error", "no-new-func": "error" } },
   ...tseslint.configs.recommended,
+  { languageOptions: { parserOptions: { tsconfigRootDir: import.meta.dirname } } },
   {
     files: ["src/**/*.{ts,tsx}"],
     languageOptions: { globals: { ...globals.browser } },

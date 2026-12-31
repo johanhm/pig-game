@@ -25,7 +25,7 @@ npx playwright install chromium
 npm run test:e2e     # after building: real WebGL + no-WebGL browser journeys
 ```
 
-GitHub Actions runs the complete verification and Chromium journeys on pushes and pull requests. No deployment occurs in CI. The `docs/audits/overlay` folder retains the earlier visual audit and its evidence for history.
+GitHub Actions runs the complete verification and Chromium journeys on pushes and pull requests, including the GitHub Pages-style subpath. No deployment occurs in CI. The `docs/audits/overlay` folder retains the earlier visual audit and its evidence for history.
 
 ## Layout
 
@@ -46,3 +46,9 @@ docs/architecture/ architecture decisions and dependency rules
 ```
 
 See [architecture and invariants](docs/architecture/architecture.md) before adding functionality. Preserve existing save compatibility and the game's established look, characters and creative content.
+
+## Static hosting
+
+The game needs no backend. `npm run build:pages` emits a production build suitable for a GitHub project site at `/pig-game/`; `npm run preview:pages` serves it locally under that path. `npm run test:e2e:pages` tests the real subpath, including portrait asset loading and gameplay. The default development and production build still use `/`. The separate Pages workflow validates and publishes `dist/` on master after GitHub Pages has been enabled with GitHub Actions as its publishing source. In Settings → Pages, select GitHub Actions once. The quality-gate CI itself never deploys. See [Vite static deployment](https://vite.dev/guide/static-deploy) and [GitHub Pages publishing source](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
+
+The repository uses SHA-256 Git object IDs. CI clones the public repository, fetches the event ref and verifies the exact event commit before building (the original checkout action failed fetching its 64-character ref). No check is skipped because of that compatibility issue.

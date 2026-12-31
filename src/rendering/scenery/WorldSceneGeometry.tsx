@@ -15,6 +15,7 @@ import {
 } from "./Buildings";
 import { WorldHtmlLabel } from "../overlays/WorldHtmlLabel";
 import { Sommarskuggan } from "./TulipCuddleMoment";
+import { DECORATIVE_WATER_Y } from "./surfaceLevels";
 
 export function WorldSceneGeometry({
   scene,
@@ -304,7 +305,11 @@ export function WorldSceneGeometry({
     if (scene.farmCaseId === "kvallsviken") {
       return (
         <>
-          <mesh position={[0, -0.02, -1]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+          <mesh
+            position={[0, DECORATIVE_WATER_Y, -1]}
+            rotation={[-Math.PI / 2, 0, 0]}
+            receiveShadow
+          >
             <planeGeometry args={[8, 10]} />
             <meshStandardMaterial color="#628cab" transparent opacity={0.92} />
           </mesh>
@@ -762,7 +767,11 @@ export function WorldSceneGeometry({
           groundColor="#7ea275"
           tuftColor="#5d8356"
         />
-        <mesh position={[0, -0.02, -2.4]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <mesh
+          position={[0, DECORATIVE_WATER_Y, -2.4]}
+          rotation={[-Math.PI / 2, 0, 0]}
+          receiveShadow
+        >
           <planeGeometry args={[24, 8]} />
           <meshStandardMaterial color="#5d8fae" transparent opacity={0.88} />
         </mesh>

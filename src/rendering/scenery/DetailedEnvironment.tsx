@@ -1,0 +1,128 @@
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import * as THREE from "three";
+import {
+  createBarnGeometry,
+  createGroundGeometry,
+  createGardenHouseGeometry,
+  createTreeGeometry,
+  createTulipBloomGeometry,
+  createTulipFoliageGeometry,
+} from "./environmentGeometry";
+
+function useGeometry(factory: () => THREE.BufferGeometry) {
+  const geometry = useMemo(factory, [factory]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  return geometry;
+}
+
+export function DetailedBarnBody({ color, roofColor }: { color: string; roofColor: string }) {
+  const geometry = useMemo(() => createBarnGeometry(color, roofColor), [color, roofColor]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  return (
+    <mesh geometry={geometry} castShadow receiveShadow>
+      <meshStandardMaterial vertexColors roughness={0.88} />
+    </mesh>
+  );
+}
+
+export function DetailedGardenHouseBody() {
+  const geometry = useGeometry(createGardenHouseGeometry);
+  return (
+    <mesh geometry={geometry} castShadow receiveShadow>
+      <meshStandardMaterial vertexColors roughness={0.85} />
+    </mesh>
+  );
+}
+
+export function DetailedTreeBody({ kind, seed }: { kind: "spruce" | "birch"; seed: number }) {
+  const geometry = useMemo(() => createTreeGeometry(kind, seed), [kind, seed]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  return (
+    <mesh geometry={geometry} castShadow receiveShadow>
+      <meshStandardMaterial vertexColors roughness={0.95} side={THREE.DoubleSide} />
+    </mesh>
+  );
+}
+
+type TulipInstance = {
+  color: string;
+  position: [number, number, number];
+  rotationY: number;
+  scale: number;
+};
+
+export function DetailedTulipBatch({ items }: { items: TulipInstance[] }) {
+  const foliage = useGeometry(createTulipFoliageGeometry);
+  const bloom = useGeometry(createTulipBloomGeometry);
+  const foliageRef = useRef<THREE.InstancedMesh>(null);
+  const bloomRef = useRef<THREE.InstancedMesh>(null);
+  useLayoutEffect(() => {
+    const leaves = foliageRef.current;
+    const flowers = bloomRef.current;
+    if (!leaves || !flowers) return;
+    const transform = new THREE.Object3D();
+    const color = new THREE.Color();
+    items.forEach((item, index) => {
+      transform.position.set(...item.position);
+      transform.rotation.set(0, item.rotationY, 0);
+      transform.scale.setScalar(item.scale);
+      transform.updateMatrix();
+      leaves.setMatrixAt(index, transform.matrix);
+      flowers.setMatrixAt(index, transform.matrix);
+      flowers.setColorAt(index, color.set(item.color));
+    });
+    for (const mesh of [leaves, flowers]) {
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.computeBoundingSphere();
+    }
+  }, [items]);
+  return (
+    <>
+      <instancedMesh
+        key={`foliage-${items.length}`}
+        ref={foliageRef}
+        args={[foliage, undefined, items.length]}
+        castShadow
+        receiveShadow
+      >
+        <meshStandardMaterial vertexColors roughness={0.93} side={THREE.DoubleSide} />
+      </instancedMesh>
+      <instancedMesh
+        key={`bloom-${items.length}`}
+        ref={bloomRef}
+        args={[bloom, undefined, items.length]}
+        castShadow
+        receiveShadow
+      >
+        <meshStandardMaterial vertexColors roughness={0.7} side={THREE.DoubleSide} />
+      </instancedMesh>
+    </>
+  );
+}
+
+export function DetailedGroundSurface({
+  width,
+  depth,
+  centerX,
+  centerZ,
+  color,
+}: {
+  width: number;
+  depth: number;
+  centerX: number;
+  centerZ: number;
+  color: string;
+}) {
+  const geometry = useMemo(
+    () => createGroundGeometry(width, depth, centerX, centerZ, color),
+    [width, depth, centerX, centerZ, color],
+  );
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  return (
+    <>
+      <primitive object={geometry} attach="geometry" />
+      <meshStandardMaterial vertexColors roughness={1} />
+    </>
+  );
+}

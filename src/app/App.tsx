@@ -12,7 +12,7 @@ import { useGame } from "./GameProvider";
 import { buildFollowUpConversation, getObjectiveText } from "../application/selectors";
 import { availableCharacters, dialogueEnhancements, selectGameView } from "../application/gameView";
 import { resolveWorldInteraction } from "../application/interaction";
-import { type CSSProperties, startTransition, useEffect, useMemo, useState } from "react";
+import { type CSSProperties, useEffect, useMemo, useState } from "react";
 import { useGameAudio } from "../platform/audio/useGameAudio";
 import { isOverlayDebugSourceHidden, parseOverlayDebugParams } from "../rendering/overlayDebug";
 import { TopBar } from "../ui/TopBar";
@@ -112,9 +112,8 @@ export default function App() {
       signalInteraction();
     }
 
-    startTransition(() => {
-      dispatch(action);
-    });
+    // Discrete gameplay transitions must commit before the next navigation/reload.
+    dispatch(action);
   }
 
   function handleRestart() {
@@ -141,13 +140,11 @@ export default function App() {
     }
 
     signalInteraction();
-    startTransition(() => {
-      dispatch({
-        type: "recordOnkiObservation",
-        caseId: activeCase.id,
-        observationId: observation.id,
-        lines: observation.lines,
-      });
+    dispatch({
+      type: "recordOnkiObservation",
+      caseId: activeCase.id,
+      observationId: observation.id,
+      lines: observation.lines,
     });
   }
 

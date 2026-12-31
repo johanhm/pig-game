@@ -1,0 +1,9 @@
+# Original Nordic environment models
+
+The scenery adapter generates original procedural vertex-colored geometry. No imported artwork, external textures, or third-party model licenses are needed. Geometry positions and props remain local to the authored scene; navigation, clue identities, interactions, and data-layer progression are unchanged. The renderer owns and disposes geometries; shared standard materials use vertex colors. Future seamless-world regions can translate the authored scene's group without changing the model recipes.
+
+- Timber barns use vertical siding, standing-seam gabled roofing, door braces and trim in a single merged body mesh. Spruce and birch shapes are selected deterministically from the position seed. Garden lodge geometry includes sash/window frames, paneled wings, and roof seams.
+- Tulip fields use two instanced batches: the foliage geometry and colored flower bloom. Existing plant positions, scales, rotations, colors and picking callback remain unchanged. The original Tulpanfarmen had 364 plants and 2,548 flower meshes. The six beds now require 12 nominal flower draws (not including shadow passes, soil or fences) and their geometry falls from 543,088 to 267,904 triangles. These are structural model counts, not measured frame-rate results.
+- Ground tiles remain planar and retain ground picking. Colors are a continuous function of world coordinates; adjacent tiles share identical edge colors and no longer overlap. Keep this global sampling if adding streamed terrain.
+
+`environmentGeometry.test.ts` checks finite populated position/normal/color attributes, bounded model extents and triangles, and exact adjacent terrain tile edge colors. Real browser checks should additionally cover clicks, camera readability, label occlusion, repeated stream mount/unmount, renderer draw calls/memory, and frame-time distributions. Do not equate geometry counts with FPS.

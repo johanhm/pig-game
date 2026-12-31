@@ -1,3 +1,4 @@
+import { publicAsset } from "./publicAsset";
 import type {
   DialogueFollowUpOption,
   DialogueLine,
@@ -99,7 +100,7 @@ export function TranscriptCard({
                   {line.tone === "npc" && dialogueMeta?.portraitImage ? (
                     <img
                       className="dialogue-portrait-image"
-                      src={dialogueMeta.portraitImage}
+                      src={publicAsset(dialogueMeta.portraitImage)}
                       alt={`${dialogueNpc?.name ?? line.speaker} portratt`}
                     />
                   ) : (

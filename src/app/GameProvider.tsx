@@ -1,7 +1,7 @@
 import {
   createContext,
   useContext,
-  useEffect,
+  useLayoutEffect,
   useReducer,
   type Dispatch,
   type ReactNode,
@@ -20,7 +20,9 @@ const GameContext = createContext<GameContextValue | null>(null);
 export function GameProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(gameReducer, null, () => createInitialState(loadSaveData()));
 
-  useEffect(() => {
+  // Persist the committed state before presenting the new frame. A deferred
+  // passive effect can lose a completed puzzle if the player immediately reloads.
+  useLayoutEffect(() => {
     saveGameState(state);
   }, [state]);
 

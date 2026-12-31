@@ -7,7 +7,7 @@ test("real WebGL starts, keyboard movement persists, reload restores the same wo
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto("/");
+  await page.goto("./");
   await page.getByRole("button", { name: /Johan/i }).click();
   await page.getByRole("button", { name: /Borja 3D-resan/i }).click();
   await expect(page.locator("canvas")).toBeVisible();
@@ -65,7 +65,17 @@ test("fallback car retains state, wrong guess survives reload, all three cases r
       configurable: true,
     }),
   );
-  await page.goto("/");
+  await page.goto("./");
+  await expect(page.getByRole("img", { name: /^Jennie$/i }).first()).toHaveJSProperty(
+    "complete",
+    true,
+  );
+  expect(
+    await page
+      .getByRole("img", { name: /^Jennie$/i })
+      .first()
+      .evaluate((image: HTMLImageElement) => image.naturalWidth),
+  ).toBeGreaterThan(0);
   await page.getByRole("button", { name: /Jennie/i }).click();
   await page.getByRole("button", { name: /Borja 3D-resan/i }).click();
   await page.getByRole("button", { name: /Hoppa in i Volvon/i }).click();
@@ -74,6 +84,12 @@ test("fallback car retains state, wrong guess survives reload, all three cases r
   await expect(page.getByRole("button", { name: /Hoppa ur Volvon/i })).toBeVisible();
   await page.getByRole("button", { name: /Hoppa ur Volvon/i }).click();
   await page.getByRole("button", { name: /Res till Solglantan/i }).click();
+  await page.getByRole("button", { name: /Prata med Marta/i }).click();
+  const portrait = page.getByRole("img", { name: /M.rta.*portratt/i }).first();
+  await expect(portrait).toHaveJSProperty("complete", true);
+  expect(await portrait.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(
+    0,
+  );
   await page.getByRole("button", { name: /Undersok roda lagarden/i }).click();
   await expect(page.getByRole("heading", { level: 3, name: /^Dasspanik$/i })).toBeVisible();
   await page.reload();
@@ -85,6 +101,13 @@ test("fallback car retains state, wrong guess survives reload, all three cases r
   await page.getByRole("button", { name: /Till overworlden/i }).click();
   await page.getByRole("button", { name: /Res till Granbacka/i }).click();
   await page.getByRole("button", { name: /Ga till bastulagarden/i }).click();
+  await expect(page.getByRole("button", { name: /Till slutet/i })).toBeVisible();
+  expect(
+    await page.evaluate(
+      (key) => JSON.parse(localStorage.getItem(key) ?? "{}").checkpoint.screen,
+      saveKey,
+    ),
+  ).toBe("reveal");
   await page.reload();
   await page.getByRole("button", { name: /Till slutet/i }).click();
   await expect(page.getByRole("heading", { name: /Onki ar hemma igen/i })).toBeVisible();

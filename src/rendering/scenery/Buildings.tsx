@@ -2,6 +2,7 @@ import { type ReactNode, useRef } from "react";
 import { type ThreeEvent, useFrame } from "@react-three/fiber";
 import type { SceneId, WorldLevelConfig } from "../../domain/model";
 import * as THREE from "three";
+import { DetailedBarnBody, DetailedGardenHouseBody } from "./DetailedEnvironment";
 import { WorldHtmlLabel } from "../overlays/WorldHtmlLabel";
 
 export function Barn({
@@ -21,18 +22,7 @@ export function Barn({
 }) {
   return (
     <group position={position} scale={scale} onClick={onClick}>
-      <mesh position={[0, 1.1, 0]} castShadow receiveShadow>
-        <boxGeometry args={[2.8, 2.2, 2.2]} />
-        <meshStandardMaterial color={color} />
-      </mesh>
-      <mesh position={[0, 2.5, 0]} rotation={[0, Math.PI / 4, 0]} castShadow>
-        <coneGeometry args={[2.2, 1.6, 4]} />
-        <meshStandardMaterial color={roofColor} />
-      </mesh>
-      <mesh position={[0, 0.82, 1.13]} castShadow>
-        <boxGeometry args={[0.8, 1.56, 0.08]} />
-        <meshStandardMaterial color="#4e3426" />
-      </mesh>
+      <DetailedBarnBody color={color} roofColor={roofColor} />
       {children}
     </group>
   );
@@ -47,62 +37,7 @@ export function GardenHouse({
 }) {
   return (
     <group position={position} scale={scale}>
-      <mesh position={[0, 0.12, 0]} receiveShadow castShadow>
-        <boxGeometry args={[7.6, 0.22, 4.8]} />
-        <meshStandardMaterial color="#d7c49b" />
-      </mesh>
-      <mesh position={[0, 1.72, 0]} castShadow receiveShadow>
-        <boxGeometry args={[4.8, 3.2, 3.2]} />
-        <meshStandardMaterial color="#f5f0e5" />
-      </mesh>
-      <mesh position={[-2.15, 1.28, 0]} castShadow receiveShadow>
-        <boxGeometry args={[1.6, 2.3, 2.1]} />
-        <meshStandardMaterial color="#efe7d6" />
-      </mesh>
-      <mesh position={[2.15, 1.28, 0]} castShadow receiveShadow>
-        <boxGeometry args={[1.6, 2.3, 2.1]} />
-        <meshStandardMaterial color="#efe7d6" />
-      </mesh>
-      <mesh position={[0, 3.28, -0.66]} rotation={[0.58, 0, 0]} castShadow>
-        <boxGeometry args={[5.3, 0.18, 2.44]} />
-        <meshStandardMaterial color="#b94b49" />
-      </mesh>
-      <mesh position={[0, 3.28, 0.66]} rotation={[-0.58, 0, 0]} castShadow>
-        <boxGeometry args={[5.3, 0.18, 2.44]} />
-        <meshStandardMaterial color="#b94b49" />
-      </mesh>
-      <mesh position={[0, 3.84, 0]} castShadow>
-        <boxGeometry args={[5.02, 0.16, 0.22]} />
-        <meshStandardMaterial color="#8d3437" />
-      </mesh>
-      <mesh position={[0, 0.98, 1.68]} castShadow>
-        <boxGeometry args={[1.06, 1.86, 0.12]} />
-        <meshStandardMaterial color="#7d5540" />
-      </mesh>
-      <mesh position={[0, 0.22, 2.05]} receiveShadow castShadow>
-        <boxGeometry args={[2.12, 0.14, 0.74]} />
-        <meshStandardMaterial color="#e7dcc3" />
-      </mesh>
-      {[-1.38, 1.12, 0, 1.38].map((offsetX) => (
-        <mesh key={`window-${offsetX}`} position={[offsetX, 1.78, 1.67]} castShadow>
-          <boxGeometry args={[0.66, 0.88, 0.12]} />
-          <meshStandardMaterial color="#d9eef8" emissive="#9bc3d3" emissiveIntensity={0.1} />
-        </mesh>
-      ))}
-      {[-2.15, 2.08, 2.15].map((offsetX) => (
-        <mesh key={`upper-window-${offsetX}`} position={[offsetX, 2.3, 1.66]} castShadow>
-          <boxGeometry args={[0.54, 0.62, 0.12]} />
-          <meshStandardMaterial color="#d9eef8" emissive="#9bc3d3" emissiveIntensity={0.08} />
-        </mesh>
-      ))}
-      <mesh position={[-2.16, 1.24, 1.12]} castShadow>
-        <boxGeometry args={[1.1, 1.42, 0.1]} />
-        <meshStandardMaterial color="#d5efd9" emissive="#9ecaa2" emissiveIntensity={0.08} />
-      </mesh>
-      <mesh position={[2.16, 1.24, 1.12]} castShadow>
-        <boxGeometry args={[1.1, 1.42, 0.1]} />
-        <meshStandardMaterial color="#d5efd9" emissive="#9ecaa2" emissiveIntensity={0.08} />
-      </mesh>
+      <DetailedGardenHouseBody />
     </group>
   );
 }

@@ -1,0 +1,62 @@
+name: Publish Pig Game to GitHub Pages
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/master'
+    permissions:
+      contents: read
+      pages: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: source
+    steps:
+      # The repository uses SHA-256 object IDs. checkout@v4 initialized a
+      # SHA-1 repository and could not fetch the 64-character event revision.
+      # Public repository clone negotiates the object format. Verify the exact
+      # event revision (including refs/pull/.../merge) before running any code.
+      - name: Checkout exact event revision
+        working-directory: .
+        shell: bash
+        run: |
+          git clone --no-checkout --no-tags "https://github.com/${GITHUB_REPOSITORY}.git" source
+          git -C source fetch --no-tags origin "${GITHUB_REF}"
+          git -C source checkout --detach "${GITHUB_SHA}"
+          test "$(git -C source rev-parse HEAD)" = "${GITHUB_SHA}"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: source/package-lock.json
+      - uses: actions/configure-pages@v5
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm run verify
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - run: npm run test:e2e:pages
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: source/dist
+  deploy:
+    needs: build
+    permissions:
+      pages: write
+      id-token: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment

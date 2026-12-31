@@ -1,3 +1,4 @@
+import { publicAsset } from "./publicAsset";
 import type { FarmCase, HideoutOption, PlayerCharacter } from "../domain/model";
 
 const scenePalettes = {
@@ -148,7 +149,7 @@ export function CharacterArt({
     return (
       <img
         className={classNames("art-image", "character-art", `character-art-${variant}`)}
-        src="/portraits/jennie-player.svg"
+        src={publicAsset("/portraits/jennie-player.svg")}
         alt={character.name}
         width={width}
         height={height}
