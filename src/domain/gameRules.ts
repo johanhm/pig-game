@@ -484,7 +484,8 @@ export function createGameRules(catalog: GameCatalog) {
             ...state.observedOnkiMomentsByCase,
             [action.caseId]: uniqueStrings([...existingObservationIds, action.observationId]),
           },
-          lastDialogue: {
+          // A passive glimpse is recorded without erasing a deliberate interaction's feedback.
+          lastDialogue: state.lastDialogue ?? {
             caseId: action.caseId,
             npcId: action.observationId,
             lines: action.lines,

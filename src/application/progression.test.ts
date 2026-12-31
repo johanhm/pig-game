@@ -237,3 +237,22 @@ it("emits discovery audio only for committed new physical findings", () => {
   expect(evidenceDiscoveryCue([], ["sol-apple"])).toBe("clueFound");
   expect(evidenceDiscoveryCue([], ["sol-echo", "sol-voluntary"])).toBeNull();
 });
+
+it("records autonomous glimpses without replacing intentional evidence feedback", () => {
+  const state = move(start(), { x: 0, y: 0, z: -70 });
+  const feedback = gameReducer(state, {
+    type: "showSystemDialogue",
+    sceneId: "solglantan-farm",
+    dialogueId: "sol-track-hoof",
+    lines: [{ speaker: "Spaning", text: "Förstoringsglas krävs", tone: "system" }],
+  });
+  const glimpse = gameReducer(feedback, {
+    type: "recordOnkiObservation",
+    caseId: "solglantan",
+    observationId: "sol-hay-sighting",
+    lines: [{ speaker: "Önki", text: "Nöff", tone: "system" }],
+  });
+  expect(glimpse.lastDialogue).toEqual(feedback.lastDialogue);
+  expect(glimpse.observedOnkiMomentsByCase.solglantan).toContain("sol-hay-sighting");
+  expect(glimpse.detective).toEqual(feedback.detective);
+});

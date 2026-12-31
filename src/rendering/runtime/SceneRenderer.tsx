@@ -2,7 +2,7 @@ import { advanceFootsteps, initialFootstepState } from "../simulation/footsteps"
 import { stepVehicle } from "../simulation/vehicleDynamics";
 import type { WorldViewportProps } from "../shared/viewportTypes";
 import { isOverlayDebugSourceHidden, type OverlayDebugConfig } from "../overlayDebug";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import {
   distanceBetweenPosition,
@@ -494,8 +494,11 @@ export function SceneRenderer({
     onVehicleHorn,
     onUserGesture,
     onToggleMagnifier,
+    kind: scene.kind,
+    hasTrackInteractables,
+    controlsPaused,
   });
-  useEffect(() => {
+  useLayoutEffect(() => {
     inputHandlersRef.current = {
       requestJump,
       setDirectionalControl,
@@ -503,15 +506,16 @@ export function SceneRenderer({
       onVehicleHorn,
       onUserGesture,
       onToggleMagnifier,
+      kind: scene.kind,
+      hasTrackInteractables,
+      controlsPaused,
     };
   });
-  useEffect(() => {
-    if (scene.kind === "reveal" || controlsPaused) {
-      return;
-    }
-
+  useLayoutEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       const key = event.key.toLowerCase();
+      if (inputHandlersRef.current.kind === "reveal" || inputHandlersRef.current.controlsPaused)
+        return;
       if (
         event.altKey ||
         event.ctrlKey ||
@@ -602,8 +606,8 @@ export function SceneRenderer({
       if (
         key === "f" &&
         !event.repeat &&
-        scene.kind === "farm" &&
-        hasTrackInteractables &&
+        inputHandlersRef.current.kind === "farm" &&
+        inputHandlersRef.current.hasTrackInteractables &&
         !activeVehicleIdRef.current
       ) {
         event.preventDefault();
@@ -657,7 +661,14 @@ export function SceneRenderer({
       window.removeEventListener("blur", clearHeldKeys);
       clearHeldKeys();
     };
-  }, [hasTrackInteractables, scene.kind, controlsPaused]);
+  }, []);
+  useLayoutEffect(() => {
+    if (scene.kind === "reveal" || controlsPaused) {
+      keyStateRef.current = { up: false, down: false, left: false, right: false, handbrake: false };
+      interactionRequestedRef.current = false;
+      setIsKeyboardMoving(false);
+    }
+  }, [scene.kind, controlsPaused]);
 
   function queueMovement(destinationNodeId: string, interaction?: WorldInteractable) {
     if (activeVehicleIdRef.current) {

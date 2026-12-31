@@ -316,11 +316,15 @@ test("real WebGL player gathers a physical track only with magnifier", async ({ 
   await page.reload();
   await expect(page.getByRole("heading", { level: 3, name: /Solglantan/i })).toBeVisible();
   await page.waitForFunction(() => !!document.querySelector("canvas")?.getContext("webgl2"));
+  // The actual nearby HUD is emitted by the mounted scene after proximity has
+  // been evaluated and input handlers installed, not merely a WebGL probe.
+  await expect(page.getByText(/sla pa forstoringsglaset vid det markerade sparet/i)).toBeVisible();
   await page.keyboard.press("e");
   await expect(page.getByText(/utan forstoringsglaset/i)).toBeVisible();
   expect((await readProgress(page)).evidenceIds).not.toContain("sol-hoofprints");
   await page.keyboard.press("f");
   await expect(page.getByRole("button", { name: /Forstoringsglas: pa/i }).first()).toBeVisible();
+  await expect(page.getByText(/Klovspar i fokus/i)).toBeVisible();
   await page.keyboard.press("e");
   await expect.poll(async () => (await readProgress(page)).evidenceIds).toContain("sol-hoofprints");
 });
