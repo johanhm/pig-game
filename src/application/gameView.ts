@@ -1,3 +1,4 @@
+import { rocketAsset } from "../content/world/rocketAsset";
 import { environmentAssets } from "../content/world/environmentAssets";
 import {
   getActiveStage,
@@ -23,7 +24,7 @@ import {
 } from "./selectors";
 
 export const availableCharacters = playerCharacters;
-export const availableEnvironmentAssets = environmentAssets;
+export const availableEnvironmentAssets = [...environmentAssets, rocketAsset];
 export const dialogueEnhancements = npcDialogueEnhancements;
 
 export function selectGameView(state: GameState) {
@@ -61,6 +62,7 @@ export function selectGameView(state: GameState) {
   const playerPosition = worldView?.worldPosition;
   const isLastReveal = state.screen === "reveal" && !activeStage;
   return {
+    activeStageId: activeStage?.id ?? null,
     notebook,
     interviews,
     storyReveal: storyReveal ? { title: storyReveal.name, text: storyReveal.reveal } : null,

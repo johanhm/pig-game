@@ -1,3 +1,4 @@
+import type { RocketDock } from "../rocket/flight";
 import type { DetectiveStageId } from "../detective";
 import type {
   NavigationNode,
@@ -169,6 +170,7 @@ export interface WorldFootpath {
 export interface OpenWorldRenderView {
   /** Aggregate compatibility view; never use its sceneId as a changing physical area. */
   readonly worldScene: WorldLevelConfig;
+  readonly rocketDock?: { dock: RocketDock; yaw: number; interactionId: string };
   /** External world roads and spurs up to gates, no internal farm paths. */
   readonly roadNavigationNodes: readonly NavigationNode[];
   /** Explicit visual walking trails, separate from vehicle roads and clue standoffs. */

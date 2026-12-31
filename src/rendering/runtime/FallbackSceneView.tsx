@@ -38,7 +38,7 @@ export function FallbackSceneView({
   onWorldVehicleChange: (position: Vector3Like, vehicle: WorldVehiclePose) => void;
   character: PlayerCharacter;
   interactables: WorldInteractable[];
-  onInteractable: (interactable: WorldInteractable) => void;
+  onInteractable: (interactable: WorldInteractable, position?: Vector3Like) => void;
   onPlayerPositionChange: (sceneId: SceneId, position: Vector3Like) => void;
   onVehicleAudioChange?: (state: VehicleEngineState) => void;
   onVehicleHorn?: () => void;
@@ -294,8 +294,14 @@ export function FallbackSceneView({
                     }
                   }
 
-                  onPlayerPositionChange(scene.sceneId, interactable.position);
-                  onInteractable(interactable);
+                  const position =
+                    interactable.interactionType === "rocket"
+                      ? (scene.navigationNodes.find(
+                          (node) => node.id === interactable.navigationNodeId,
+                        )?.position ?? interactable.position)
+                      : interactable.position;
+                  onPlayerPositionChange(scene.sceneId, position);
+                  onInteractable(interactable, position);
                 }}
               >
                 {interactable.prompt}

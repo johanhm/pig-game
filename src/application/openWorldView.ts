@@ -1,3 +1,9 @@
+import {
+  rocketDock,
+  rocketInteractionId,
+  rocketBoardNodeId,
+  rocketDockYaw,
+} from "../content/world/rocketAsset";
 import type {
   GameState,
   NavigationNode,
@@ -144,6 +150,7 @@ export function selectOpenWorldView(
       const center = { x, y, z };
       return roadBounds(center, center, 2);
     });
+  placementReservedBounds.push(roadBounds(rocketDock.position, rocketDock.position, 2.1));
   const proceduralExclusions = [...reservedBounds, ...placementReservedBounds];
   const currentRegionId = regionAtWorldPosition(authoredRegions, worldPosition, previousRegionId);
   const oldWindow = buildInfiniteOverworldScene(base, worldPosition, state.unlockedCaseIds);
@@ -240,6 +247,28 @@ export function selectOpenWorldView(
       });
     }
   }
+  addNavigationNode(navigation, {
+    id: rocketBoardNodeId,
+    position: rocketDock.exitPosition,
+    links: [],
+  });
+  linkNavigationNodes(navigation, rocketBoardNodeId, "ow-start");
+  interactables.push({
+    id: rocketInteractionId,
+    label: "Stjärnbärsraketen",
+    prompt: "Stig ombord på Stjärnbärsraketen",
+    description: "En färgglad leksaksraket som tar dig bland stjärnorna och alltid hittar hem.",
+    position: rocketDock.position,
+    navigationNodeId: rocketBoardNodeId,
+    radius: 4.2,
+    interactionType: "rocket",
+    sceneId: "overworld",
+  });
+  interactionBindings.push({
+    interactableId: rocketInteractionId,
+    regionId: null,
+    legacySceneId: "overworld",
+  });
   // Hub paths and stage evidence walking nodes are not roads and never render as
   // vehicle lanes. Explicit walk-up points keep solid asset centers unwalkable.
   for (const node of authoredFootpathNodes) {
@@ -341,6 +370,7 @@ export function selectOpenWorldView(
   };
   return {
     worldScene,
+    rocketDock: { dock: rocketDock, yaw: rocketDockYaw, interactionId: rocketInteractionId },
     roadNavigationNodes,
     footpaths,
     regions,

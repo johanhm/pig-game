@@ -1,3 +1,14 @@
+import {
+  boardRocket,
+  advanceRocket,
+  rocketExit,
+  type RocketFlight,
+  type RocketAction,
+} from "../domain/rocket/flight";
+import type { Vector3Like } from "../domain/model";
+import { RocketControls, RocketInstruments, useRocketInput } from "../ui/RocketControls";
+import "../ui/rocket.css";
+import { animalPlanForChunk, animalPopulationPlanFocus } from "../application/animalWorldView";
 import type {
   DialogueFollowUpOption,
   NPCDialogue,
@@ -59,6 +70,7 @@ export default function App() {
     [propManifest.assets],
   );
   const {
+    activeStageId,
     notebook,
     interviews,
     storyReveal,
@@ -76,6 +88,41 @@ export default function App() {
     playerPosition,
     isLastReveal,
   } = view;
+  const focus = animalPopulationPlanFocus(state.worldPosition);
+  const animalPlan = useMemo(
+    () =>
+      propManifest.assets.length
+        ? animalPlanForChunk(
+            { x: focus.x, y: 0, z: focus.z },
+            assets,
+            activeStageId,
+            state.unlockedCaseIds,
+          )
+        : null,
+    [focus.x, focus.z, assets, activeStageId, state.unlockedCaseIds, propManifest.assets.length],
+  );
+  const [rocketFlight, setRocketFlight] = useState<RocketFlight | null>(null);
+  const rocketInput = useRocketInput(rocketFlight?.phase ?? null);
+  const rocketRead = useRef(rocketInput.read);
+  const rocketActive = !!rocketFlight;
+  useEffect(() => {
+    if (!rocketActive) return;
+    let last = performance.now();
+    const timer = window.setInterval(() => {
+      const now = performance.now();
+      const elapsed = (now - last) / 1000;
+      last = now;
+      const input = rocketRead.current();
+      setRocketFlight((previous) =>
+        previous ? advanceRocket(previous, { type: "tick", elapsed, input }) : null,
+      );
+    }, 32);
+    return () => window.clearInterval(timer);
+  }, [rocketActive]);
+  const sendRocket = (action: RocketAction) => {
+    signalInteraction();
+    setRocketFlight((previous) => (previous ? advanceRocket(previous, action) : null));
+  };
   const [notebookOpen, setNotebookOpen] = useState(false);
   const [revealReady, setRevealReady] = useState(false);
   const [dialogueMomentVersion, setDialogueMomentVersion] = useState(0);
@@ -153,6 +200,7 @@ export default function App() {
       return;
     }
 
+    setRocketFlight(null);
     runAction({ type: "restartGame" }, "travel");
   }
 
@@ -178,7 +226,28 @@ export default function App() {
     });
   }
 
-  function handleWorldInteractable(interactable: WorldInteractable) {
+  function handleWorldInteractable(interactable: WorldInteractable, position?: Vector3Like) {
+    if (interactable.interactionType === "rocket") {
+      const dock = worldView?.rocketDock;
+      if (
+        !dock ||
+        dock.interactionId !== interactable.id ||
+        !position ||
+        state.worldVehicle?.occupied ||
+        rocketActive ||
+        notebookOpen ||
+        storyReveal ||
+        (state.screen !== "farm" && state.screen !== "overworld")
+      )
+        return;
+      const flight = boardRocket(dock.dock, position);
+      if (flight) {
+        dispatch({ type: "moveInWorld", position });
+        setRocketFlight(flight);
+        playPassiveEffect("click");
+      }
+      return;
+    }
     const command = resolveWorldInteraction(state, view, interactable);
     if (command) {
       playPassiveEffect(command.effect);
@@ -286,7 +355,12 @@ export default function App() {
             />
           }
           notebookButton={
-            <button type="button" className="ghost-button" onClick={() => setNotebookOpen(true)}>
+            <button
+              type="button"
+              className="ghost-button"
+              onClick={() => setNotebookOpen(true)}
+              disabled={rocketActive}
+            >
               Anteckningsboken
             </button>
           }
@@ -303,6 +377,29 @@ export default function App() {
             scene={renderScene}
             worldView={worldView}
             assets={assets}
+            animalPlan={animalPlan}
+            rocketFlight={rocketFlight}
+            rocketHud={
+              rocketFlight ? (
+                <>
+                  <RocketInstruments flight={rocketFlight} />
+                  <RocketControls
+                    phase={rocketFlight.phase}
+                    input={rocketInput}
+                    onLaunch={() => sendRocket({ type: "launch" })}
+                    onReturn={() => sendRocket({ type: "return" })}
+                    onExit={() => {
+                      const position = rocketExit(rocketFlight);
+                      if (position) {
+                        dispatch({ type: "moveInWorld", position });
+                        setRocketFlight(null);
+                        playEffect("travel");
+                      }
+                    }}
+                  />
+                </>
+              ) : null
+            }
             controlsPaused={notebookOpen || !!storyReveal || state.screen === "toilet"}
             onUserGesture={signalInteraction}
             onFootstep={(surface) =>

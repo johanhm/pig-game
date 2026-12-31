@@ -3,11 +3,20 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
+import {
+  runtimeReview,
+  restrictedRuntimeImport,
+  externalRuntimeImport,
+  inspectPropInputs,
+  propPathsFor,
+  terrainWorkerOwner,
+  terrainWorkerTarget,
+} from "./runtime-inputs.mjs";
 
 const codePattern = /^src\/.*\.(?:ts|tsx)$/;
 const testPattern = /^src\/.*\.test\.(?:ts|tsx)$/;
 const setupPattern = /^src\/(?:test\/|.*\.d\.ts$)/;
-export const schemaVersion = 2;
+export const schemaVersion = 3;
 
 export function hash(value) {
   return createHash("sha256")
@@ -111,13 +120,70 @@ function dependencyOptions(root) {
 function readSpecifiers(text, name) {
   const source = ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true);
   const imports = [];
-  const uncertain = [];
-  const opaque = (node, reason) =>
-    uncertain.push(
-      name + ":" + source.getLineAndCharacterOfPosition(node.getStart(source)).line + " " + reason,
-    );
+  const findings = [];
+  const runtimeFiles = [];
+  const matchedWorkerNodes = new Set();
+  const opaque = (node, reason) => {
+    if (!matchedWorkerNodes.has(node))
+      findings.push({
+        reason,
+        message:
+          name +
+          ":" +
+          (source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1) +
+          " " +
+          reason,
+      });
+  };
   const literal = (node) =>
     node && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node));
+  const callableName = (node) =>
+    ts.isIdentifier(node) ? node.text : ts.isPropertyAccessExpression(node) ? node.name.text : "";
+  function matchTerrainWorker(node) {
+    if (
+      name !== terrainWorkerOwner ||
+      !ts.isIdentifier(node.expression) ||
+      node.expression.text !== "Worker" ||
+      node.arguments?.length !== 2
+    )
+      return false;
+    const [url, options] = node.arguments;
+    if (
+      !ts.isNewExpression(url) ||
+      !ts.isIdentifier(url.expression) ||
+      url.expression.text !== "URL" ||
+      url.arguments?.length !== 2
+    )
+      return false;
+    const [target, meta] = url.arguments;
+    if (
+      !ts.isStringLiteral(target) ||
+      target.text !== terrainWorkerTarget ||
+      !ts.isPropertyAccessExpression(meta) ||
+      meta.name.text !== "url" ||
+      !ts.isMetaProperty(meta.expression) ||
+      meta.expression.keywordToken !== ts.SyntaxKind.ImportKeyword
+    )
+      return false;
+    if (!ts.isObjectLiteralExpression(options) || options.properties.length !== 1) return false;
+    const [property] = options.properties;
+    if (
+      !ts.isPropertyAssignment(property) ||
+      !(ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) ||
+      property.name.text !== "type" ||
+      !ts.isStringLiteral(property.initializer) ||
+      property.initializer.text !== "module"
+    )
+      return false;
+    matchedWorkerNodes.add(node);
+    matchedWorkerNodes.add(url);
+    matchedWorkerNodes.add(meta);
+    matchedWorkerNodes.add(node.expression);
+    matchedWorkerNodes.add(url.expression);
+    // Vite resolves the literal URL itself, not TypeScript module suffixes or aliases.
+    runtimeFiles.push(path.posix.join(path.posix.dirname(name), target.text));
+    return true;
+  }
   function visit(node) {
     if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier) {
       if (literal(node.moduleSpecifier)) imports.push(node.moduleSpecifier.text);
@@ -134,12 +200,8 @@ function readSpecifiers(text, name) {
         imports.push(node.argument.literal.text);
       else opaque(node, "nonliteral import type");
     } else if (ts.isCallExpression(node)) {
-      const expr = node.expression;
-      const callable = ts.isIdentifier(expr)
-        ? expr.text
-        : ts.isPropertyAccessExpression(expr)
-          ? expr.name.text
-          : "";
+      const expr = node.expression,
+        callable = callableName(expr);
       if (expr.kind === ts.SyntaxKind.ImportKeyword || callable === "require") {
         if (literal(node.arguments[0])) imports.push(node.arguments[0].text);
         else opaque(node, "nonliteral import/require");
@@ -158,18 +220,36 @@ function readSpecifiers(text, name) {
           "mock",
           "requireActual",
           "requireMock",
+          "loadAsync",
+          "importScripts",
         ].includes(callable)
-      ) {
-        // Vite/JS cannot prove dependencies of these calls from a static TS graph.
+      )
         opaque(node, "runtime input or mock: " + callable);
-      }
-    } else if (
-      ts.isNewExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      ["URL", "Worker", "SharedWorker", "XMLHttpRequest"].includes(node.expression.text)
-    ) {
-      opaque(node, "runtime URL/worker dependency");
+    } else if (ts.isNewExpression(node)) {
+      const callable = callableName(node.expression);
+      if (["URL", "Worker", "SharedWorker", "XMLHttpRequest"].includes(callable)) {
+        if (!matchTerrainWorker(node)) opaque(node, "runtime URL/worker dependency");
+      } else if (
+        [
+          "GLTFLoader",
+          "FileLoader",
+          "TextureLoader",
+          "AudioLoader",
+          "ImageLoader",
+          "ImageBitmapLoader",
+          "CubeTextureLoader",
+        ].includes(callable)
+      )
+        opaque(node, "runtime asset loader constructor: " + callable);
     }
+    if (
+      name === terrainWorkerOwner &&
+      ts.isIdentifier(node) &&
+      ["Worker", "URL"].includes(node.text)
+    )
+      opaque(node, "unreviewed terrain-worker constructor reference or shadowing: " + node.text);
+    if (ts.isIdentifier(node) && node.text === "indexedDB")
+      opaque(node, "unreviewed browser database input: indexedDB");
     if (
       ts.isIdentifier(node) &&
       ["process", "__dirname", "__filename", "module"].includes(node.text)
@@ -192,8 +272,8 @@ function readSpecifiers(text, name) {
   }
   visit(source);
   if (source.referencedFiles.length || source.typeReferenceDirectives.length)
-    uncertain.push(name + ": triple-slash reference");
-  return { imports, uncertain };
+    findings.push({ reason: "triple-slash reference", message: name + ": triple-slash reference" });
+  return { imports, findings, runtimeFiles };
 }
 
 /**
@@ -215,14 +295,32 @@ export async function planTests(root, snapshot, runtimeKey, sealedDependencyRoot
   const tests = code.filter((name) => testPattern.test(name));
   if (!tests.length) throw new Error("no Vitest tests discovered; refuse empty result");
   const graph = new Map();
+  let propInspection;
   for (const name of code) {
     const contents = await fs.readFile(absoluteIn(root, name));
     if (hash(contents) !== files.get(name))
       throw new Error("input changed while planning: " + name);
     const imports = readSpecifiers(contents.toString("utf8"), name);
-    extras.push(...imports.uncertain);
+    const review = runtimeReview(name, files.get(name), imports.findings);
+    extras.push(...review.extra);
+    if (!review.accepted) extras.push(...imports.findings.map((finding) => finding.message));
     const dependencies = [];
+    if (review.accepted && review.entry.assets) {
+      propInspection ??= await inspectPropInputs(root, files);
+      extras.push(...propInspection.errors);
+      dependencies.push(...propPathsFor(review.entry, propInspection));
+    }
+    for (const runtimeFile of imports.runtimeFiles) {
+      if (!available.has(runtimeFile))
+        extras.push(name + ": literal terrain worker missing or opaque: " + runtimeFile);
+      else dependencies.push(runtimeFile);
+    }
     for (const specifier of imports.imports) {
+      if (
+        externalRuntimeImport(specifier) &&
+        !(review.accepted && review.entry.external?.includes(specifier))
+      )
+        extras.push(name + ": external runtime file/process dependency " + specifier);
       const resolved = ts.resolveModuleName(
         specifier,
         absoluteIn(root, name),
@@ -231,6 +329,8 @@ export async function planTests(root, snapshot, runtimeKey, sealedDependencyRoot
       ).resolvedModule;
       const local = resolved ? slash(path.relative(root, resolved.resolvedFileName)) : null;
       if (local && available.has(local)) {
+        if (!restrictedRuntimeImport(name, local, files))
+          extras.push(name + ": unreviewed consumer of audited runtime loader " + local);
         dependencies.push(local);
         continue;
       }
@@ -274,15 +374,6 @@ export async function planTests(root, snapshot, runtimeKey, sealedDependencyRoot
       } else if (local) {
         extras.push(name + ": dependency outside inventory " + specifier);
       }
-      if (
-        specifier === "fs" ||
-        specifier === "node:fs" ||
-        specifier.startsWith("node:fs/") ||
-        specifier.startsWith("fs/") ||
-        specifier === "child_process" ||
-        specifier === "node:child_process"
-      )
-        extras.push(name + ": external runtime file/process dependency " + specifier);
     }
     graph.set(name, [...new Set(dependencies)].sort());
   }

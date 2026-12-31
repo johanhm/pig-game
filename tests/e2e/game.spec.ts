@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { rocketDock } from "../../src/content/world/rocketAsset";
 import { campaign } from "../../src/content/story/campaign";
 import {
   getAvailableEvidence,
@@ -327,4 +328,105 @@ test("real WebGL player gathers a physical track only with magnifier", async ({ 
   await expect(page.getByText(/Klovspar i fokus/i)).toBeVisible();
   await page.keyboard.press("e");
   await expect.poll(async () => (await readProgress(page)).evidenceIds).toContain("sol-hoofprints");
+});
+
+test("the continuous countryside contains bounded moving Nordic wildlife", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("./");
+  await page.getByRole("button", { name: /Johan/i }).click();
+  await page.getByRole("button", { name: /Borja 3D-resan/i }).click();
+  await page.evaluate((key) => {
+    const save = JSON.parse(localStorage.getItem(key)!);
+    save.worldPosition = { x: -12, y: 0, z: -5 };
+    localStorage.setItem(key, JSON.stringify(save));
+  }, saveKey);
+  await page.reload();
+  await expect(page.locator("canvas")).toBeVisible();
+  const canvas = await page.locator("canvas").elementHandle();
+  const count = () =>
+    page.locator("[data-animal-count]").getAttribute("data-animal-count").then(Number);
+  await expect.poll(count, { timeout: 30000 }).toBeGreaterThan(0);
+  expect(await count()).toBeLessThanOrEqual(32);
+  await expect
+    .poll(
+      () =>
+        page
+          .locator("[data-walking-animal-count]")
+          .getAttribute("data-walking-animal-count")
+          .then(Number),
+      { timeout: 30000 },
+    )
+    .toBeGreaterThan(0);
+  expect(
+    await canvas!.evaluate(
+      (el) =>
+        el === document.querySelector("canvas") && !!(el as HTMLCanvasElement).getContext("webgl2"),
+    ),
+  ).toBeTruthy();
+  await page.screenshot({ path: "test-results/nordic-wildlife.png" });
+  expect(errors).toEqual([]);
+});
+
+test("boards a real toy rocket in the world, steers in space and returns to the same dock", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("./");
+  await page.getByRole("button", { name: /Johan/i }).click();
+  await page.getByRole("button", { name: /Borja 3D-resan/i }).click();
+  await page.evaluate(
+    ({ key, position }) => {
+      const save = JSON.parse(localStorage.getItem(key)!);
+      save.worldPosition = position;
+      localStorage.setItem(key, JSON.stringify(save));
+    },
+    { key: saveKey, position: rocketDock.exitPosition },
+  );
+  await page.reload();
+  await expect(page.locator("canvas")).toBeVisible();
+  const canvas = await page.locator("canvas").elementHandle();
+  const before = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), saveKey);
+  await expect(page.getByText(/^Enter\/E: Stig ombord på Stjärnbärsraketen$/i)).toBeVisible();
+  await page.keyboard.press("e");
+  await expect(page.getByRole("heading", { name: "Redo för rymdäventyr!" })).toBeVisible();
+  expect(await canvas!.evaluate((el) => el === document.querySelector("canvas"))).toBeTruthy();
+  await page.getByRole("button", { name: "Starta!" }).click();
+  await expect(page.getByRole("heading", { name: "Runt vår lilla planet" })).toBeVisible({
+    timeout: 30000,
+  });
+  await expect(page.getByRole("button", { name: "Stig ur" })).toHaveCount(0);
+  await page.keyboard.down("ArrowRight");
+  try {
+    await expect(page.getByText(/^Riktning: [1-9]/)).toBeVisible();
+  } finally {
+    await page.keyboard.up("ArrowRight");
+  }
+  await page.keyboard.down("ArrowUp");
+  try {
+    await expect(page.getByText(/^Rymdhöjd: [1-9]/)).toBeVisible();
+  } finally {
+    await page.keyboard.up("ArrowUp");
+  }
+  await page.screenshot({ path: "test-results/starberry-orbit.png" });
+  await page.getByRole("button", { name: "Åk hem" }).click();
+  await expect(page.getByRole("heading", { name: "Tryggt tillbaka" })).toBeVisible({
+    timeout: 30000,
+  });
+  await page.getByRole("button", { name: "Stig ur" }).click();
+  await expect(page.getByRole("heading", { name: "Redo för rymdäventyr!" })).toHaveCount(0);
+  await expect(page.getByText(/^Enter\/E: Stig ombord på Stjärnbärsraketen$/i)).toBeVisible();
+  expect(
+    await canvas!.evaluate(
+      (el) =>
+        el === document.querySelector("canvas") && !!(el as HTMLCanvasElement).getContext("webgl2"),
+    ),
+  ).toBeTruthy();
+  const after = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), saveKey);
+  expect(after.worldPosition).toEqual(rocketDock.exitPosition);
+  expect(after.worldVehicle).toEqual(before.worldVehicle);
+  expect(after.detective).toEqual(before.detective);
+  expect(after.checkpoint.activeSceneId).toBe("overworld");
+  expect(errors).toEqual([]);
 });

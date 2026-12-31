@@ -262,8 +262,10 @@ if (planOnly) {
       "[" + label + "] passed in " + ((performance.now() - start) / 1000).toFixed(2) + "s",
     );
   }
-  let attemptedTests = false;
   try {
+    // Forced runs invalidate old selected receipts BEFORE any check, including
+    // a failing asset/lint stage before Vitest is reached.
+    for (const test of testsToRun) await fs.rm(receiptPath(test.key), { force: true });
     // Native per-file inspection, not a stored successful task result. ESLint
     // cache namespace includes ALL source/global hashes, so imported source or
     // config changes cannot silently reuse the previous lint snapshots.
@@ -300,6 +302,15 @@ if (planOnly) {
       path.join(root, "scripts/verification/affected-plan.test.mjs"),
       path.join(root, "scripts/verification/dependency-seal.test.mjs"),
     ]);
+    run("Pages smoke tests", "--test", [
+      path.join(root, "scripts/verification/pages-smoke.test.mjs"),
+    ]);
+    // The GLB byte/model/license validator is inexpensive and always executes;
+    // a JS/Vitest result cannot prove corrupt binary geometry is valid.
+    run("prop asset verification", path.join(root, "scripts/assets/verify-props.mjs"), []);
+    run("prop asset verification tests", "--test", [
+      path.join(root, "scripts/assets/verify-props.test.mjs"),
+    ]);
     run("typecheck", bin("typescript", "tsc"), [
       "--noEmit",
       ...(reuse
@@ -312,9 +323,6 @@ if (planOnly) {
     ]);
     let results = [];
     if (selectedFiles.length) {
-      attemptedTests = true;
-      // A forced rerun which fails must not leave an older passing receipt.
-      for (const test of testsToRun) await fs.rm(receiptPath(test.key), { force: true });
       const report = path.join(temp, "vitest.json");
       run("Vitest", bin("vitest"), [
         "run",
@@ -345,7 +353,10 @@ if (planOnly) {
         );
     }
     const final = await captureSnapshot(root);
-    if (snapshotDigest(initial) !== snapshotDigest(final))
+    if (
+      snapshotDigest(initial) !== snapshotDigest(final) ||
+      JSON.stringify(initial.uncertain) !== JSON.stringify(final.uncertain)
+    )
       throw new Error("worktree changed during verification; no success receipts recorded");
     if (reuse) {
       const finalDependencySeal = fingerprintDependencies(root);
@@ -382,8 +393,7 @@ if (planOnly) {
         " Vitest files rerun. Build and Playwright NOT run; full release verification still required.",
     );
   } catch (error) {
-    if (attemptedTests)
-      for (const test of testsToRun) await fs.rm(receiptPath(test.key), { force: true });
+    for (const test of testsToRun) await fs.rm(receiptPath(test.key), { force: true });
     throw error;
   } finally {
     await fs.rm(temp, { recursive: true, force: true });

@@ -43,6 +43,7 @@ jobs:
       - run: npm run check:architecture
       - run: npm run test:architecture
       - run: npm run test:affected-plan
+      - run: npm run test:pages-smoke
       - run: npm run assets:verify
       - run: npm run typecheck
       - run: npm run test:run
@@ -58,6 +59,8 @@ jobs:
       # artifact stays in dist from this build through the final upload.
       - name: Build GitHub Pages production artifact
         run: ./node_modules/.bin/vite build --base /pig-game/ --emptyOutDir
+      - name: Stamp exact Pages release identity
+        run: node scripts/verification/pages-smoke.mjs stamp --dist dist --sha "$GITHUB_SHA"
       - name: Test exact Pages artifact and verify it was not modified
         shell: bash
         run: |
@@ -75,6 +78,8 @@ jobs:
           path: source/dist
   deploy:
     needs: verify
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
     if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
     permissions:
       pages: write
@@ -105,3 +110,33 @@ jobs:
       - uses: actions/deploy-pages@v4
         id: deployment
         if: steps.freshness.outputs.current == 'true'
+  smoke:
+    needs: deploy
+    if: needs.deploy.outputs.page_url != ''
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: source
+    steps:
+      - name: Checkout exact tested and deployed event revision
+        working-directory: .
+        shell: bash
+        run: |
+          git clone --no-checkout --no-tags "https://github.com/${GITHUB_REPOSITORY}.git" source
+          git -C source fetch --no-tags origin "${GITHUB_REF}"
+          git -C source checkout --detach "${GITHUB_SHA}"
+          test "$(git -C source rev-parse HEAD)" = "${GITHUB_SHA}"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: source/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Verify the actual published game in desktop and mobile browsers
+        env:
+          PAGE_URL: ${{ needs.deploy.outputs.page_url }}
+        run: node scripts/verification/pages-smoke.mjs check --url "$PAGE_URL" --sha "$GITHUB_SHA" --timeout 180

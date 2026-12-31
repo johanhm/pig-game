@@ -4,7 +4,15 @@ import { mkdtemp, mkdir, writeFile, rm, unlink, utimes, stat, symlink } from "no
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { execFileSync } from "node:child_process";
-import { captureSnapshot, changedInputs, planTests, snapshotDigest } from "./affected-plan.mjs";
+import {
+  captureSnapshot,
+  changedInputs,
+  planTests,
+  snapshotDigest,
+  hash,
+} from "./affected-plan.mjs";
+
+import { inspectPropInputs, runtimeReview, restrictedRuntimeImport } from "./runtime-inputs.mjs";
 
 async function workspace(t) {
   const root = await mkdtemp(join(tmpdir(), "pig-game-plan-fixture-"));
@@ -185,4 +193,194 @@ test("resolved external modules must be under the actual sealed dependency root"
   assert.deepEqual(sealed.uncertain, []);
   const elsewhere = await planTests(w.root, snapshot, "runtime", join(w.root, "outside"));
   assert(elsewhere.uncertain.some((v) => v.includes("dependency outside sealed package tree")));
+});
+
+test("literal terrain worker and transitive worker dependencies select only their consumers", async (t) => {
+  const w = await workspace(t),
+    folder = "src/rendering/scenery/terrain/",
+    owner = folder + "browserTerrainWorker.ts",
+    worker = folder + "terrainMesh.worker.ts";
+  const code =
+    'export const create=()=>new Worker(new URL("./terrainMesh.worker.ts",import.meta.url),{type:"module"});';
+  await w.write(owner, code);
+  await w.write(worker, 'import "./mesher"; export const marker=1;');
+  await w.write(folder + "mesher.ts", "export const mesh=1;");
+  await w.write(
+    "src/worker.test.ts",
+    'import {create} from "./rendering/scenery/terrain/browserTerrainWorker"; console.log(create);',
+  );
+  const before = await w.plan();
+  assert.deepEqual(before.uncertain, []);
+  const workerTest = before.tests.find((t) => t.file === "src/worker.test.ts");
+  assert(workerTest.dependencies.includes(worker));
+  assert(workerTest.dependencies.includes(folder + "mesher.ts"));
+  await w.write(folder + "mesher.ts", "export const mesh=2;");
+  const meshChanged = await w.plan();
+  assert.deepEqual(affected(before, meshChanged), ["src/worker.test.ts"]);
+  await w.write(worker, 'import "./mesher"; export const marker=3;');
+  assert.deepEqual(affected(meshChanged, await w.plan()), ["src/worker.test.ts"]);
+  await unlink(join(w.root, worker));
+  assert((await w.plan()).uncertain.some((v) => v.includes("literal terrain worker missing")));
+});
+
+test("terrain-worker URL, options, constructor shadows and owner name reject unknown runtime access", async (t) => {
+  const w = await workspace(t),
+    folder = "src/rendering/scenery/terrain/",
+    owner = folder + "browserTerrainWorker.ts";
+  await w.write(folder + "terrainMesh.worker.ts", "export const marker=1;");
+  const exact =
+    'export const create=()=>new Worker(new URL("./terrainMesh.worker.ts",import.meta.url),{type:"module"});';
+  for (const changed of [
+    exact.replace('"./terrainMesh.worker.ts"', "target"),
+    exact.replace('"module"', "mode"),
+    exact.replace('{type:"module"}', '{type:"module",name:"x"}'),
+    exact.replace('"./terrainMesh.worker.ts"', '"https://example.invalid/worker.ts"'),
+    "const Worker = class {}; " + exact,
+    "const URL = class {}; " + exact,
+    exact + "const remap=Worker;",
+    exact + 'const extra=new URL("./external.ts",import.meta.url);',
+  ]) {
+    await w.write(owner, changed);
+    assert((await w.plan()).uncertain.length > 0, changed);
+  }
+  await w.write(owner, "export const unrelated=1;");
+  await w.write(folder + "differentOwner.ts", exact);
+  assert((await w.plan()).uncertain.some((v) => v.includes("runtime URL/worker dependency")));
+});
+
+test("literal worker URL is witnessed independent of TypeScript resolution aliases and suffixes", async (t) => {
+  const w = await workspace(t),
+    folder = "src/rendering/scenery/terrain/";
+  await w.write(
+    folder + "browserTerrainWorker.ts",
+    'export const create=()=>new Worker(new URL("./terrainMesh.worker.ts",import.meta.url),{type:"module"});',
+  );
+  await w.write(folder + "terrainMesh.worker.ts", "export const marker=1;");
+  await w.write(folder + "terrainMesh.worker.native.ts", "export const marker=2;");
+  await w.write(
+    "src/worker.test.ts",
+    'import {create} from "./rendering/scenery/terrain/browserTerrainWorker"; console.log(create);',
+  );
+  await w.write(
+    "tsconfig.json",
+    JSON.stringify({
+      compilerOptions: {
+        module: "ESNext",
+        moduleResolution: "Bundler",
+        moduleSuffixes: [".native", ""],
+        baseUrl: ".",
+        paths: { "@/*": ["src/*"] },
+      },
+      include: ["src"],
+    }),
+  );
+  const plan = await w.plan(),
+    test = plan.tests.find((t) => t.file === "src/worker.test.ts");
+  assert.deepEqual(plan.uncertain, []);
+  assert(test.dependencies.includes(folder + "terrainMesh.worker.ts"));
+  assert(!test.dependencies.includes(folder + "terrainMesh.worker.native.ts"));
+});
+
+test("runtime source reviews are exact bytes plus operations, not a path-based exemption", async (t) => {
+  const owner = "src/platform/usePropManifest.ts",
+    findings = [{ reason: "runtime input or mock: fetch" }];
+  // The actual audited owner may evolve in future commits. If it does, review
+  // must fail closed; this test asserts only the approved digest, not a waiver.
+  const digest = "45e9a93e1c27f301d0c3d29344873b48e856c656ce96e56324ad3f688165d479";
+  assert(runtimeReview(owner, digest, findings).accepted);
+  assert(!runtimeReview(owner, hash("changed source bytes"), findings).accepted);
+  assert(
+    !runtimeReview(owner, digest, [...findings, { reason: "runtime input or mock: readFileSync" }])
+      .accepted,
+  );
+  assert(!runtimeReview("src/other.ts", digest, findings).accepted);
+  const loader = "src/rendering/scenery/assetSceneCache.ts",
+    caller = "src/rendering/scenery/WorldAssetPlacements.tsx",
+    callerDigest = "7c86fdaf0d9319460a1cd3f4d32019267a2cdea3d67350205b58cff6000cec18";
+  assert(restrictedRuntimeImport(caller, loader, new Map([[caller, callerDigest]])));
+  assert(!restrictedRuntimeImport(caller, loader, new Map([[caller, "changed"]])));
+  assert(
+    !restrictedRuntimeImport("src/rogue.ts", loader, new Map([["src/rogue.ts", callerDigest]])),
+  );
+  const w = await workspace(t);
+  await w.write(owner, 'fetch("https://example.invalid/remote");');
+  const plan = await w.plan();
+  assert(plan.uncertain.some((v) => v.includes("audited runtime source/operations changed")));
+  assert(plan.uncertain.some((v) => v.includes("runtime input or mock: fetch")));
+});
+
+test("manifest identity covers exact registered GLB bytes, deletion, escapes and new files", async (t) => {
+  const w = await workspace(t),
+    dir = "public/assets/models/props/",
+    manifestPath = dir + "manifest.json",
+    file = dir + "crate.high.glb";
+  const good = "original bytes",
+    manifest = {
+      schemaVersion: 1,
+      assetUnits: "nominal-m",
+      entries: [{ lods: [{ sourceKind: "glb", source: "crate.high.glb", sha256: hash(good) }] }],
+    };
+  await w.write(file, good);
+  await w.write(manifestPath, JSON.stringify(manifest));
+  w.git("add", file, manifestPath);
+  const initial = await captureSnapshot(w.root),
+    ok = await inspectPropInputs(w.root, initial.files);
+  assert.deepEqual(ok.errors, []);
+  assert.deepEqual(ok.inputs, [file, manifestPath]);
+  await w.write(file, "modified bytes");
+  assert(
+    (await inspectPropInputs(w.root, (await captureSnapshot(w.root)).files)).errors.some((v) =>
+      v.includes("digest differs"),
+    ),
+  );
+  await unlink(join(w.root, file));
+  assert(
+    (await inspectPropInputs(w.root, (await captureSnapshot(w.root)).files)).errors.some((v) =>
+      v.includes("missing"),
+    ),
+  );
+  await w.write(file, good);
+  await w.write(dir + "stray.high.glb", "extra");
+  assert(
+    (await inspectPropInputs(w.root, (await captureSnapshot(w.root)).files)).errors.some((v) =>
+      v.includes("unregistered input"),
+    ),
+  );
+  await w.write(".gitignore", dir + "stray.high.glb\n");
+  assert((await w.plan()).uncertain.some((v) => v.includes("ignored source/runtime asset")));
+  await unlink(join(w.root, dir + "stray.high.glb"));
+  manifest.entries[0].lods[0].source = "../escape.glb";
+  await w.write(manifestPath, JSON.stringify(manifest));
+  assert(
+    (await inspectPropInputs(w.root, (await captureSnapshot(w.root)).files)).errors.some((v) =>
+      v.includes("unsupported runtime model source"),
+    ),
+  );
+  await unlink(join(w.root, manifestPath));
+  assert(
+    (await inspectPropInputs(w.root, (await captureSnapshot(w.root)).files)).errors.some((v) =>
+      v.includes("manifest missing"),
+    ),
+  );
+});
+
+test("future IndexedDB runtime and adapter dependency require a new explicit review", async (t) => {
+  const w = await workspace(t);
+  for (const text of [
+    'const db=globalThis.indexedDB.open("world");',
+    'const db=window.indexedDB.open("world");',
+    'const db=indexedDB.open("world");',
+  ]) {
+    await w.write("src/a.test.ts", text);
+    assert((await w.plan()).uncertain.some((v) => v.includes("unreviewed browser database input")));
+  }
+  await w.write(
+    "src/a.test.ts",
+    'import { indexedDB as factory } from "fake-indexeddb"; console.log(factory);',
+  );
+  assert(
+    (await w.plan()).uncertain.some((v) =>
+      v.includes("external runtime file/process dependency fake-indexeddb"),
+    ),
+  );
 });

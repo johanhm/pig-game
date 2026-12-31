@@ -40,6 +40,8 @@ import {
   findShortestPath,
 } from "../../domain/navigation";
 import { useFrame } from "@react-three/fiber";
+import { DockedRocket } from "../actors/rocket/DockedRocket";
+import { WorldAnimals } from "../actors/animals/WorldAnimals";
 import { Volvo240 } from "../actors/Volvo240";
 import { ActorFigure } from "../actors/ActorFigure";
 import { WorldHtmlLabel } from "../overlays/WorldHtmlLabel";
@@ -56,6 +58,8 @@ export function SceneRenderer({
   scene,
   worldView,
   assets,
+  animalPlan,
+  onAnimalPopulation,
   controlsPaused,
   onUserGesture,
   onFootstep,
@@ -393,13 +397,13 @@ export function SceneRenderer({
 
   function handleSceneInteractable(interactable: WorldInteractable) {
     if (interactable.interactionType !== "vehicle") {
-      onInteractable(interactable);
+      onInteractable(interactable, toVectorLike(currentPositionRef.current));
       return;
     }
 
     const vehicle = vehicleByInteractableId.get(interactable.id);
     if (!vehicle) {
-      onInteractable(interactable);
+      onInteractable(interactable, toVectorLike(currentPositionRef.current));
       return;
     }
 
@@ -409,7 +413,7 @@ export function SceneRenderer({
     }
 
     enterVehicle(vehicle);
-    onInteractable(interactable);
+    onInteractable(interactable, toVectorLike(currentPositionRef.current));
   }
 
   function setDirectionalControl(
@@ -1149,6 +1153,32 @@ export function SceneRenderer({
         onOnkiObservation={onOnkiObservation}
         onOnkiSoundCue={onOnkiSoundCue}
       />
+      {worldView.rocketDock ? (
+        <DockedRocket
+          position={worldView.rocketDock.dock.position}
+          yaw={worldView.rocketDock.yaw}
+          onInteract={() => {
+            const item = scene.interactables.find(
+              (item) => item.id === worldView.rocketDock?.interactionId,
+            );
+            if (item) queueMovement(item.navigationNodeId, item);
+          }}
+        />
+      ) : null}
+      {animalPlan ? (
+        <WorldAnimals
+          plan={animalPlan}
+          getFocus={() => toVectorLike(currentPositionRef.current)}
+          getAvoidances={() => [
+            { position: toVectorLike(currentPositionRef.current), radius: 0.6 },
+            ...Object.values(vehicleStatesRef.current).map((vehicle) => ({
+              position: toVectorLike(vehicle.position),
+              radius: 3,
+            })),
+          ]}
+          onPopulation={onAnimalPopulation}
+        />
+      ) : null}
       {vehicleActorsRendered}
       {npcActors}
       <InteractiveLabels

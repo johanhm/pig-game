@@ -32,7 +32,15 @@ export type SoundtrackMood =
   | "reveal"
   | "finale";
 export type WorldInteractionType =
-  "clue" | "track" | "npc" | "hideout" | "vehicle" | "travel" | "teaser" | "finishToilet";
+  | "clue"
+  | "track"
+  | "npc"
+  | "hideout"
+  | "vehicle"
+  | "rocket"
+  | "travel"
+  | "teaser"
+  | "finishToilet";
 export type CameraMode = "follow" | "cutscene";
 export type TrackType = "hoof" | "snout";
 export type TrackSurface = "ground" | "wall";

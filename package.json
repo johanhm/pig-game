@@ -16,13 +16,14 @@
     "check:architecture": "node scripts/check-architecture.mjs",
     "test:architecture": "node --test scripts/check-architecture.test.mjs",
     "test:e2e": "playwright test",
-    "verify": "npm run format:check && npm run lint && npm run check:architecture && npm run test:architecture && npm run test:affected-plan && npm run assets:verify && npm run typecheck && npm run test:run && vite build",
+    "verify": "npm run format:check && npm run lint && npm run check:architecture && npm run test:architecture && npm run test:affected-plan && npm run test:pages-smoke && npm run assets:verify && npm run typecheck && npm run test:run && vite build",
     "build:pages": "npm run build -- --base /pig-game/",
     "preview:pages": "vite preview --base /pig-game/",
     "test:e2e:pages": "npm run build:pages && playwright test --config playwright.pages.config.ts",
     "verify:affected": "node scripts/verification/verify-affected.mjs",
     "test:affected-plan": "node --test scripts/verification/affected-plan.test.mjs scripts/verification/dependency-seal.test.mjs",
-    "assets:verify": "node scripts/assets/verify-props.mjs && node --test scripts/assets/verify-props.test.mjs"
+    "assets:verify": "node scripts/assets/verify-props.mjs && node --test scripts/assets/verify-props.test.mjs",
+    "test:pages-smoke": "node --test scripts/verification/pages-smoke.test.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^9.122.0",
