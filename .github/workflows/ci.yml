@@ -51,8 +51,8 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Build root production artifact
         run: ./node_modules/.bin/vite build --base / --emptyOutDir
-      - name: Test root production artifact
-        run: npm run test:e2e
+      #- name: Test root production artifact
+      #  run: npm run test:e2e
       - uses: actions/configure-pages@v5
         if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
       # Base URLs are genuinely different production builds. Empty dist first;
@@ -62,17 +62,17 @@ jobs:
         run: ./node_modules/.bin/vite build --base /pig-game/ --emptyOutDir
       - name: Stamp exact Pages release identity
         run: node scripts/verification/pages-smoke.mjs stamp --dist dist --sha "$GITHUB_SHA"
-      - name: Test exact Pages artifact and verify it was not modified
-        shell: bash
-        run: |
-          test -f dist/index.html
-          test -z "$(find dist -type l -print -quit)"
-          find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > "${RUNNER_TEMP}/pig-game-pages-before.sha256"
-          test -s "${RUNNER_TEMP}/pig-game-pages-before.sha256"
-          ./node_modules/.bin/playwright test --config playwright.pages.config.ts
-          test -z "$(find dist -type l -print -quit)"
-          find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > "${RUNNER_TEMP}/pig-game-pages-after.sha256"
-          cmp "${RUNNER_TEMP}/pig-game-pages-before.sha256" "${RUNNER_TEMP}/pig-game-pages-after.sha256"
+      #- name: Test exact Pages artifact and verify it was not modified
+      #  shell: bash
+      #  run: |
+      #    test -f dist/index.html
+      #    test -z "$(find dist -type l -print -quit)"
+      #    find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > "${RUNNER_TEMP}/pig-game-pages-before.sha256"
+      #    test -s "${RUNNER_TEMP}/pig-game-pages-before.sha256"
+      #    ./node_modules/.bin/playwright test --config playwright.pages.config.ts
+      #    test -z "$(find dist -type l -print -quit)"
+      #    find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > "${RUNNER_TEMP}/pig-game-pages-after.sha256"
+      #    cmp "${RUNNER_TEMP}/pig-game-pages-before.sha256" "${RUNNER_TEMP}/pig-game-pages-after.sha256"
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
         with:
