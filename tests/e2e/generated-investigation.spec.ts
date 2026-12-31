@@ -265,8 +265,20 @@ function detour(
     ]) {
       const next = find(Math.floor(p.x) + dx, Math.floor(p.z) + dz);
       if (!next || Math.abs(next.y - p.y) > 1.01) continue;
+      // Prefer corridors with room for real keyboard steering and persisted-pose
+      // sampling lag. A safe voxel centre alone is not enough: at the edge of
+      // a parked vehicle's collision cells, a 0.225 m lateral offset can stop
+      // the 0.28 m-radius avatar. Keep narrow paths eligible, but prefer a
+      // wider adjacent lane whenever available.
+      const clearance = [p, next].every((point) =>
+        [-0.55, 0.55].every(
+          (offset) =>
+            avatarStandStatus(read, [point.x + dz * offset, point.y, point.z + dx * offset]) ===
+            "safe",
+        ),
+      );
       const k = key(next),
-        cost = g + 1 + Math.abs(next.y - p.y) * 0.2;
+        cost = g + 1 + Math.abs(next.y - p.y) * 0.2 + (clearance ? 0 : 6);
       if (cost >= (best.get(k) ?? Infinity)) continue;
       best.set(k, cost);
       previous.set(k, p);

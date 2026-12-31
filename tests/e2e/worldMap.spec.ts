@@ -3,11 +3,14 @@ import { build } from "vite";
 import react from "@vitejs/plugin-react";
 import { resolve } from "node:path";
 const bundle = new Map<string, { body: string | Uint8Array; contentType: string }>();
-test.beforeAll(async () => {
+let fixtureBase: string;
+test.beforeAll(async ({ baseURL }) => {
+  if (!baseURL) throw Error("Missing configured production base URL");
+  fixtureBase = new URL("__world-map/", baseURL.endsWith("/") ? baseURL : baseURL + "/").pathname;
   const results = await build({
     configFile: false,
     plugins: [react()],
-    base: "/__world-map/",
+    base: fixtureBase,
     logLevel: "silent",
     build: {
       write: false,
@@ -33,26 +36,29 @@ test.beforeAll(async () => {
       }
 });
 async function open(page: Page) {
-  await page.route("**/__world-map/**", (route) => {
-    const key = new URL(route.request().url()).pathname.slice("/__world-map/".length),
-      asset = bundle.get(key);
-    if (asset)
-      return route.fulfill({
-        contentType: asset.contentType,
-        body: typeof asset.body === "string" ? asset.body : Buffer.from(asset.body),
-      });
-    if (/^portraits\/[a-z0-9-]+\.svg$/.test(key))
-      return route.fulfill({ path: resolve("public", key), contentType: "image/svg+xml" });
-    if (/^assets\/models\/props\/[a-zA-Z0-9_/-]+\.(?:glb|json)$/.test(key))
-      return route.fulfill({
-        path: resolve("public", key),
-        contentType: key.endsWith(".json") ? "application/json" : "model/gltf-binary",
-      });
-    return route.fulfill({ status: 404, body: "missing actual fixture asset " + key });
-  });
+  await page.route(
+    (url) => url.pathname.startsWith(fixtureBase),
+    (route) => {
+      const key = new URL(route.request().url()).pathname.slice(fixtureBase.length),
+        asset = bundle.get(key);
+      if (asset)
+        return route.fulfill({
+          contentType: asset.contentType,
+          body: typeof asset.body === "string" ? asset.body : Buffer.from(asset.body),
+        });
+      if (/^portraits\/[a-z0-9-]+\.svg$/.test(key))
+        return route.fulfill({ path: resolve("public", key), contentType: "image/svg+xml" });
+      if (/^assets\/models\/props\/[a-zA-Z0-9_/-]+\.(?:glb|json)$/.test(key))
+        return route.fulfill({
+          path: resolve("public", key),
+          contentType: key.endsWith(".json") ? "application/json" : "model/gltf-binary",
+        });
+      return route.fulfill({ status: 404, body: "missing actual fixture asset " + key });
+    },
+  );
   const html = [...bundle.keys()].find((k) => k.endsWith("worldMap.html"));
   if (!html) throw Error("Missing actual map fixture");
-  await page.goto("/__world-map/" + html);
+  await page.goto(fixtureBase + html);
   await expect(page.locator("canvas")).toBeVisible();
   await expect(page.locator('[aria-label="Kartprovsstatus"]')).toHaveAttribute(
     "data-ready",

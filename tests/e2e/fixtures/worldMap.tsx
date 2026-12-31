@@ -285,8 +285,11 @@ async function start() {
     map,
     yaw: raw?.yaw ?? 0,
   };
-  const manifest = await fetch("/assets/models/props/manifest.json").then(
-    (res) => res.json() as Promise<AssetManifest>,
+  const manifest = await fetch(`${import.meta.env.BASE_URL}assets/models/props/manifest.json`).then(
+    (res) => {
+      if (!res.ok) throw Error(`Map fixture could not load prop manifest: HTTP ${res.status}`);
+      return res.json() as Promise<AssetManifest>;
+    },
   );
   createRoot(document.getElementById("root")!).render(
     <Playable
