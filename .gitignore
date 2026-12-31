@@ -11,3 +11,8 @@ Thumbs.db
 
 .vite/
 *.log
+
+# Browser test output and local caches
+playwright-report/
+test-results/
+playwright/.cache/

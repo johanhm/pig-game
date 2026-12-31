@@ -1,4 +1,4 @@
-import type { FarmCase, HideoutOption, PlayerCharacter } from "../game/types";
+import type { FarmCase, HideoutOption, PlayerCharacter } from "../domain/model";
 
 const scenePalettes = {
   solglantan: {
@@ -185,7 +185,14 @@ export function CharacterArt({
             <stop offset="100%" stopColor="#b57cff" />
           </linearGradient>
         </defs>
-        <rect x="10" y="10" width="200" height="200" rx="28" fill={`url(#hamna-sky-${character.id})`} />
+        <rect
+          x="10"
+          y="10"
+          width="200"
+          height="200"
+          rx="28"
+          fill={`url(#hamna-sky-${character.id})`}
+        />
         <ellipse cx="110" cy="188" rx="84" ry="26" fill="rgba(79, 108, 55, 0.18)" />
         <rect x="90" y="144" width="16" height="48" rx="8" fill="#5b4638" />
         <rect x="116" y="144" width="16" height="48" rx="8" fill="#5b4638" />
@@ -251,25 +258,64 @@ export function CharacterArt({
             <stop offset="100%" stopColor="#7ed7df" />
           </linearGradient>
         </defs>
-        <rect x="10" y="10" width="200" height="200" rx="28" fill={`url(#unicorn-sky-${character.id})`} />
+        <rect
+          x="10"
+          y="10"
+          width="200"
+          height="200"
+          rx="28"
+          fill={`url(#unicorn-sky-${character.id})`}
+        />
         <ellipse cx="110" cy="186" rx="84" ry="28" fill="rgba(78, 113, 69, 0.16)" />
         <circle cx="56" cy="54" r="18" fill="#ffffff" opacity="0.82" />
         <circle cx="72" cy="47" r="14" fill="#ffffff" opacity="0.82" />
         <circle cx="88" cy="55" r="12" fill="#ffffff" opacity="0.82" />
-        <path d="M56 160 C68 132 93 112 124 112 C148 112 170 126 178 150 C164 166 136 174 106 174 C85 174 67 169 56 160 Z" fill="#f7f2ff" />
+        <path
+          d="M56 160 C68 132 93 112 124 112 C148 112 170 126 178 150 C164 166 136 174 106 174 C85 174 67 169 56 160 Z"
+          fill="#f7f2ff"
+        />
         <ellipse cx="104" cy="140" rx="56" ry="28" fill="#f7f2ff" />
-        <path d="M132 114 C144 95 159 84 176 84 C184 84 191 88 195 96 C196 110 186 118 170 120 L147 126 Z" fill="#f7f2ff" />
-        <path d="M106 111 C98 85 114 64 140 60 C151 67 149 90 132 111 Z" fill={`url(#unicorn-mane-${character.id})`} />
-        <path d="M112 116 C98 100 81 96 64 99 C61 112 70 124 88 132 L106 138 Z" fill={`url(#unicorn-mane-${character.id})`} />
-        <path d="M145 76 L154 38 L162 74 Z" fill="#f3d66b" stroke="#fff5cf" strokeWidth="2.5" strokeLinejoin="round" />
-        <path d="M64 144 L56 190 M90 144 L82 190 M128 146 L132 190 M154 144 L162 188" stroke="#8a6a55" strokeWidth="8" strokeLinecap="round" />
-        <path d="M58 140 C52 129 50 117 53 104 C62 111 69 124 71 138 Z" fill={`url(#unicorn-mane-${character.id})`} />
+        <path
+          d="M132 114 C144 95 159 84 176 84 C184 84 191 88 195 96 C196 110 186 118 170 120 L147 126 Z"
+          fill="#f7f2ff"
+        />
+        <path
+          d="M106 111 C98 85 114 64 140 60 C151 67 149 90 132 111 Z"
+          fill={`url(#unicorn-mane-${character.id})`}
+        />
+        <path
+          d="M112 116 C98 100 81 96 64 99 C61 112 70 124 88 132 L106 138 Z"
+          fill={`url(#unicorn-mane-${character.id})`}
+        />
+        <path
+          d="M145 76 L154 38 L162 74 Z"
+          fill="#f3d66b"
+          stroke="#fff5cf"
+          strokeWidth="2.5"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M64 144 L56 190 M90 144 L82 190 M128 146 L132 190 M154 144 L162 188"
+          stroke="#8a6a55"
+          strokeWidth="8"
+          strokeLinecap="round"
+        />
+        <path
+          d="M58 140 C52 129 50 117 53 104 C62 111 69 124 71 138 Z"
+          fill={`url(#unicorn-mane-${character.id})`}
+        />
         <circle cx="168" cy="98" r="4.8" fill="#24313a" />
         <circle cx="166.4" cy="96.4" r="1.2" fill="#fff8f1" />
         <ellipse cx="186" cy="106" rx="12" ry="8" fill="#ffe6ef" />
         <circle cx="182" cy="106" r="2" fill="#cf7c92" />
         <circle cx="189.5" cy="106" r="2" fill="#cf7c92" />
-        <path d="M173 118 Q180 122 188 118" stroke="#d68ca0" strokeWidth="3" fill="none" strokeLinecap="round" />
+        <path
+          d="M173 118 Q180 122 188 118"
+          stroke="#d68ca0"
+          strokeWidth="3"
+          fill="none"
+          strokeLinecap="round"
+        />
       </svg>
     );
   }
@@ -290,23 +336,57 @@ export function CharacterArt({
             <stop offset="100%" stopColor="#b8d18b" />
           </linearGradient>
         </defs>
-        <rect x="10" y="10" width="200" height="200" rx="28" fill={`url(#trex-sky-${character.id})`} />
+        <rect
+          x="10"
+          y="10"
+          width="200"
+          height="200"
+          rx="28"
+          fill={`url(#trex-sky-${character.id})`}
+        />
         <ellipse cx="110" cy="186" rx="84" ry="28" fill="rgba(88, 97, 42, 0.18)" />
-        <path d="M56 168 C60 138 79 122 109 122 C128 122 150 130 166 146 C168 164 154 176 126 180 C97 184 72 180 56 168 Z" fill={character.accent} />
-        <path d="M104 122 C103 92 122 68 154 60 C175 54 191 60 196 77 C194 97 179 108 155 110 L126 118 Z" fill={character.accent} />
+        <path
+          d="M56 168 C60 138 79 122 109 122 C128 122 150 130 166 146 C168 164 154 176 126 180 C97 184 72 180 56 168 Z"
+          fill={character.accent}
+        />
+        <path
+          d="M104 122 C103 92 122 68 154 60 C175 54 191 60 196 77 C194 97 179 108 155 110 L126 118 Z"
+          fill={character.accent}
+        />
         <path d="M156 88 L196 82 L164 104 Z" fill="#dfe9b7" />
         <path d="M137 120 L160 98 L151 132 Z" fill="#5e7d37" />
         <path d="M89 129 C75 111 62 106 48 107 C43 118 48 129 63 140 L85 147 Z" fill="#587533" />
-        <path d="M90 144 L82 194 M122 146 L128 194" stroke="#584132" strokeWidth="10" strokeLinecap="round" />
-        <path d="M95 194 H81 M130 194 H142" stroke="#403127" strokeWidth="5" strokeLinecap="round" />
-        <path d="M120 134 L111 149 M136 136 L128 150" stroke="#587533" strokeWidth="7" strokeLinecap="round" />
+        <path
+          d="M90 144 L82 194 M122 146 L128 194"
+          stroke="#584132"
+          strokeWidth="10"
+          strokeLinecap="round"
+        />
+        <path
+          d="M95 194 H81 M130 194 H142"
+          stroke="#403127"
+          strokeWidth="5"
+          strokeLinecap="round"
+        />
+        <path
+          d="M120 134 L111 149 M136 136 L128 150"
+          stroke="#587533"
+          strokeWidth="7"
+          strokeLinecap="round"
+        />
         <path d="M60 146 C38 145 30 128 38 108 C48 113 57 126 60 146 Z" fill={character.accent} />
         <path d="M48 120 L34 96 L55 108 Z" fill={character.accent} />
         <circle cx="173" cy="79" r="5.6" fill="#1d261b" />
         <circle cx="170.8" cy="77.2" r="1.3" fill="#fffce7" />
         <path d="M154 97 H194" stroke="#213018" strokeWidth="5" strokeLinecap="round" />
         <path d="M158 98 L164 107 L170 98 L176 107 L182 98 L188 107" fill="#fff4d6" />
-        <path d="M116 140 C126 133 140 131 152 138" stroke="#91b860" strokeWidth="5" fill="none" strokeLinecap="round" />
+        <path
+          d="M116 140 C126 133 140 131 152 138"
+          stroke="#91b860"
+          strokeWidth="5"
+          fill="none"
+          strokeLinecap="round"
+        />
       </svg>
     );
   }
@@ -343,10 +423,7 @@ export function CharacterArt({
           <circle cx="135.8" cy="89.8" r="1.1" fill="#fff7ea" />
           <path d="M154 101 L176 92 L176 109 Z" fill="#e39b3f" />
           <path d="M148 111 C154 118 153 124 147 126 C142 124 141 117 148 111 Z" fill="#cf544b" />
-          <path
-            d="M118 65 C123 45 142 43 148 62 C154 44 174 48 172 69"
-            fill="#d3544d"
-          />
+          <path d="M118 65 C123 45 142 43 148 62 C154 44 174 48 172 69" fill="#d3544d" />
           <path d="M94 131 C76 120 70 103 76 89 C83 96 90 108 94 131" fill="#f3e2ca" />
           <path
             d="M99 164 L93 195 M129 164 L135 195"
@@ -354,7 +431,12 @@ export function CharacterArt({
             strokeWidth="8"
             strokeLinecap="round"
           />
-          <path d="M84 151 C111 164 143 163 168 150" stroke="#efd596" strokeWidth="8" strokeLinecap="round" />
+          <path
+            d="M84 151 C111 164 143 163 168 150"
+            stroke="#efd596"
+            strokeWidth="8"
+            strokeLinecap="round"
+          />
         </>
       ) : (
         <>
@@ -368,7 +450,12 @@ export function CharacterArt({
           <path d="M88 123 Q110 137 132 123" stroke="#8c533c" strokeWidth="4" fill="none" />
           <circle cx="98" cy="84" r="4.5" fill="#2d251d" />
           <circle cx="123" cy="84" r="4.5" fill="#2d251d" />
-          <path d="M84 139 C101 147 120 147 136 139" stroke="#f4e0b5" strokeWidth="10" strokeLinecap="round" />
+          <path
+            d="M84 139 C101 147 120 147 136 139"
+            stroke="#f4e0b5"
+            strokeWidth="10"
+            strokeLinecap="round"
+          />
         </>
       )}
     </svg>
@@ -399,10 +486,20 @@ export function FarmSceneArt({
       </defs>
       <rect x="0" y="0" width="320" height="190" rx="24" fill={`url(#farm-sky-${farmCase.id})`} />
       <circle cx="250" cy="40" r="18" fill="#fff4c3" opacity="0.95" />
-      <path d="M0 120 C60 90 120 94 180 122 C230 146 278 144 320 112 V190 H0 Z" fill={palette.hillA} />
-      <path d="M0 135 C58 112 110 116 182 140 C240 160 280 152 320 132 V190 H0 Z" fill={palette.hillB} />
+      <path
+        d="M0 120 C60 90 120 94 180 122 C230 146 278 144 320 112 V190 H0 Z"
+        fill={palette.hillA}
+      />
+      <path
+        d="M0 135 C58 112 110 116 182 140 C240 160 280 152 320 132 V190 H0 Z"
+        fill={palette.hillB}
+      />
       {farmCase.id === "kvallsviken" ? (
-        <path d="M0 154 C42 145 78 143 115 147 C151 151 185 160 225 160 C266 160 292 151 320 146 V190 H0 Z" fill={palette.water} opacity="0.9" />
+        <path
+          d="M0 154 C42 145 78 143 115 147 C151 151 185 160 225 160 C266 160 292 151 320 146 V190 H0 Z"
+          fill={palette.water}
+          opacity="0.9"
+        />
       ) : null}
       <rect x="168" y="82" width="76" height="54" rx="6" fill={palette.barn} />
       <path d="M158 92 L206 58 L254 92 Z" fill={palette.roof} />
@@ -415,21 +512,26 @@ export function FarmSceneArt({
       <rect x="62" y="122" width="6" height="26" fill="#6d4f39" />
       <rect x="256" y="114" width="32" height="18" rx="4" fill={palette.accent} opacity="0.9" />
       <rect x="248" y="126" width="48" height="8" rx="4" fill="#f6e2af" />
-      <path d="M18 52 C28 40 48 42 56 54 C66 42 84 44 92 56" stroke="#ffffff" strokeWidth="8" fill="none" strokeLinecap="round" opacity="0.7" />
+      <path
+        d="M18 52 C28 40 48 42 56 54 C66 42 84 44 92 56"
+        stroke="#ffffff"
+        strokeWidth="8"
+        fill="none"
+        strokeLinecap="round"
+        opacity="0.7"
+      />
     </svg>
   );
 }
 
 export function HideoutArt({ hideout }: { hideout: HideoutOption }) {
-  const palette =
-    hideoutPalettes[hideout.id] ??
-    {
-      wall: "#b4835e",
-      roof: "#624032",
-      trim: "#ead9b8",
-      door: "#5b3b2e",
-      ground: "#86af68",
-    };
+  const palette = hideoutPalettes[hideout.id] ?? {
+    wall: "#b4835e",
+    roof: "#624032",
+    trim: "#ead9b8",
+    door: "#5b3b2e",
+    ground: "#86af68",
+  };
 
   const isCellar = hideout.id.includes("cellar");
   const isShed = hideout.id.includes("shed");
@@ -437,9 +539,17 @@ export function HideoutArt({ hideout }: { hideout: HideoutOption }) {
   const isBarn = hideout.id.includes("barn") || hideout.id.includes("hall");
 
   return (
-    <svg className="art-svg hideout-art" viewBox="0 0 220 150" role="img" aria-label={hideout.label}>
+    <svg
+      className="art-svg hideout-art"
+      viewBox="0 0 220 150"
+      role="img"
+      aria-label={hideout.label}
+    >
       <rect x="0" y="0" width="220" height="150" rx="24" fill="#f9efd1" />
-      <path d="M0 112 C42 101 86 95 122 108 C157 120 188 120 220 103 V150 H0 Z" fill={palette.ground} />
+      <path
+        d="M0 112 C42 101 86 95 122 108 C157 120 188 120 220 103 V150 H0 Z"
+        fill={palette.ground}
+      />
       {isCellar ? (
         <>
           <path d="M48 92 Q110 38 172 92" fill={palette.roof} />
@@ -447,7 +557,12 @@ export function HideoutArt({ hideout }: { hideout: HideoutOption }) {
           <rect x="95" y="90" width="30" height="30" rx="4" fill={palette.door} />
           <rect x="80" y="90" width="10" height="10" rx="2" fill={palette.trim} />
           <rect x="130" y="90" width="10" height="10" rx="2" fill={palette.trim} />
-          <path d="M78 122 Q110 138 142 122" stroke="#d2c7af" strokeWidth="6" strokeLinecap="round" />
+          <path
+            d="M78 122 Q110 138 142 122"
+            stroke="#d2c7af"
+            strokeWidth="6"
+            strokeLinecap="round"
+          />
         </>
       ) : isShed ? (
         <>
@@ -485,43 +600,7 @@ export function HideoutArt({ hideout }: { hideout: HideoutOption }) {
   );
 }
 
-function OnkiArtLegacy({
-  celebrate = false,
-}: {
-  celebrate?: boolean;
-}) {
-  return (
-    <svg className={classNames("art-svg", "onki-art", celebrate && "onki-art-celebrate")} viewBox="0 0 220 170" role="img" aria-label="Önki">
-      <rect x="0" y="0" width="220" height="170" rx="28" fill="#fff2da" />
-      <ellipse cx="110" cy="142" rx="76" ry="18" fill="rgba(104, 132, 68, 0.18)" />
-      {celebrate ? (
-        <>
-          <circle cx="42" cy="36" r="8" fill="#f4bc50" />
-          <circle cx="178" cy="28" r="7" fill="#de7b4d" />
-          <circle cx="154" cy="48" r="6" fill="#7eb266" />
-          <circle cx="70" cy="26" r="5" fill="#84b4df" />
-        </>
-      ) : null}
-      <ellipse cx="108" cy="98" rx="62" ry="38" fill="#f1a1a9" />
-      <circle cx="165" cy="91" r="28" fill="#f1a1a9" />
-      <ellipse cx="171" cy="95" rx="18" ry="13" fill="#f8bdc2" />
-      <circle cx="178" cy="88" r="4" fill="#2d251d" />
-      <circle cx="175" cy="96" r="2.7" fill="#d56a73" />
-      <circle cx="185" cy="96" r="2.7" fill="#d56a73" />
-      <path d="M160 71 L151 50 L169 63 Z" fill="#e98c97" />
-      <path d="M182 68 L193 48 L198 67 Z" fill="#e98c97" />
-      <path d="M56 95 C45 84 41 69 48 58 C59 62 67 76 70 90 Z" fill="#e7969e" />
-      <path d="M109 131 L102 152 M133 131 L138 152 M85 131 L80 152 M156 130 L162 151" stroke="#85523f" strokeWidth="7" strokeLinecap="round" />
-      <path d="M52 102 Q33 106 34 86" stroke="#85523f" strokeWidth="5" fill="none" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-export function OnkiArt({
-  celebrate = false,
-}: {
-  celebrate?: boolean;
-}) {
+export function OnkiArt({ celebrate = false }: { celebrate?: boolean }) {
   return (
     <svg
       className={classNames("art-svg", "onki-art", celebrate && "onki-art-celebrate")}
@@ -603,7 +682,13 @@ export function ToiletArt() {
       <path d="M52 70 L110 32 L168 70 Z" fill="#6b4735" />
       <rect x="68" y="68" width="84" height="82" rx="8" fill="#b27a54" />
       <rect x="98" y="88" width="24" height="62" rx="6" fill="#6e442b" />
-      <path d="M111 104 C106 98 109 91 114 91 C119 91 121 98 116 103 C112 107 108 111 111 116" stroke="#f4e0be" strokeWidth="4" fill="none" strokeLinecap="round" />
+      <path
+        d="M111 104 C106 98 109 91 114 91 C119 91 121 98 116 103 C112 107 108 111 111 116"
+        stroke="#f4e0be"
+        strokeWidth="4"
+        fill="none"
+        strokeLinecap="round"
+      />
       <circle cx="126" cy="118" r="3.5" fill="#f4e0be" />
       <rect x="82" y="80" width="10" height="16" rx="2" fill="#f4e0be" />
     </svg>
