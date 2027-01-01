@@ -11,7 +11,7 @@ export const environmentAssets: readonly AssetManifestEntry[] = [
   {
     assetId: "nature.apple-tree",
     version: "1.0.0",
-    label: "Orchard apple tree",
+    label: "Äppelträd i fruktträdgården",
     category: "vegetation",
     provenance: {
       kind: "original-procedural",
@@ -53,7 +53,7 @@ export const environmentAssets: readonly AssetManifestEntry[] = [
   {
     assetId: "building.greenhouse",
     version: "1.0.0",
-    label: "Glass greenhouse",
+    label: "Glasväxthus",
     category: "building",
     provenance: {
       kind: "original-procedural",

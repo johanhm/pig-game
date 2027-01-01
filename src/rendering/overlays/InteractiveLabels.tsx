@@ -31,7 +31,7 @@ export function InteractiveLabels({
     nearbyInteractable?.interactionType === "travel" && nearbyInteractable.locked
       ? `kolla ${nearbyInteractable.label.toLowerCase()}`
       : nearbyInteractable?.interactionType === "track" && !magnifierEnabled
-        ? "sla pa forstoringsglaset vid det markerade sparet"
+        ? "slå på förstoringsglaset vid det markerade spåret"
         : nearbyInteractable?.prompt.toLowerCase();
 
   return (
@@ -65,16 +65,16 @@ export function InteractiveLabels({
           <div className="world-hud">
             <div className="world-chip world-hud-card">
               {activeVehicleLabel
-                ? `${activeVehicleLabel}: styr med WASD eller pilar, hall Shift for handbromssladd och tryck Enter for att hoppa ur.`
+                ? `${activeVehicleLabel}: styr med WASD eller pilar, håll Skift för att sladda med handbromsen och tryck Enter för att hoppa ur.`
                 : nearbyInteractable
-                  ? `Piltangenter/WASD for att ga. Space hoppar och Enter eller E later dig ${nearbyPrompt}.`
+                  ? `Gå med piltangenterna eller WASD. Hoppa med mellanslag och tryck Enter eller E för att ${nearbyPrompt}.`
                   : !hasTrackInteractables
                     ? scene.sceneId === "tulpanfarmen-farm"
-                      ? "Promenera runt bland tulpanfalten, hoppa med Space och ga tillbaka genom parkgrinden nar du vill till overworlden."
-                      : "Promenera runt i garden, hoppa med Space och ga tillbaka genom grinden nar du vill till overworlden."
+                      ? "Promenera runt bland tulpanfälten, hoppa med mellanslag och gå tillbaka genom parkgrinden när du vill till spelvärlden."
+                      : "Promenera runt på gården, hoppa med mellanslag och gå tillbaka genom grinden när du vill till spelvärlden."
                     : magnifierEnabled
-                      ? "Forstoringsglaset ar pa. Space hoppar. Folj de blinkande kryssen, ga nara sparet och tryck Enter."
-                      : "Piltangenter/WASD for att ga, Space hoppar. Tryck F for forstoringsglaset och folj kryssmarkeringarna till sparen."}
+                      ? "Förstoringsglaset är på. Hoppa med mellanslag. Följ de blinkande kryssen, gå nära spåret och tryck Enter."
+                      : "Gå med piltangenterna eller WASD, hoppa med mellanslag. Tryck F för förstoringsglaset och följ kryssmarkeringarna till spåren."}
             </div>
             {showJumpButton ? (
               <div className="world-hud-actions">
@@ -91,10 +91,10 @@ export function InteractiveLabels({
           <div className="world-hud">
             <div className="world-chip world-hud-card">
               {activeVehicleLabel
-                ? `${activeVehicleLabel}: styr med WASD eller pilar, hall Shift for handbromssladd och tryck Enter for att hoppa ur.`
+                ? `${activeVehicleLabel}: styr med WASD eller pilar, håll Skift för att sladda med handbromsen och tryck Enter för att hoppa ur.`
                 : nearbyInteractable
-                  ? `Ga med pilarna eller WASD, hoppa med Space och tryck Enter eller E for att ${nearbyPrompt}.`
-                  : "Ga med pilarna eller WASD, hoppa med Space och stanna vid en gard eller Volvon for att trycka Enter."}
+                  ? `Gå med pilarna eller WASD, hoppa med mellanslag och tryck Enter eller E för att ${nearbyPrompt}.`
+                  : "Gå med pilarna eller WASD, hoppa med mellanslag och stanna vid en gård eller Volvon för att trycka Enter."}
             </div>
             {showJumpButton ? (
               <div className="world-hud-actions">
@@ -110,7 +110,7 @@ export function InteractiveLabels({
         <ScreenSpaceHtml>
           <div className="world-hud">
             <div className="world-chip world-hud-card">
-              Ga med pilarna eller WASD, hoppa med Space och tryck Enter vid dassdorren.
+              Gå med pilarna eller WASD, hoppa med mellanslag och tryck Enter vid dassdörren.
             </div>
             {showJumpButton ? (
               <div className="world-hud-actions">
@@ -129,7 +129,7 @@ export function InteractiveLabels({
         >
           {`Enter/E: ${
             nearbyInteractable.interactionType === "track" && !magnifierEnabled
-              ? "Vanta, forstoringsglaset kravs"
+              ? "Vänta, förstoringsglaset krävs"
               : nearbyInteractable.interactionType === "track" && magnifierEnabled
                 ? nearbyInteractable.prompt
                 : nearbyInteractable.interactionType === "travel" && nearbyInteractable.locked

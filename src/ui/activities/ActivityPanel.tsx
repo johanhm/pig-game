@@ -1,3 +1,4 @@
+import { PantryPanel, type PantryCards } from "./PantryPanel";
 import {
   gardenComplete,
   gardenPlots,
@@ -29,6 +30,7 @@ export interface ActivityPanelProps {
     readonly action?: string;
     readonly performed?: string;
     readonly success?: string;
+    readonly pantryCards?: PantryCards;
     readonly gardenCards?: readonly {
       plot: GardenPlotIndex;
       name: string;
@@ -228,7 +230,11 @@ export function ActivityPanel({ view, onAction }: ActivityPanelProps) {
                   <span>
                     {done ? "✓ Klar" : task} · {stage}/{gardenTasks(session.season, plot).length}
                   </span>
-                  {harvest > 0 && <small>🧺 {harvest} korgar</small>}
+                  {harvest > 0 && (
+                    <small>
+                      🧺 {harvest} {harvest === 1 ? "korg" : "korgar"}
+                    </small>
+                  )}
                 </GameButton>
               );
             })}
@@ -240,6 +246,9 @@ export function ActivityPanel({ view, onAction }: ActivityPanelProps) {
           </p>
           <p>🧺 Skördekorgar totalt: {session.harvest.reduce((sum, count) => sum + count, 0)}</p>
         </section>
+      )}
+      {(session.id === "preserve-kitchen" || session.id === "root-cellar") && view.pantryCards && (
+        <PantryPanel id={session.id} cards={view.pantryCards} onAction={onAction} />
       )}
       {"performed" in session && (
         <div className="activity-everyday">

@@ -38,7 +38,29 @@ describe("real generated V4 world map read model", () => {
     expect(empty.surfaceCells).toEqual([]);
     expect(empty.roads).toEqual([]);
     expect(empty.caveVisits).toEqual([]);
-    expect(empty.markers.map((m) => m.id)).toEqual(["map.site.hub", "map.site.solglantan"]);
+    expect(empty.markers.map((m) => m.id)).toEqual([
+      "map.site.hub",
+      "map.site.solglantan",
+      "map.site.apple-pasture",
+      "map.site.apple-farm",
+    ]);
+    const home = empty.markers.find((m) => m.id === "map.site.apple-farm")!;
+    expect(home.label).toBe("Äppelgläntans gård");
+    expect(home.position).toEqual(
+      generated.activities.targets.find((t) => t.id === "squeaky-drawer")?.approach,
+    );
+    const homeView = buildWorldMapView({
+      ...options,
+      discovery,
+      position: home.position,
+      surfaceY: home.position.y,
+      selectedId: home.id,
+    });
+    expect(homeView.location).toBe("Äppelgläntans gård");
+    expect(homeView.selectedId).toBe(home.id);
+    expect(empty.markers.find((m) => m.id === "map.site.apple-pasture")?.label).toBe(
+      "Äppelgläntans djurhage",
+    );
     expect(empty.selectedId).toBeNull();
     expect(empty.goalId).toBe("map.site.solglantan");
     expect(empty.markers.find((m) => m.id === "map.site.solglantan")?.position).toEqual(

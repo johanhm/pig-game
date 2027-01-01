@@ -1,4 +1,5 @@
 import type { Season } from "../domain/season";
+import { preserveTargets } from "../content/activities/preserveLocations";
 import { gardenTarget } from "../content/activities/gardenLocation";
 import type {
   WorldLevelConfig,
@@ -65,7 +66,7 @@ export function composeActivityWorld(
   // before procedural generation. An unrelated overlapping authored reserve
   // disables only the optional activity; it must never interrupt the story.
   const garden = season ? gardenTarget(layout.targets, season) : null;
-  const targets = [...layout.targets, ...(garden ? [garden] : [])].filter(
+  const baseTargets = [...layout.targets, ...(garden ? [garden] : [])].filter(
     (target) =>
       !target.reserved ||
       (!worldView.reservedBounds.some((b) => boundsOverlap(b, target.reserved!)) &&
@@ -73,6 +74,7 @@ export function composeActivityWorld(
           (b) => !same(b, target.reserved!) && boundsOverlap(b, target.reserved!),
         )),
   );
+  const targets = [...baseTargets, ...preserveTargets(baseTargets)];
   const additions = [
     ...layout.walkway.filter(
       (node) =>
@@ -101,7 +103,11 @@ export function composeActivityWorld(
       surface: "gravel",
     };
     // The road-side walking node follows an existing vehicle road; do not paint another road over it.
-    if (a.id !== "activity-path.playground-road" || worldView.plannedTerrain) paths.push(path);
+    if (
+      a.id !== "activity-nav.preserve-kitchen" &&
+      (a.id !== "activity-path.playground-road" || worldView.plannedTerrain)
+    )
+      paths.push(path);
   }
   const navigationNodes = [...nodes.values()];
   const exclusions = targets.flatMap((target) =>

@@ -37,7 +37,7 @@ describe("generated facility coordinates and independently pinned grade columns"
       const hub = plannedSite(plan, "hub"),
         sol = plannedSite(plan, "solglantan");
       expect(layout.activities.targets).toHaveLength(7);
-      expect(layout.habitats).toHaveLength(11);
+      expect(layout.habitats).toHaveLength(12);
       const checkPad = (b: Parameters<typeof flatTerrainFootprintSupported>[1], y: number) =>
         expect(flatTerrainFootprintSupported(read, b, y)).toBe(true);
       for (const target of layout.activities.targets)

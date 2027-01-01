@@ -153,7 +153,7 @@ export const goldenSnoutEvidence: EvidenceCard[] = [
     "Runes arbetsbänk",
     "document:rune-notebook",
     "Skiss över bruten fog",
-    "Runes anteckningsbok visar en skiss av en svängd tryneform, en lös mässingspinne och texten 'Måste bli klart före 18'. Bredvid står 'B-3'.",
+    "Runes anteckningsbok visar en skiss av en svängd trynform, en lös mässingspinne och texten 'Måste bli klart före 18'. Bredvid står 'B-3'.",
     "document",
     "16:15",
   ),
@@ -228,7 +228,7 @@ export const goldenSnoutEvidence: EvidenceCard[] = [
     "gold-recovered",
     "Runes arbetsbänk",
     "Guldtrynet lagat",
-    "Rune lyfter skyddet på B-3. Guldtrynet ligger lagat där, den nya mässingspinnen passar den gamla trasiga fogen. Han medger att han dolde flytten för att hinna laga priset.",
+    "Rune lyfter skyddet på B-3. Guldtrynet ligger lagat där. Den nya mässingspinnen passar den gamla trasiga fogen. Han medger att han dolde flytten för att hinna laga priset.",
   ),
   reveal(
     stage,
@@ -259,9 +259,9 @@ const suspectOptions = [
 export const goldenSnoutStage: DetectiveStage = {
   id: stage,
   caseId: "golden-snout",
-  name: "Den gyllene trynans gåta",
+  name: "Det gyllene trynets gåta",
   intro:
-    "Guldtrynet, priset till kvällens fest, är borta! Det stod på sockeln vid fotograferingen. Vem tog det, hur, vart och varför?",
+    "Guldtrynet, priset till kvällens fest, är borta! Det stod på sockeln vid fotograferingen. Vem tog det, hur gick det till, vart fördes det och varför?",
   objective:
     "Undersök festbordet, jämför misstänkta personers berättelser med deras spår, och bevisa hela händelseförloppet.",
   sceneIds: [ow, sol, kva, "granbacka-farm"],

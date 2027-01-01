@@ -254,6 +254,7 @@ export function useWorldActivities({
     ? {
         world: composed.activities,
         garden: gardenView,
+        pantry: state.board.progress.pantry,
         activeId,
         discoveryEnabled: allowed && !activeId,
         resetVersion: state.resetVersion,

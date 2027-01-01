@@ -22,6 +22,7 @@ import { enterPlayground, initialPlayground } from "../../domain/playground/phys
 import { PlaygroundGraphics } from "../scenery/playground/PlaygroundGraphics";
 import { advancePlaygroundFrame } from "../scenery/playground/playgroundFrame";
 import { gardenGeometry, gardenGlassGeometry } from "../scenery/playground/gardenGeometry";
+import { cellarId, kitchenId, type PantryProgress } from "../../domain/activities/pantry";
 import type { GardenSession } from "../../domain/activities/garden";
 import { activityStationGeometry } from "../scenery/playground/activityStationGeometry";
 import { WorldHtmlLabel } from "../overlays/WorldHtmlLabel";
@@ -76,10 +77,12 @@ function Farmhouse({ layout, footbath }: { layout: FarmhouseLayout; footbath: bo
 function ActivityStation({
   target,
   garden,
+  pantry,
   onApproach,
 }: {
   target: WorldActivityTarget;
   garden?: GardenSession;
+  pantry?: PantryProgress;
   onApproach: () => void;
 }) {
   const host = useRef<THREE.Group>(null);
@@ -89,7 +92,7 @@ function ActivityStation({
       geometry =
         target.id === "seasonal-garden" && garden
           ? gardenGeometry(garden)
-          : activityStationGeometry(target.id);
+          : activityStationGeometry(target.id, pantry);
     if (!parent || !geometry) return;
     const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
     const mesh = new THREE.Mesh(geometry, material);
@@ -121,7 +124,7 @@ function ActivityStation({
         glass.material.dispose();
       }
     };
-  }, [target.id, garden]);
+  }, [target.id, garden, pantry]);
   return (
     <group
       name={`activity-station:${target.id}`}
@@ -252,6 +255,12 @@ export function WorldActivities(props: WorldActivitiesProps) {
     onStart,
   } = props;
   const visible = world.targets.filter((target) => isActivityVisible(target, world.playerPosition));
+  const kitchenNearby = canStartWorldActivity(
+    world,
+    kitchenId,
+    world.playerPosition,
+    isVehicleOccupied(),
+  );
   const giantVisible =
     activeId === giantPlaygroundId || visible.some((target) => target.id === giantPlaygroundId);
   function interact(target: WorldActivityTarget) {
@@ -277,6 +286,11 @@ export function WorldActivities(props: WorldActivitiesProps) {
             target.approach.x - world.playerPosition.x,
             target.approach.z - world.playerPosition.z,
           ) < 13;
+        // The two household actions stand less than a metre apart. A distant
+        // drawer approach tag must never cover the reachable kitchen button.
+        const actionLabelVisible =
+          labelVisible &&
+          !(target.id === "squeaky-drawer" && props.farmhouse && kitchenNearby && !nearby);
         const blocked = vehicleBlocksActivity(world, target);
         return (
           <group key={target.id}>
@@ -289,16 +303,27 @@ export function WorldActivities(props: WorldActivitiesProps) {
               <ActivityStation
                 target={target}
                 garden={target.id === "seasonal-garden" ? props.garden : undefined}
+                pantry={target.id === cellarId ? props.pantry : undefined}
                 onApproach={() => interact(target)}
               />
             ) : null}
-            {labelVisible ? (
+            {labelVisible && target.id === "squeaky-drawer" && props.farmhouse?.name && (
+              <WorldHtmlLabel
+                position={[target.position.x, target.position.y + 3.2, target.position.z]}
+                className="world-home-farm-sign"
+              >
+                <span>🍎 {props.farmhouse.name}</span>
+                <small>Jennie &amp; Johans hem</small>
+              </WorldHtmlLabel>
+            )}
+            {actionLabelVisible ? (
               <WorldHtmlLabel
                 interactive
                 className="world-activity-marker"
                 position={[
                   target.position.x,
-                  target.position.y + (target.id === giantPlaygroundId ? 1.9 : 1.55),
+                  target.position.y +
+                    (target.id === kitchenId ? 2.35 : target.id === giantPlaygroundId ? 1.9 : 1.55),
                   target.position.z,
                 ]}
               >

@@ -63,39 +63,36 @@ export function classifyWorldStorageError(error: unknown): WorldStorageResult<ne
     case "QuotaExceededError":
       return failure(
         "quota",
-        "World storage is full. Changes were not committed; keep them in memory, export a backup or free storage, then retry.",
+        "Lagringsutrymmet för världen är fullt. Ändringarna har inte sparats. Behåll spelet öppet, exportera en säkerhetskopia eller frigör utrymme och försök igen.",
       );
     case "VersionError":
       return failure(
         "unsupported-version",
-        "The world database was created by a newer version. Existing data was not modified.",
+        "Världens databas skapades av en nyare version. Befintliga data har inte ändrats.",
       );
     case "ConstraintError":
       return failure(
         "conflict",
-        "A world or edit with this identity already exists. Reload before retrying.",
+        "En värld eller ändring med den här identiteten finns redan. Ladda om innan du försöker igen.",
       );
     case "AbortError":
-      return failure(
-        "aborted",
-        "The world transaction was aborted; no partial update was committed.",
-      );
+      return failure("aborted", "Sparningen avbröts. Ingen ofullständig ändring har sparats.");
     case "NotFoundError":
       return failure(
         "corrupt",
-        "A required world storage record or store is missing. Do not overwrite the save.",
+        "En nödvändig del av världens lagring saknas. Skriv inte över sparningen.",
       );
     case "SecurityError":
     case "InvalidStateError":
     case "NotSupportedError":
       return failure(
         "unavailable",
-        "Local world storage is unavailable or disabled. Existing saves were not modified.",
+        "Lokal lagring av världen är inte tillgänglig eller är avstängd. Befintliga sparningar har inte ändrats.",
       );
     default:
       return failure(
         "unavailable",
-        "Could not access local world storage. Changes were not confirmed; keep them in memory and retry.",
+        "Världens lokala lagring kunde inte nås. Ändringarna har inte bekräftats. Behåll spelet öppet och försök igen.",
       );
   }
 }
@@ -121,18 +118,18 @@ function completion(tx: IDBTransaction): Promise<void> {
   });
 }
 function checkWorldId(worldId: string) {
-  if (!isWorldId(worldId)) throw new WorldStorageFailure("invalid", "Invalid world identity.");
+  if (!isWorldId(worldId)) throw new WorldStorageFailure("invalid", "Ogiltig världsidentitet.");
 }
 function ensureRevision(revision: number) {
   if (!Number.isSafeInteger(revision) || revision < 0)
-    throw new WorldStorageFailure("invalid", "Invalid expected revision.");
+    throw new WorldStorageFailure("invalid", "Den förväntade versionen är ogiltig.");
 }
 function nextRevision(revision: number): number {
   ensureRevision(revision);
   if (revision === Number.MAX_SAFE_INTEGER)
     throw new WorldStorageFailure(
       "unsupported-version",
-      "World revision capacity exceeded; export and restore into a new world explicitly.",
+      "Världen har nått gränsen för antalet sparade versioner. Exportera och återställ till en ny värld.",
     );
   return revision + 1;
 }
@@ -207,12 +204,15 @@ export class WorldStorage<S extends TerrainSpecIdentity, M extends number> {
         result.message,
       );
     if (result.value.worldId !== worldId)
-      throw new WorldStorageFailure("corrupt", "Stored world identity does not match its key.");
+      throw new WorldStorageFailure(
+        "corrupt",
+        "Den sparade världens identitet stämmer inte överens med dess nyckel.",
+      );
     return result.value;
   }
   private async readSnapshot(tx: IDBTransaction, worldId: string): Promise<WorldSnapshot<S, M>> {
     const header = await this.readHeader(tx, worldId);
-    if (!header) throw new WorldStorageFailure("not-found", "World not found.");
+    if (!header) throw new WorldStorageFailure("not-found", "Världen hittades inte.");
     const [chunkRows, objectRows, claimRows]: [unknown[], unknown[], unknown[]] = await Promise.all(
       [
         request(tx.objectStore(chunks).index(worldIndex).getAll(IDBKeyRange.only(worldId))),
@@ -230,7 +230,10 @@ export class WorldStorage<S extends TerrainSpecIdentity, M extends number> {
         typeof row.chunkKey !== "string" ||
         Object.prototype.hasOwnProperty.call(terrainRecords, row.chunkKey)
       )
-        throw new WorldStorageFailure("corrupt", "Invalid or duplicated stored chunk identity.");
+        throw new WorldStorageFailure(
+          "corrupt",
+          "Ogiltig eller dubblerad identitet för ett sparat terrängområde.",
+        );
       // Do not assign arbitrary untrusted keys to an object's prototype.
       Object.defineProperty(terrainRecords, row.chunkKey, { value: row.value, enumerable: true });
     }
@@ -243,14 +246,17 @@ export class WorldStorage<S extends TerrainSpecIdentity, M extends number> {
         !isRecord(row.value) ||
         row.value.entityId !== row.entityId
       )
-        throw new WorldStorageFailure("corrupt", "Invalid or duplicated stored object identity.");
+        throw new WorldStorageFailure(
+          "corrupt",
+          "Ogiltig eller dubblerad identitet för ett sparat föremål.",
+        );
       objectIds.add(row.entityId);
       objectValues.push(row.value);
     }
     const resourceClaims: string[] = [];
     for (const row of claimRows) {
       if (!isRecord(row) || row.worldId !== worldId || !isResourceId(row.resourceId))
-        throw new WorldStorageFailure("corrupt", "Invalid stored resource identity.");
+        throw new WorldStorageFailure("corrupt", "Ogiltig identitet för en sparad resurs.");
       resourceClaims.push(row.resourceId);
     }
     const result = decodeWorldSnapshot(this.codec, {
@@ -318,7 +324,7 @@ export class WorldStorage<S extends TerrainSpecIdentity, M extends number> {
       if (await this.readHeader(tx, worldId))
         throw new WorldStorageFailure(
           "conflict",
-          "This world already exists. Nothing was overwritten.",
+          "Den här världen finns redan. Ingenting har skrivits över.",
         );
       await this.writeSnapshot(tx, snapshot, false);
       return snapshot;
@@ -337,7 +343,7 @@ export class WorldStorage<S extends TerrainSpecIdentity, M extends number> {
     return this.inTransaction("readonly", async (tx) => {
       checkWorldId(worldId);
       const header = await this.readHeader(tx, worldId);
-      if (!header) throw new WorldStorageFailure("not-found", "World not found.");
+      if (!header) throw new WorldStorageFailure("not-found", "Världen hittades inte.");
       return header;
     });
   }
@@ -357,10 +363,10 @@ export class WorldStorage<S extends TerrainSpecIdentity, M extends number> {
       )
         throw new WorldStorageFailure(
           "invalid",
-          "Invalid, duplicated or excessive requested chunk keys.",
+          "Ogiltiga, dubblerade eller för många begärda terrängområden.",
         );
       const header = await this.readHeader(tx, worldId);
-      if (!header) throw new WorldStorageFailure("not-found", "World not found.");
+      if (!header) throw new WorldStorageFailure("not-found", "Världen hittades inte.");
       const store = tx.objectStore(chunks);
       const rows: unknown[] = await Promise.all(
         keys.map((key) => request(store.get([worldId, key]))),
@@ -370,12 +376,15 @@ export class WorldStorage<S extends TerrainSpecIdentity, M extends number> {
         if (row === undefined) return;
         const key = keys[index];
         if (!isRecord(row) || row.worldId !== worldId || row.chunkKey !== key)
-          throw new WorldStorageFailure("corrupt", "Stored chunk identity mismatch.");
+          throw new WorldStorageFailure(
+            "corrupt",
+            "Det sparade terrängområdets identitet stämmer inte överens.",
+          );
         found[key] = row.value;
       });
       const terrain = { revision: header.terrainRevision, chunks: found };
       if (!this.codec.validateJournal(header.spec, terrain))
-        throw new WorldStorageFailure("corrupt", "Invalid stored terrain delta.");
+        throw new WorldStorageFailure("corrupt", "Den sparade terrängändringen är ogiltig.");
       return { header, terrain };
     });
   }
@@ -386,11 +395,11 @@ export class WorldStorage<S extends TerrainSpecIdentity, M extends number> {
       checkWorldId(commit.worldId);
       ensureRevision(commit.expectedRevision);
       const header = await this.readHeader(tx, commit.worldId);
-      if (!header) throw new WorldStorageFailure("not-found", "World not found.");
+      if (!header) throw new WorldStorageFailure("not-found", "Världen hittades inte.");
       if (header.revision !== commit.expectedRevision)
         throw new WorldStorageFailure(
           "conflict",
-          "The world changed since this edit was prepared. Reload the latest revision and retry.",
+          "Världen ändrades sedan den här ändringen förbereddes. Ladda om den senaste versionen och försök igen.",
         );
       const changes = unwrap(decodeWorldCommit(this.codec, header, commit));
       if (
@@ -457,12 +466,12 @@ export class WorldStorage<S extends TerrainSpecIdentity, M extends number> {
         if (!current || current.revision !== expected)
           throw new WorldStorageFailure(
             "conflict",
-            "Restore destination changed or no longer exists. Nothing was overwritten.",
+            "Målet för återställningen har ändrats eller finns inte längre. Ingenting har skrivits över.",
           );
       } else if (current)
         throw new WorldStorageFailure(
           "conflict",
-          "Restore into a new world or explicitly confirm the current destination revision.",
+          "Återställ till en ny värld eller bekräfta den aktuella versionen av målvärlden.",
         );
       const revision = current ? nextRevision(current.revision) : 0;
       // A replacement may restore older terrain bytes or even another seed. Keep the
@@ -490,7 +499,7 @@ async function openConnection(
   if (!factory)
     throw new WorldStorageFailure(
       "unavailable",
-      "IndexedDB is unavailable. Keep progress in memory.",
+      "Webbläsarens databas är inte tillgänglig. Behåll spelet öppet för att inte förlora framsteg.",
     );
   return new Promise<IDBDatabase>((resolve, reject) => {
     const open = factory.open(options.name ?? WORLD_STORAGE_NAME, WORLD_STORAGE_DB_VERSION);
@@ -500,7 +509,10 @@ async function openConnection(
         refused = true;
         open.transaction?.abort();
         reject(
-          new WorldStorageFailure("not-found", "World database not found. Nothing was created."),
+          new WorldStorageFailure(
+            "not-found",
+            "Världens databas hittades inte. Ingenting har skapats.",
+          ),
         );
         return;
       }
@@ -522,7 +534,7 @@ async function openConnection(
       reject(
         new WorldStorageFailure(
           "blocked",
-          "Another tab is holding an older world database connection open. Close it and retry.",
+          "En annan flik håller en äldre anslutning till världens databas öppen. Stäng den och försök igen.",
         ),
       );
     };
@@ -556,7 +568,7 @@ export async function readWorldMetadata<S extends TerrainSpecIdentity>(
     void done.catch(() => undefined);
     const value: unknown = await request(tx.objectStore(worlds).get(worldId));
     await done;
-    if (value === undefined) return failure("not-found", "World not found.");
+    if (value === undefined) return failure("not-found", "Världen hittades inte.");
     const decoded = decodeWorldMetadata(decodeSpec, value);
     if (!decoded.ok)
       return failure(
@@ -564,7 +576,10 @@ export async function readWorldMetadata<S extends TerrainSpecIdentity>(
         decoded.message,
       );
     if (decoded.value.worldId !== worldId)
-      return failure("corrupt", "Stored world identity does not match its key.");
+      return failure(
+        "corrupt",
+        "Den sparade världens identitet stämmer inte överens med dess nyckel.",
+      );
     return { ok: true, value: decoded.value };
   } catch (error) {
     try {

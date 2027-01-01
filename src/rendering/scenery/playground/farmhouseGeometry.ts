@@ -1,3 +1,4 @@
+import { kitchenPreservingTools } from "./preservesGeometry";
 import { ToyBuilder } from "./toyGeometry";
 import { farmhouseObstacles } from "../../../domain/world/farmhouse";
 
@@ -45,7 +46,7 @@ export function farmhouseGeometry() {
   b.box([0.035, 0.035, 0.15], "#aebbbb", [0.36, 1.132, -1.17]);
   b.box([0.62, 0.018, 0.35], "#504744", [-0.89, 0.915, -1.04]);
   for (const x of [-1.03, -0.76]) b.ring(0.1, 0.014, "#777575", [x, 0.936, -1.04], [H, 0, 0]);
-  b.cylinder(0.11, 0.12, 0.19, "#c15849", [-1.04, 1.015, -1.05]);
+  kitchenPreservingTools(b);
   // Tiny duck from the real drawer activity.
   b.ellipsoid([0.12, 0.09, 0.14], "#e6bf4b", [1, 0.99, -0.99]);
   b.ellipsoid([0.079, 0.083, 0.08], "#e6bf4b", [1, 1.09, -0.91]);

@@ -23,7 +23,7 @@ export const playerCharacters: PlayerCharacter[] = [
     name: "Johan",
     title: "Bonde med termos och envishet",
     intro:
-      "Johan läser leriga hovspår som andra läser kontaktannonser. Han tycker att en bra plan, varm kaffe och en stadig keps löser det mesta.",
+      "Johan läser leriga hovspår som andra läser kontaktannonser. Han tycker att en bra plan, varmt kaffe och en stadig keps löser det mesta.",
     portrait: [
       "  ______  ",
       " / ____ \\ ",
@@ -60,7 +60,7 @@ export const playerCharacters: PlayerCharacter[] = [
     name: "Hamna",
     title: "Lång hjälte med blont svall och stjärnglans",
     intro:
-      "Hamna spanar fram mönster innan spåren ens hunnit torka. Hon rör sig lång och lugn genom gårdarna, med blont hår, regnbågsögon och en stjärna mitt i pannan.",
+      "Hamna spanar fram mönster innan spåren ens hunnit torka. Hon rör sig lugnt genom gårdarna, med blont hår, regnbågsögon och en stjärna mitt i pannan.",
     portrait: ["   .-*-.  ", "  / o o\\ ", " |   ^  |", " |  '-' |", " | |   | |", "  \\_===_/"],
     sprite: [" [*] ", " /|\\ ", " / \\ "],
     accent: "#5c7dff",
@@ -193,7 +193,7 @@ export const farmCases: FarmCase[] = [
         characterReplies: byCharacter(
           "Det där är tyvärr exakt rätt mått på grisnärvaro.",
           "Perfekt. Då kan vi avskriva röra genom ordning.",
-          "Kluck. En välkammad halm är starkt alibi.",
+          "Kluck. Välkammad halm är ett starkt alibi.",
         ),
         repeatLine:
           "Rune suckar över att hans halmarbete äntligen uppskattas av någon och bekräftar att röda lagården är för prydlig.",
@@ -250,7 +250,7 @@ export const farmCases: FarmCase[] = [
         label: "Äppelkällaren",
         blurb: "Sval sten, jordig luft och en misstänkt stark doft av äpple.",
         successResponse:
-          "Bakom potatlådorna ligger Önki som en nöjd kulturkritiker med ett äppelskrutt i mungipan.",
+          "Bakom potatislådorna ligger Önki som en nöjd kulturkritiker med ett äppelskrutt i mungipan.",
         errorResponse: "",
         ascii: [" _____ ", "| ___|", "||_|| ", "|____|"],
       },

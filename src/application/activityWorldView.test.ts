@@ -36,10 +36,10 @@ function view() {
   return composeActivityWorld(world, world.worldScene, null);
 }
 describe("Natural optional activity locations in canonical open world", () => {
-  it("all seven use reachable walking nodes without adding story interactions or road nodes", () => {
+  it("all nine use reachable walking nodes without adding story interactions or road nodes", () => {
     const base = selectOpenWorldView(defaultGameState, start),
       result = composeActivityWorld(base, base.worldScene, null);
-    expect(result.activities.targets).toHaveLength(7);
+    expect(result.activities.targets).toHaveLength(9);
     expect(result.worldView.worldScene.interactables).toBe(base.worldScene.interactables);
     expect(result.worldView.interactionBindings).toBe(base.interactionBindings);
     expect(result.worldView.roadNavigationNodes).toBe(base.roadNavigationNodes);
@@ -121,7 +121,7 @@ describe("Natural optional activity locations in canonical open world", () => {
       ],
     };
     const result = composeActivityWorld(withRocket, withRocket.worldScene, null);
-    expect(result.activities.targets).toHaveLength(7);
+    expect(result.activities.targets).toHaveLength(9);
     expect(result.worldView.placementReservedBounds).toEqual(withRocket.placementReservedBounds);
     const giant = result.activities.targets.find((t) => t.id === giantPlaygroundId)!;
     expect(boundsOverlap(giant.reserved!, rocketReserve)).toBe(false);
@@ -176,4 +176,17 @@ it("adds seasonal garden to reachable layout without modifying reservations or s
     true,
   );
   expect(canStartWorldActivity(result.activities, garden.id, garden.approach)).toBe(true);
+});
+
+it("exposes the kitchen and cellar as individually reachable activities without new placement reservations", () => {
+  const result = view();
+  const kitchen = result.activities.targets.find((t) => t.id === "preserve-kitchen")!;
+  const cellar = result.activities.targets.find((t) => t.id === "root-cellar")!;
+  expect(kitchen.existingProp).toBe(true);
+  expect(cellar.existingProp).toBe(false);
+  expect(kitchen.reserved).toBeNull();
+  expect(cellar.reserved).toBeNull();
+  expect(findNearbyWorldActivity(result.activities, kitchen.approach)?.id).toBe(kitchen.id);
+  expect(findNearbyWorldActivity(result.activities, cellar.approach)?.id).toBe(cellar.id);
+  expect(result.worldView.footpaths.some((p) => p.id.startsWith(kitchen.nodeId))).toBe(false);
 });

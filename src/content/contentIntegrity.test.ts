@@ -60,3 +60,15 @@ it("preserves Swedish player-facing character names and stable IDs", () => {
   });
   expect(playerCharacters.find(({ id }) => id === "ture")?.title).toContain("magkänsla");
 });
+
+it("uses Swedish display names, including diacritics, without changing canonical scene and clue keys", () => {
+  const sol = worldLevels.find(({ sceneId }) => sceneId === "solglantan-farm")!;
+  const kva = worldLevels.find(({ sceneId }) => sceneId === "kvallsviken-farm")!;
+  expect(sol.title).toBe("Solgläntan i 3D");
+  expect(kva.title).toBe("Kvällsviken i 3D");
+  expect(sol.onkiActor?.label).toBe("Önki");
+  expect(sol.interactables.find(({ clueId }) => clueId === "sol-hoofprints")?.label).toBe(
+    "Leriga klövspår",
+  );
+  expect(sol.interactables.find(({ npcId }) => npcId === "marta")?.label).toBe("Märta Mjölk");
+});

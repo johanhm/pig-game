@@ -3,6 +3,7 @@ import { type AvatarPalette, type AvatarStyle } from "./avatarStyle";
 import { part, sphere, type ModelMaterial } from "./geometry";
 import { ellipticLoft, taperedCurve, type EllipticRing } from "./sculptGeometry";
 import { threeStrandPlait } from "./plaitGeometry";
+import { cozyShortHair } from "./cozyShortHair";
 
 /** A separate original adventure-character sculpt for the two named players.
  * Facial features sit on the continuous head surface, not on independent
@@ -120,6 +121,10 @@ export function cozyExplorerFace(head: T.Group, m: AvatarPalette, style: AvatarS
     ray.set(new T.Vector3(x, y, 1), new T.Vector3(0, 0, -1));
     return ray.intersectObject(localFace, false)[0]?.point.z ?? fallback;
   };
+  // Sample both sides of the actual sculpt and use the forward-most depth.
+  // One canonical eye shape can then be mirrored exactly without either
+  // side clipping into the triangulated cheek or forehead surface.
+  const symmetricFaceZ = (x: number, y: number) => Math.max(surfaceZ(x, y), surfaceZ(-x, y));
   function patch(
     name: string,
     cx: number,
@@ -131,6 +136,7 @@ export function cozyExplorerFace(head: T.Group, m: AvatarPalette, style: AvatarS
     offset = 0.0025,
     dome = 0.005,
     slope = 0,
+    mirrorSign?: -1 | 1,
   ) {
     const verts: number[] = [],
       uv: number[] = [],
@@ -145,7 +151,13 @@ export function cozyExplorerFace(head: T.Group, m: AvatarPalette, style: AvatarS
         const v = Math.sin(a) * r * (almond ? 1 - Math.abs(u) * 0.28 : 1);
         const x = cx + u * rx,
           y = cy + v * ry + slope * u;
-        verts.push(x, y, surfaceZ(x, y) + offset + dome * (1 - r * r));
+        verts.push(
+          mirrorSign !== undefined ? mirrorSign * x : x,
+          y,
+          (mirrorSign !== undefined ? symmetricFaceZ(x, y) : surfaceZ(x, y)) +
+            offset +
+            dome * (1 - r * r),
+        );
         uv.push(0.5 + u * 0.5, 0.5 + v * 0.5);
       }
     }
@@ -155,7 +167,8 @@ export function cozyExplorerFace(head: T.Group, m: AvatarPalette, style: AvatarS
           b = a + 1,
           c = a + steps + 1,
           d = c + 1;
-        indices.push(a, c, b, b, c, d);
+        if (mirrorSign === -1) indices.push(a, b, c, b, d, c);
+        else indices.push(a, c, b, b, c, d);
       }
     const g = new T.BufferGeometry();
     g.setAttribute("position", new T.Float32BufferAttribute(verts, 3));
@@ -170,6 +183,7 @@ export function cozyExplorerFace(head: T.Group, m: AvatarPalette, style: AvatarS
     width: number,
     mat: ModelMaterial,
     offset = 0.007,
+    mirrorSign?: -1 | 1,
   ) {
     const g = new T.BufferGeometry();
     const verts: number[] = [],
@@ -179,12 +193,17 @@ export function cozyExplorerFace(head: T.Group, m: AvatarPalette, style: AvatarS
       const thick = width * (0.34 + 0.66 * Math.sin((i / (points.length - 1)) * Math.PI));
       for (const sign of [-1, 1]) {
         const py = y + sign * thick;
-        verts.push(x, py, surfaceZ(x, py) + offset);
+        verts.push(
+          mirrorSign !== undefined ? mirrorSign * x : x,
+          py,
+          (mirrorSign !== undefined ? symmetricFaceZ(x, py) : surfaceZ(x, py)) + offset,
+        );
         uv.push(i / (points.length - 1), (sign + 1) / 2);
       }
       if (i > 0) {
         const j = i * 2;
-        indices.push(j - 2, j, j - 1, j - 1, j, j + 1);
+        if (mirrorSign === -1) indices.push(j - 2, j - 1, j, j - 1, j + 1, j);
+        else indices.push(j - 2, j, j - 1, j - 1, j, j + 1);
       }
     });
     g.setAttribute("position", new T.Float32BufferAttribute(verts, 3));
@@ -199,29 +218,35 @@ export function cozyExplorerFace(head: T.Group, m: AvatarPalette, style: AvatarS
   const lip = m.blush.clone();
   lip.name = "softSmile";
   lip.color.set(male ? "#985b4e" : "#a86965");
-  for (const sign of [-1, 1]) {
-    const ex = sign * 0.105,
+  // The white, iris, pupil, glint and upper lid are all built from the same
+  // canonical right-side coordinates and reflected. Higher layer separation
+  // and a traced almond edge keep the two eyes from looking uneven or ragged.
+  m.white.roughness = 0.72;
+  m.iris.roughness = 0.66;
+  m.black.roughness = 0.62;
+  for (const sign of [-1, 1] as const) {
+    const ex = 0.105,
       ey = 0.047;
-    // Small shallow almond eye, restrained glint, no bulging concentric spheres.
-    patch("almond_eye", ex, ey, 0.068, 0.037, m.white, true, 0.004, 0.008, sign * 0.004);
-    patch("blue_iris", ex, ey, 0.028, 0.029, m.iris, false, 0.015, 0.002);
-    patch("pupil", ex, ey, 0.013, 0.019, m.black, false, 0.018, 0.001);
-    patch("eye_glint", ex - 0.006, ey + 0.009, 0.0045, 0.0045, m.white, false, 0.021, 0);
-    const upper: [number, number][] = Array.from({ length: 13 }, (_, i) => {
-      const t = i / 12,
-        u = t * 2 - 1;
-      return [
-        ex + 0.068 * u,
-        ey + 0.034 * Math.sin(t * Math.PI) * (1 - Math.abs(u) * 0.28) + sign * 0.004 * u,
-      ];
+    const rx = 0.068,
+      ry = 0.037,
+      slope = 0.004;
+    patch("almond_eye", ex, ey, rx, ry, m.white, true, 0.006, 0.003, slope, sign);
+    patch("blue_iris", ex, ey, 0.028, 0.029, m.iris, false, 0.015, 0.0015, 0, sign);
+    patch("pupil", ex, ey, 0.013, 0.019, m.black, false, 0.021, 0.001, 0, sign);
+    patch("eye_glint", ex - 0.006, ey + 0.009, 0.0045, 0.0045, m.white, false, 0.025, 0, 0, sign);
+    const upper: [number, number][] = Array.from({ length: 17 }, (_, i) => {
+      const a = Math.PI * (1 - i / 16);
+      const u = Math.cos(a),
+        v = Math.sin(a) * (1 - Math.abs(u) * 0.28);
+      return [ex + rx * u, ey + ry * v + slope * u];
     });
-    line("upper_lash", upper, 0.0035, darkEye, 0.016);
+    line("upper_lash", upper, 0.0025, darkEye, 0.011, sign);
     const brow: [number, number][] = Array.from({ length: 13 }, (_, i) => {
-      const t = i / 12,
-        u = t * 2 - 1;
-      return [ex + u * 0.058, 0.115 + 0.012 * Math.sin(t * Math.PI) + sign * u * 0.004];
+      const t = i / 12;
+      const u = t * 2 - 1;
+      return [ex + u * 0.058, 0.115 + 0.012 * Math.sin(t * Math.PI) + u * 0.004];
     });
-    line("natural_brow", brow, male ? 0.008 : 0.0085, m.hair, 0.004);
+    line("natural_brow", brow, male ? 0.008 : 0.0085, m.hair, 0.006, sign);
     if (male)
       part(
         head,
@@ -304,6 +329,10 @@ function hairSculpt(
     capped = !long && style.workCap && (style.outfit ?? "work") === "work",
     cols = braided ? 44 : 48,
     rows = braided ? 12 : 18;
+  if (!long && !capped) {
+    cozyShortHair(head, m, surfaceZ);
+    return;
+  }
   const positions: number[] = [],
     uv: number[] = [],
     colors: number[] = [],
@@ -404,8 +433,9 @@ function hairSculpt(
   mat.vertexColors = true;
   part(head, "coherent_hair_sculpt", g, mat);
   if (braided) {
-    // Two slim, dense, waist-length plaits. The braid starts below the ears
-    // and lies over each shoulder, ending in a tiny pale tie and narrow tail.
+    // Two slim, dense plaits. The braid starts below the ears
+    // and lies over each shoulder; its tail ends at the second shirt button
+    // from the bottom (world height 1.48m, head-local height -1.06m).
     const spine = [
       [0.254, -0.19, -0.028],
       [0.263, -0.3, 0.05],
@@ -413,10 +443,7 @@ function hairSculpt(
       [0.222, -0.55, 0.205],
       [0.195, -0.68, 0.258],
       [0.182, -0.84, 0.277],
-      [0.177, -0.98, 0.27],
-      [0.17, -1.12, 0.235],
-      [0.168, -1.24, 0.216],
-      [0.171, -1.38, 0.21],
+      [0.177, -0.94, 0.27],
     ] satisfies [number, number, number][];
     const plaitMaterial = m.hair.clone();
     plaitMaterial.name = "plaitHair";
@@ -448,7 +475,7 @@ function hairSculpt(
         m.hair,
       );
       for (const [strand, path] of threeStrandPlait(spine, sign).entries()) {
-        const geometry = taperedCurve(path.points, path.sections, 47, 4);
+        const geometry = taperedCurve(path.points, path.sections, 32, 4);
         const position = geometry.getAttribute("position");
         const fibers: number[] = [];
         for (let i = 0; i < position.count; i++) {
@@ -465,8 +492,8 @@ function hairSculpt(
         `braid_tie_${sign}`,
         sphere(6, 4),
         hairTie,
-        [sign * 0.171, -1.38, 0.21],
-        [0.016, 0.01, 0.016],
+        [sign * 0.177, -0.94, 0.27],
+        [0.018, 0.01, 0.018],
       );
       // A tiny tapered untied end below the pale band.
       part(
@@ -474,15 +501,15 @@ function hairSculpt(
         `plait_tassel_${sign}`,
         taperedCurve(
           [
-            [sign * 0.171, -1.38, 0.21],
-            [sign * 0.17, -1.44, 0.215],
-            [sign * 0.175, -1.5, 0.22],
-            [sign * 0.182, -1.54, 0.217],
+            [sign * 0.177, -0.94, 0.27],
+            [sign * 0.176, -0.98, 0.269],
+            [sign * 0.18, -1.02, 0.264],
+            [sign * 0.185, -1.06, 0.259],
           ],
           [
-            { width: 0.012, depth: 0.012 },
-            { width: 0.022, depth: 0.015 },
-            { width: 0.019, depth: 0.013 },
+            { width: 0.013, depth: 0.013 },
+            { width: 0.024, depth: 0.017 },
+            { width: 0.021, depth: 0.014 },
             { width: 0.003, depth: 0.003 },
           ],
           6,

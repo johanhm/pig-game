@@ -153,7 +153,7 @@ export function FarmActivityControls({
           <GameIcon name="race.timer" />
           <span>
             {race
-              ? `Tid: ${(race.elapsedMs / 1000).toFixed(1)} s · ${race.cleared}/${checkpointCount}`
+              ? `Tid: ${(race.elapsedMs / 1000).toLocaleString("sv-SE", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s · ${race.cleared}/${checkpointCount}`
               : "Frivillig tidtagning på gårdens bana."}
           </span>
         </p>

@@ -6,6 +6,7 @@ import { flatTerrainFootprintSupported } from "./facilitySurface";
 export type FarmhouseZone = "indoor" | "kitchen";
 export interface FarmhouseLayout {
   readonly origin: Vector3Like;
+  readonly name?: string;
   readonly yaw: number;
   readonly bounds: WorldBounds;
 }
@@ -47,12 +48,18 @@ export function farmhouseWorld(layout: FarmhouseLayout, p: Vector3Like): Vector3
 }
 export function farmhouseForTarget(
   target: WorldActivityTarget | undefined,
+  name?: string,
 ): FarmhouseLayout | undefined {
   if (target?.id !== "squeaky-drawer" || !target.reserved) return undefined;
   const yaw =
     target.yaw ??
     Math.atan2(target.approach.x - target.position.x, target.approach.z - target.position.z);
-  const layout = { origin: target.position, yaw, bounds: target.reserved };
+  const layout = {
+    origin: target.position,
+    yaw,
+    bounds: target.reserved,
+    ...(name ? { name } : {}),
+  };
   // Every corner belongs to the existing protected pad after canonical rotation.
   if (
     ![-1.5, 1.5].every((x) =>

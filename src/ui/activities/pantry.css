@@ -1,0 +1,52 @@
+.pantry-panel {
+  display: grid;
+  gap: 0.6rem;
+}
+.pantry-panel h3 {
+  margin: 0.25rem 0;
+  font: 700 1.15rem/1.2 var(--game-title-font);
+}
+.pantry-list,
+.pantry-shelf {
+  display: grid;
+  gap: 0.4rem;
+}
+.pantry-card {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 2rem minmax(0, 1fr) auto;
+  gap: 0.55rem;
+  background: var(--game-paper-light);
+  border: 1px solid var(--game-paper-edge);
+  border-radius: 8px;
+  padding: 0.45rem;
+}
+.pantry-card strong,
+.pantry-card small {
+  display: block;
+}
+.pantry-card small {
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+.pantry-icon {
+  font-size: 1.6rem;
+  text-align: center;
+}
+.pantry-storage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.pantry-note {
+  border-left: 3px solid #827249;
+  padding-left: 0.55rem;
+}
+@media (max-width: 400px) {
+  .pantry-storage-card {
+    grid-template-columns: 2rem minmax(0, 1fr);
+  }
+  .pantry-storage-actions {
+    grid-column: 2;
+  }
+}

@@ -24,7 +24,7 @@ const overworldVolvoNodeId = "ow-volvo";
 
 const overworldVolvo: VehicleActorConfig = {
   id: "ow-volvo",
-  label: "Landsvags-Volvon",
+  label: "Landsvägsvolvon",
   model: "volvo240",
   position: { x: 0, y: 0, z: 12.8 },
   rotationY: Math.PI,
@@ -55,21 +55,21 @@ const farmPrefixes = [
   "Gran",
   "Tall",
   "Ek",
-  "Bjork",
+  "Björk",
   "Mellan",
   "Lill",
   "Stor",
   "Ler",
-  "Ang",
-  "Sjo",
+  "Äng",
+  "Sjö",
   "Myr",
   "Rim",
   "Hassel",
   "Back",
   "Norr",
-  "Soder",
-  "Vaster",
-  "Oster",
+  "Söder",
+  "Väster",
+  "Öster",
   "Kvarn",
 ] as const;
 
@@ -78,26 +78,26 @@ const farmSuffixes = [
   "hagen",
   "myra",
   "torp",
-  "garden",
+  "gården",
   "kroken",
-  "asen",
+  "åsen",
   "bo",
-  "nas",
+  "näs",
   "viken",
   "dala",
   "sundet",
   "lunda",
-  "faltet",
+  "fältet",
   "berga",
 ] as const;
 
 const farmDescriptions = [
-  "En ny gard vid landsvagen med ett misstankt stadigt lass fikabord och precis lagom mycket grus.",
-  "Ett falurott stopp i ingenstans dar ladan ar rak och kafferasten ser planerad ut sedan generationer.",
-  "En gard med ranglig silo, stadig veranda och precis den sortens infart som ber om Volvo-dack.",
-  "En liten sidovagsgard dar staketet lutar charmigt och hela platsen ser ut att uppskatta en snabb avstickare.",
-  "En vindpinad gard med bred infart, blek lada och ett kroppssprak som skriker svensk landsbygd.",
-  "En gard i horisonten med lada, tradrad och exakt den sortens lugn som bara finns efter hundra meter grusvag.",
+  "En ny gård vid landsvägen med ett misstänkt stadigt lass med fikabord och precis lagom mycket grus.",
+  "Ett falurött stopp mitt ute i ingenstans där ladan är rak och kafferasten ser planerad ut sedan generationer.",
+  "En gård med ranglig silo, stadig veranda och precis den sortens infart som ber om Volvodäck.",
+  "En liten sidovägsgård där staketet lutar charmigt och hela platsen ser ut att uppskatta en snabb avstickare.",
+  "En vindpinad gård med bred infart, blek lada och ett kroppsspråk som skriker svensk landsbygd.",
+  "En gård i horisonten med lada, trädrad och exakt den sortens lugn som bara finns efter hundra meter grusväg.",
 ] as const;
 
 interface ProceduralFarm {
@@ -175,7 +175,7 @@ function createProceduralFarm(cellX: number, cellZ: number): ProceduralFarm {
     interactable: {
       id: getFarmId(cellX, cellZ),
       label,
-      prompt: `Svanga in mot ${label}`,
+      prompt: `Sväng in mot ${label}`,
       description: getFarmDescription(cellX, cellZ),
       position: farmPosition,
       navigationNodeId: getFarmNodeId(cellX, cellZ),
@@ -259,7 +259,7 @@ function createOverworldVolvoInteractable(): WorldInteractable {
     label: overworldVolvo.label,
     prompt: "Hoppa in i Volvon",
     description:
-      "En silvergra Volvo 240 star med nosen mot landsvagen och ser redo ut att forvandla overworlden till en grusig Sverigeresa.",
+      "En silvergrå Volvo 240 står med nosen mot landsvägen och ser redo ut att förvandla spelvärlden till en grusig Sverigeresa.",
     position: overworldVolvo.position,
     navigationNodeId: overworldVolvoNodeId,
     radius: 2.4,
@@ -322,11 +322,10 @@ export function buildInfiniteOverworldScene(
 
   return {
     ...baseScene,
-    title: "Oandliga Overworlden",
-    subtitle: "Volvo, landsvag och gardar i alla riktningar",
+    title: "Den oändliga spelvärlden",
+    subtitle: "Volvo, landsväg och gårdar i alla riktningar",
     bounds: infiniteOverworldBounds,
-    objective:
-      "Hoppa in i Volvon och cruisa mellan mysteriegardarna och en oandlig rad procedurgenererade sidogardar.",
+    objective: "Hoppa in i Volvon och glid mellan mysteriegårdarna och en oändlig rad nya gårdar.",
     interactables: [
       ...storyInteractables,
       createOverworldVolvoInteractable(),

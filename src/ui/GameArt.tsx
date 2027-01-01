@@ -298,7 +298,7 @@ export function OnkiArt({ celebrate = false }: { celebrate?: boolean }) {
     <img
       className={classNames("art-image", "onki-art", celebrate && "onki-art-celebrate")}
       src={publicAsset("/portraits/onki.webp")}
-      alt="Onki"
+      alt="Önki"
       width={220}
       height={220}
       decoding="async"

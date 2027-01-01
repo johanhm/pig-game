@@ -1,3 +1,6 @@
+import { preserveTargets } from "../../src/content/activities/preserveLocations";
+import { createActivityState, reduceActivity } from "../../src/domain/activities";
+import { gardenId } from "../../src/domain/activities/garden";
 import {
   farmhouseForTarget,
   farmhouseLocal,
@@ -476,17 +479,31 @@ test("walk into the real village farmhouse, switch automatic outfits and retain 
   await distantWalkingCheckpoint(page, outside, bound);
   const shell = page.locator(".world-canvas-shell");
   await expect(shell).toHaveAttribute("data-farmhouse-ready", "true", { timeout: 45000 });
+  await expect(page.locator(".pig-location")).toContainText("Äppelgläntans gård");
+  await expect(page.locator(".world-home-farm-sign")).toContainText("Äppelgläntans gård");
   await expect(shell).toHaveAttribute("data-player-outfit", "work");
   const dir = farmhouseWorld(house, { x: 0, y: 0, z: -1 });
   const dx = dir.x - house.origin.x,
     dz = dir.z - house.origin.z;
   const forward = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? "d" : "a") : dz > 0 ? "s" : "w";
   const backward = { w: "s", s: "w", a: "d", d: "a" }[forward];
-  const moveUntil = async (key: string, zone: "indoor" | "kitchen" | undefined) => {
+  const moveUntil = async (zone: "indoor" | "kitchen" | undefined) => {
+    const targetZ = zone === "indoor" ? 0.65 : zone === "kitchen" ? -0.2 : 1.7;
     for (let i = 0; i < 32; i++) {
+      const current = (await snapshot(page)).story.worldPosition!;
+      if (farmhouseZone(house, current) === zone) return current;
+      // The persisted pose may cross a whole narrow room in one slow browser
+      // checkpoint. Correct back toward the requested zone using real keys,
+      // rather than keep walking into the counter after an overshoot.
+      const key = farmhouseLocal(house, current).z > targetZ ? forward : backward;
       await page.keyboard.down(key);
-      await page.waitForTimeout(100);
-      await page.keyboard.up(key);
+      try {
+        await page.evaluate(
+          () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+        );
+      } finally {
+        await page.keyboard.up(key);
+      }
       await page.waitForTimeout(250);
       const p = (await snapshot(page)).story.worldPosition!;
       if (farmhouseZone(house, p) === zone) return p;
@@ -498,15 +515,28 @@ test("walk into the real village farmhouse, switch automatic outfits and retain 
         JSON.stringify(farmhouseLocal(house, (await snapshot(page)).story.worldPosition!)),
     );
   };
-  const entry = await moveUntil(forward, "indoor");
+  const entry = await moveUntil("indoor");
   expect(farmhouseZone(house, entry)).toBe("indoor");
   await expect(shell).toHaveAttribute("data-player-outfit", /^(indoor|pajamas)$/);
   await page.screenshot({ path: "test-results/v4-farmhouse-lounge.png" });
-  const kitchen = await moveUntil(forward, "kitchen");
+  const kitchen = await moveUntil("kitchen");
   expect(farmhouseZone(house, kitchen)).toBe("kitchen");
   await expect(shell).toHaveAttribute("data-player-outfit", "kitchen");
   await page.screenshot({ path: "test-results/v4-farmhouse-kitchen.png" });
-  await moveUntil(backward, undefined);
+  // The actual kitchen action uses the corrected Swedish label and displays
+  // honest empty stock in a fresh adventure, rather than inventing harvest.
+  await clickWorldMarker(
+    page,
+    page.getByRole("button", { name: "Öppna Saft- och syltköket", exact: true }),
+  );
+  const pantry = page.getByRole("dialog", { name: "Saft- och syltköket", exact: true });
+  await expect(pantry).toBeVisible();
+  await expect(pantry.getByRole("heading", { name: "Receptbok" })).toBeVisible();
+  await expect(pantry.getByText("1 korg äpplen · 0 korgar tillgängliga")).toBeVisible();
+  await expect(pantry.getByRole("button", { name: "Gör äppeljuice", exact: true })).toBeDisabled();
+  await pantry.getByRole("button", { name: "Tillbaka till gården", exact: true }).click();
+  await expect(pantry).toHaveCount(0);
+  await moveUntil(undefined);
   await expect(shell).toHaveAttribute("data-player-outfit", "work");
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Garderob" }).click();
@@ -523,5 +553,68 @@ test("walk into the real village farmhouse, switch automatic outfits and retain 
   const final = await snapshot(page);
   expect(final.link).toEqual(initial.link);
   expect(final.story.detective).toEqual(initial.story.detective);
+  expect(errors).toEqual([]);
+});
+
+test("generated farmhouse kitchen preserves a real harvest and cellar stock survives reload", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const { initial, bound, facilities } = await newGame(page);
+  const targets = preserveTargets(facilities.activities.targets);
+  const kitchen = targets.find((t) => t.id === "preserve-kitchen")!;
+  const cellar = targets.find((t) => t.id === "root-cellar")!;
+  expect(kitchen).toBeTruthy();
+  expect(cellar).toBeTruthy();
+  const key = activityStorageKey(initial.worldId)!;
+  // Generate a genuine autumn harvest through the same game reducer instead
+  // of waiting seven real-time minutes for the seasonal clock. No pantry data
+  // is seeded: all crafting, storage and retrieval happen with live UI inputs.
+  let harvest = createActivityState();
+  harvest = reduceActivity(harvest, { type: "enter", id: gardenId, season: "autumn" });
+  harvest = reduceActivity(harvest, { type: "tend", id: gardenId, plot: 0 });
+  harvest = reduceActivity(harvest, { type: "tend", id: gardenId, plot: 1 });
+  harvest = reduceActivity(harvest, { type: "leave", id: gardenId });
+  await page.evaluate(({ key, progress }) => localStorage.setItem(key, JSON.stringify(progress)), {
+    key,
+    progress: harvest.progress,
+  });
+  await distantWalkingCheckpoint(page, kitchen.approach, bound);
+  await expect(page.locator(".world-canvas-shell")).toHaveAttribute("data-farmhouse-ready", "true");
+  await expect(page.getByRole("button", { name: /Den knasiga kökslådan/ })).toHaveCount(0);
+  await clickWorldMarker(page, page.getByRole("button", { name: "Öppna Saft- och syltköket" }));
+  const cooking = page.getByRole("dialog", { name: "Saft- och syltköket" });
+  await expect(cooking).toBeVisible();
+  await expect(cooking.getByRole("button", { name: "Gör jordgubbssylt" })).toBeDisabled();
+  await cooking.getByRole("button", { name: "Gör äppeljuice" }).click();
+  await expect(cooking.getByRole("button", { name: "Gör äppeljuice" })).toBeDisabled();
+  const stock = () => page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? "{}"), key);
+  await expect.poll(async () => (await stock()).pantry?.produced[0]).toBe(1);
+  await page.screenshot({ path: "test-results/v4-preserve-kitchen.png" });
+  await cooking.getByRole("button", { name: "Tillbaka till gården" }).click();
+  await distantWalkingCheckpoint(page, cellar.approach, bound);
+  await clickWorldMarker(page, page.getByRole("button", { name: "Öppna Jordkällaren" }));
+  let shelf = page.getByRole("dialog", { name: "Jordkällaren" });
+  await expect(shelf).toBeVisible();
+  await shelf.getByRole("button", { name: "Lagra äppeljuice" }).click();
+  await shelf.getByRole("button", { name: "Lagra päron" }).click();
+  await expect.poll(async () => (await stock()).pantry?.storedPreserves[0]).toBe(1);
+  await expect.poll(async () => (await stock()).pantry?.storedProduce[1]).toBe(1);
+  await expect(shelf.getByRole("button", { name: "Lagra äppeljuice" })).toBeDisabled();
+  await page.screenshot({ path: "test-results/v4-root-cellar.png" });
+  await page.reload();
+  await page.getByRole("button", { name: /^Fortsätt/ }).click();
+  await ready(page);
+  await expect(shelf).toHaveCount(0);
+  await clickWorldMarker(page, page.getByRole("button", { name: "Öppna Jordkällaren" }));
+  shelf = page.getByRole("dialog", { name: "Jordkällaren" });
+  await shelf.getByRole("button", { name: "Hämta äppeljuice" }).click();
+  await expect.poll(async () => (await stock()).pantry?.storedPreserves[0]).toBe(0);
+  expect((await stock()).pantry?.storedProduce[1]).toBe(1);
+  expect((await stock()).garden.harvest.slice(0, 2)).toEqual([1, 1]);
+  expect((await snapshot(page)).story.detective).toEqual(initial.story.detective);
+  expect((await snapshot(page)).link).toEqual(initial.link);
   expect(errors).toEqual([]);
 });

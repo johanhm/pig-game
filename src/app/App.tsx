@@ -1,4 +1,5 @@
 import { farmhouseForTarget, farmhouseReady, farmhouseZone } from "../domain/world/farmhouse";
+import { homeFarmLocationName, homeFarmName } from "../application/homeFarm";
 import type { DayPhase } from "../domain/season";
 import type { Season } from "../domain/season";
 import { rocketSound } from "../domain/rocket/flightSound";
@@ -387,6 +388,7 @@ export default function App() {
   });
   const farmhouseCandidate = farmhouseForTarget(
     activities.runtime?.world.targets.find((target) => target.id === "squeaky-drawer"),
+    homeFarmName,
   );
   const farmhouse = farmhouseReady(farmhouseCandidate, terrainRead)
     ? farmhouseCandidate
@@ -660,7 +662,10 @@ export default function App() {
     }
   }
 
-  const locationTitle = renderScene?.title ?? "Önkis landsväg";
+  const locationTitle =
+    (generated && !rocketActive ? homeFarmLocationName(generated, state.worldPosition) : null) ??
+    renderScene?.title ??
+    "Önkis landsväg";
   const gameActive =
     state.screen !== "landing" &&
     state.screen !== "finale" &&

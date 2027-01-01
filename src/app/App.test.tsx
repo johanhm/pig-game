@@ -359,7 +359,7 @@ describe("actual generated V4 App composition", { timeout: 90000 }, () => {
     interact("tulip-fountain-fun");
     const dialog = await openTranscript(user);
     expect(within(dialog).getByText(/Vattnet glittrar, tulpanerna speglar sig/i)).toBeVisible();
-    expect(within(dialog).getByText(/Det dar var faktiskt ganska mysigt/i)).toBeVisible();
+    expect(within(dialog).getByText(/Det där var faktiskt ganska mysigt/i)).toBeVisible();
   });
   it("keeps the original Sommarskuggan whimsical encounter and transcript", async () => {
     const user = userEvent.setup();
@@ -367,7 +367,7 @@ describe("actual generated V4 App composition", { timeout: 90000 }, () => {
     await newAdventure(user);
     interact("tulip-sommarskuggan-fun");
     const dialog = await openTranscript(user);
-    expect(within(dialog).getByText(/sa stor att den nastan nar manen/i)).toBeVisible();
+    expect(within(dialog).getByText(/så stor att den nästan når månen/i)).toBeVisible();
     expect(within(dialog).getByText(/Den kan inte prata tillbaka/i)).toBeVisible();
     expect(within(dialog).getByText(/skuggsus och ett torrt prassel/i)).toBeVisible();
   });
@@ -556,7 +556,7 @@ describe("actual generated V4 App composition", { timeout: 90000 }, () => {
     renderApp();
     expect(await screen.findByRole("heading", { name: "Världen kunde inte öppnas" })).toBeVisible();
     expect(screen.getByRole("alert")).toHaveTextContent(
-      /Invalid active game identity|linked game checkpoint/i,
+      /Identiteten för det aktiva spelet är ogiltig|Spelets kopplade sparpunkt saknas/i,
     );
     expect(window.localStorage.getItem(ACTIVE_PROCEDURAL_GAME_KEY)).toBe("invalid-key");
     expect(storageBoundary.worlds.size).toBe(0);

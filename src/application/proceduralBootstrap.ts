@@ -51,7 +51,7 @@ export interface BootstrappedWorld extends BoundTerrain {
 function bindingFailure(): BootstrapResult<never> {
   return bootstrapFailure(
     "unsupported-version",
-    "Saved terrain/site identity could not be verified. Preserve the existing world.",
+    "Den sparade terrängen och platsinformationen kunde inte verifieras. Behåll den befintliga världen.",
   );
 }
 function validateLoaded(
@@ -152,7 +152,7 @@ export async function bootstrapLegacyMigration(
       ? bootstrapLinkedWorld(world, link, templates)
       : bootstrapFailure(
           "corrupt",
-          "Existing world link is invalid. Do not initialize a replacement.",
+          "Länken till den befintliga världen är ogiltig. Skapa ingen ersättningsvärld.",
         );
   }
   const source = checkpoints.readSource();
@@ -160,11 +160,14 @@ export async function bootstrapLegacyMigration(
   const raw = source.value,
     version = raw === null ? null : legacyVersion(raw);
   if (raw === null || version === null)
-    return bootstrapFailure("invalid", "No supported legacy save to migrate.");
+    return bootstrapFailure(
+      "invalid",
+      "Ingen äldre sparning som kan flyttas till det nya formatet hittades.",
+    );
   const digest = await checkpoints.digest(raw);
   if (!digest.ok) return digest;
   if (!/^[a-f0-9]{64}$/.test(digest.value))
-    return bootstrapFailure("invalid", "Legacy source digest is invalid.");
+    return bootstrapFailure("invalid", "Kontrollsumman för den äldre sparningen är ogiltig.");
   const existing = checkpoints.readPending();
   if (!existing.ok) return existing;
   let record: PendingLegacyMigration;
@@ -188,12 +191,12 @@ export async function bootstrapLegacyMigration(
       if (!pending)
         return bootstrapFailure(
           "corrupt",
-          "Pending migration record is invalid. Preserve old save.",
+          "Informationen om den pågående överföringen är ogiltig. Behåll den äldre sparningen.",
         );
       if (pending.sourceVersion !== version || pending.sourceDigest !== digest.value)
         return bootstrapFailure(
           "conflict",
-          "Legacy save changed during migration. Preserve both records and review.",
+          "Den äldre sparningen ändrades under överföringen. Behåll båda versionerna och kontrollera dem.",
         );
       record = pending;
       bound = bindTerrainHeader(
@@ -233,7 +236,7 @@ export async function bootstrapLegacyMigration(
   )
     return bootstrapFailure(
       "conflict",
-      "Pending migration world is no longer pristine. Preserve it and review before linking.",
+      "Världen som ska överföras har ändrats. Behåll den och kontrollera den innan den kopplas in.",
     );
   const published = checkpoints.publishLink(link, record, raw);
   return published.ok ? verified : published;

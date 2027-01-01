@@ -18,7 +18,7 @@ function safe<T>(work: () => T): BootstrapResult<T> {
       typeof error === "object" && error !== null && "name" in error ? error.name : undefined;
     return bootstrapFailure(
       name === "QuotaExceededError" ? "quota" : name === "SyntaxError" ? "corrupt" : "unavailable",
-      "Could not access migration checkpoint. Existing source save was not replaced.",
+      "Sparpunkten för överföringen kunde inte läsas. Den äldre sparningen har inte ersatts.",
     );
   }
 }
@@ -57,7 +57,10 @@ export function createMigrationCheckpoints({
           ).join(""),
         };
       } catch {
-        return bootstrapFailure("unavailable", "Could not verify legacy source digest.");
+        return bootstrapFailure(
+          "unavailable",
+          "Kontrollsumman för den äldre sparningen kunde inte verifieras.",
+        );
       }
     },
     storePending(record: PendingLegacyMigration, expectedRaw: string): BootstrapResult<void> {
@@ -74,7 +77,10 @@ export function createMigrationCheckpoints({
         ? result
         : result.value
           ? { ok: true, value: undefined }
-          : bootstrapFailure("conflict", "Legacy source/path changed. No replacement was made.");
+          : bootstrapFailure(
+              "conflict",
+              "Den äldre sparningen eller dess sökväg har ändrats. Ingenting har ersatts.",
+            );
     },
     publishLink(
       link: WorldLink,
@@ -99,7 +105,7 @@ export function createMigrationCheckpoints({
           ? { ok: true, value: undefined }
           : bootstrapFailure(
               "conflict",
-              "Legacy source or migration checkpoint changed. No replacement was made.",
+              "Den äldre sparningen eller överföringens sparpunkt har ändrats. Ingenting har ersatts.",
             );
     },
   };

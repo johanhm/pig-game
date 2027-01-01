@@ -35,12 +35,12 @@ export function resolveWorldInteraction(
           ? [
               {
                 speaker: "Sommarskuggan",
-                text: "Sommarskuggan tornar upp sig bland tulpanerna, sa stor att den nastan nar manen. Den kan inte prata tillbaka.",
+                text: "Sommarskuggan tornar upp sig bland tulpanerna, så stor att den nästan når månen. Den kan inte prata tillbaka.",
                 tone: "system" as const,
               },
               {
                 speaker: "Ljud",
-                text: "I stallet kommer ett langt skuggsus och ett torrt prassel, som om vita morrhar drog genom nattluft.",
+                text: "I stället kommer ett långt skuggsus och ett torrt prassel, som om vita morrhår drog genom nattluft.",
                 tone: "system" as const,
               },
               {
@@ -54,7 +54,7 @@ export function resolveWorldInteraction(
                 speaker: interactable.label,
                 text:
                   renderScene.kind === "overworld"
-                    ? `${interactable.description} Den ligger ute i den oandliga overworlden och fungerar som en avstickare att cruisa forbi just nu.`
+                    ? `${interactable.description} Den ligger ute i den oändliga spelvärlden och fungerar som en avstickare att åka förbi just nu.`
                     : interactable.description,
                 tone: "system" as const,
               },
@@ -62,8 +62,8 @@ export function resolveWorldInteraction(
                 speaker: character.name,
                 text:
                   renderScene.kind === "overworld"
-                    ? "Bra. Da vet jag att landsvagen faktiskt fortsatter hur langt som helst."
-                    : "Det dar var faktiskt ganska mysigt.",
+                    ? "Bra. Då vet jag att landsvägen faktiskt fortsätter hur långt som helst."
+                    : "Det där var faktiskt ganska mysigt.",
                 tone: "player" as const,
               },
             ];
@@ -136,12 +136,12 @@ export function resolveWorldInteraction(
             },
             {
               speaker: character.name,
-              text: "Perfekt. In i Volvon, lossa lite grus och se om garden tjanar pa svensk rallydisciplin.",
+              text: "Perfekt. In i Volvon, sprätt lite grus och se om gården tjänar på svensk rallydisciplin.",
               tone: "player",
             },
             {
               speaker: "Spaning",
-              text: "WASD eller pilar styr. Shift drar handbromsen, H tutar och Enter hoppar ur igen.",
+              text: "WASD eller pilar styr. Skift aktiverar handbromsen, H tutar och Enter hoppar ur igen.",
               tone: "system",
             },
           ],

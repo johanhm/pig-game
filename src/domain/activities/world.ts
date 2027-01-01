@@ -1,3 +1,4 @@
+import type { PantryProgress } from "./pantry";
 import type { Vector3Like, WorldBounds, WorldVehiclePose } from "../model";
 import type { PlaygroundDefinition, PlaygroundInput, PlaygroundState } from "../playground/types";
 import type { GardenSession } from "./garden";
@@ -40,6 +41,7 @@ export interface PlaygroundHud {
 export interface ActivityRuntimeView {
   readonly world: ActivityWorldView;
   readonly garden?: GardenSession;
+  readonly pantry?: PantryProgress;
   readonly activeId: WorldActivityId | null;
   readonly discoveryEnabled: boolean;
   readonly resetVersion: number;

@@ -127,12 +127,23 @@ export class TerrainWorldSession {
   private async reconcile(generation: number): Promise<BootstrapResult<void>> {
     const loaded = await this.port
       .loadWorld(this.header.worldId)
-      .catch(() => bootstrapFailure("unavailable", "World reconciliation read failed."));
+      .catch(() =>
+        bootstrapFailure(
+          "unavailable",
+          "Den sparade världen kunde inte läsas för att synkroniseras.",
+        ),
+      );
     if (generation !== this.windowGeneration)
-      return bootstrapFailure("aborted", "Superseded world reconciliation.");
+      return bootstrapFailure(
+        "aborted",
+        "Synkroniseringen av världen har ersatts av en nyare begäran.",
+      );
     if (!loaded.ok) return loaded;
     if (!this.sameHeader(loaded.value.header))
-      return bootstrapFailure("conflict", "World identity changed. Stop editing and reload.");
+      return bootstrapFailure(
+        "conflict",
+        "Världens identitet har ändrats. Avsluta redigeringen och ladda om.",
+      );
     this.header = loaded.value.header;
     this.claims = loaded.value.resourceClaims;
     this.objects = loaded.value.objects;
@@ -142,15 +153,16 @@ export class TerrainWorldSession {
     return { ok: true, value: undefined };
   }
   async loadWindow(keys: readonly string[]): Promise<BootstrapResult<TerrainSessionView>> {
-    if (this.pending) return bootstrapFailure("conflict", "Terrain edit is still pending.");
+    if (this.pending)
+      return bootstrapFailure("conflict", "Terrängändringen väntar fortfarande på att sparas.");
     if (keys.length > 256 || keys.some((key) => parseChunkKey(key) === null))
-      return bootstrapFailure("invalid", "Invalid terrain window.");
+      return bootstrapFailure("invalid", "Ogiltigt terrängområde.");
     const request = ++this.windowGeneration;
     const loaded = await this.port
       .loadChunkDeltas(this.header.worldId, keys)
-      .catch(() => bootstrapFailure("unavailable", "Terrain window read failed."));
+      .catch(() => bootstrapFailure("unavailable", "Terrängområdet kunde inte läsas."));
     if (request !== this.windowGeneration)
-      return bootstrapFailure("aborted", "Superseded terrain window.");
+      return bootstrapFailure("aborted", "Terrängområdet har ersatts av en nyare begäran.");
     if (!loaded.ok) {
       this.subset = null;
       this.editIndexComplete = false;
@@ -163,12 +175,15 @@ export class TerrainWorldSession {
     ) {
       this.subset = null;
       this.editIndexComplete = false;
-      return bootstrapFailure("corrupt", "Terrain window row or revision identity mismatch.");
+      return bootstrapFailure(
+        "corrupt",
+        "Det inlästa terrängområdet stämmer inte med den sparade versionen.",
+      );
     }
     if (!this.sameHeader(loaded.value.header)) {
       this.editIndexComplete = false;
       this.subset = null;
-      return bootstrapFailure("conflict", "Terrain window identity changed.");
+      return bootstrapFailure("conflict", "Terrängområdets identitet har ändrats.");
     }
     if (
       loaded.value.header.revision !== this.header.revision ||
@@ -182,12 +197,12 @@ export class TerrainWorldSession {
       const current = await this.reconcile(request);
       if (!current.ok) return current;
       if (request !== this.windowGeneration || this.pending)
-        return bootstrapFailure("aborted", "Superseded terrain window.");
+        return bootstrapFailure("aborted", "Terrängområdet har ersatts av en nyare begäran.");
       if (
         loaded.value.header.revision !== this.header.revision ||
         loaded.value.header.terrainRevision !== this.header.terrainRevision
       )
-        return bootstrapFailure("conflict", "Terrain changed during load. Retry.");
+        return bootstrapFailure("conflict", "Terrängen ändrades under inläsningen. Försök igen.");
     }
     this.subset = {
       header: loaded.value.header,
@@ -280,7 +295,7 @@ export class TerrainWorldSession {
       result.changedCells.map((cell) => ({ cell, material: TerrainMaterial.Air })),
     );
     if (!proposed.ok || proposed.kind !== "commit")
-      return failedMutation("blocked", "Terrain proposal invalid.");
+      return failedMutation("blocked", "Ogiltig terrängändring.");
     if (
       !sameJournal(proposed.journal, result.world.journal) ||
       JSON.stringify(proposed.commit.resourceClaims) !==
@@ -294,7 +309,10 @@ export class TerrainWorldSession {
           !result.grants.some((item) => item.id === grant.id && item.material === grant.material),
       )
     )
-      return failedMutation("blocked", "Terrain proposal and tool result disagree.");
+      return failedMutation(
+        "blocked",
+        "Terrängändringen och verktygets resultat stämmer inte överens.",
+      );
     return this.commitVerified(
       subset,
       proposed.commit,
@@ -335,7 +353,7 @@ export class TerrainWorldSession {
         mutation.value?.kind !== "removed" ||
         this.authority.classifyClaim(id) !== "wood"
       )
-        return failedMutation("blocked", "Invalid object resource grant.");
+        return failedMutation("blocked", "Ogiltig resurstilldelning för föremålet.");
       grants.push({ id, material: "wood" });
     }
     const next = new Map(this.objects.map((item) => [item.entityId, item]));
@@ -377,7 +395,7 @@ export class TerrainWorldSession {
         this.subset = null;
         this.editIndexComplete = false;
         return {
-          ...failedMutation("storage-error", "Commit identity needs reload."),
+          ...failedMutation("storage-error", "Den sparade ändringen måste läsas in på nytt."),
           committed: true,
         };
       }
@@ -391,7 +409,10 @@ export class TerrainWorldSession {
           !sameClaims(full.value.resourceClaims, expectedClaims) ||
           !sameObjects(full.value.objects, expectedObjects)
         )
-          readback = bootstrapFailure("conflict", "Object or resource ledger readback disagrees.");
+          readback = bootstrapFailure(
+            "conflict",
+            "Den sparade informationen om föremål eller resurser stämmer inte överens.",
+          );
         else
           readback = {
             ok: true,
@@ -421,7 +442,10 @@ export class TerrainWorldSession {
         this.editIndexComplete = false;
         // Leave prior header/ledger so the next loadWindow reconciles full state.
         return {
-          ...failedMutation("storage-error", "Edit committed; world needs reload before movement."),
+          ...failedMutation(
+            "storage-error",
+            "Ändringen är sparad. Ladda om världen innan du förflyttar dig.",
+          ),
           committed: true,
         };
       }
@@ -447,7 +471,7 @@ export class TerrainWorldSession {
       return {
         ...failedMutation(
           "storage-error",
-          "World read or write failed; reload authoritative state.",
+          "Världen kunde inte läsas eller sparas. Ladda om den sparade världen.",
         ),
         committed: durable,
       };

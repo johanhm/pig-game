@@ -2,7 +2,7 @@ import * as T from "three";
 import type { Vec3 } from "./geometry";
 import type { TaperSection } from "./sculptGeometry";
 
-export const PLAIT_CROSSINGS = 24;
+export const PLAIT_CROSSINGS = 16;
 
 /** A genuine flat three-strand plait: alternate a left-middle and
  * right-middle crossing, with the outer strand passing in front of the
@@ -23,13 +23,13 @@ export function threeStrandPlait(spine: readonly Vec3[], sign: -1 | 1) {
       const center = curve.getPoint(t);
       const widthScale = 1 - 0.45 * t;
       // All three tips come together beneath the tie.
-      const spacing = 0.025 * widthScale * (1 - 0.65 * T.MathUtils.smoothstep(t, 0.88, 1));
+      const spacing = 0.028 * widthScale * (1 - 0.65 * T.MathUtils.smoothstep(t, 0.88, 1));
       const bump = Math.sin(local * Math.PI);
       for (let id = 0; id < 3; id++) {
         const from = order.indexOf(id) - 1,
           to = next.indexOf(id) - 1;
         const lane = T.MathUtils.lerp(from, to, local);
-        const depth = id === overId ? 0.02 * bump : id === underId ? -0.017 * bump : 0;
+        const depth = id === overId ? 0.02 * bump : id === underId ? -0.019 * bump : 0;
         const strand = strands[id];
         strand.points.push([
           sign * (center.x + lane * spacing),
@@ -40,8 +40,8 @@ export function threeStrandPlait(spine: readonly Vec3[], sign: -1 | 1) {
         // of a hollow gap or skinny string. Tuck all tails under the band.
         const terminal = 1 - 0.3 * T.MathUtils.smoothstep(t, 0.9, 1);
         strand.sections.push({
-          width: 0.027 * widthScale * terminal,
-          depth: 0.021 * widthScale * terminal,
+          width: 0.03 * widthScale * terminal,
+          depth: 0.0235 * widthScale * terminal,
         });
       }
     }

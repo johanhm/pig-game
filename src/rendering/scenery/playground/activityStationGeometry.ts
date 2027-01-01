@@ -1,11 +1,15 @@
 import type { WorldActivityId } from "../../../domain/activities/world";
+import { rootCellarGeometry } from "./preservesGeometry";
+import { cellarId, kitchenId, type PantryProgress } from "../../../domain/activities/pantry";
 import { ToyBuilder } from "./toyGeometry";
 const wood = "#b28a5e",
   cream = "#eee1bb",
   dark = "#5d4c38";
 const H = Math.PI / 2;
 /** Original one-mesh village activity stations. The real existing bench owns rest visuals. */
-export function activityStationGeometry(id: WorldActivityId) {
+export function activityStationGeometry(id: WorldActivityId, pantry?: PantryProgress) {
+  if (id === cellarId) return rootCellarGeometry(pantry);
+  if (id === kitchenId) return null;
   const b = new ToyBuilder();
   if (id === "rest" || id === "giant-collection-ball" || id === "seasonal-garden") return null;
   const table = () => {

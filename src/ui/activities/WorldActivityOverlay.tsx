@@ -97,7 +97,14 @@ function PlaygroundControls({
             <span className="game-mode-readout" aria-live="polite">
               <GameIcon name="activity.count" /> Leksaker: {hud.collected} / {hud.total}
             </span>
-            <p>Boll: {hud.diameter.toFixed(2)} m</p>
+            <p>
+              Boll:{" "}
+              {hud.diameter.toLocaleString("sv-SE", {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })}{" "}
+              m
+            </p>
             <small>
               Studsar {hud.bounces} · Höbalar {hud.hayBumps} · Hinkar {hud.bucketBumps} · Hälsningar{" "}
               {hud.greetings}

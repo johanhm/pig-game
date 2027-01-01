@@ -4,6 +4,12 @@ import { getActiveStage } from "../domain/detective";
 import { campaign } from "../content/story/campaign";
 import type { GeneratedPlannedWorld } from "./plannedOpenWorldView";
 import {
+  homeFarmMapId,
+  homeFarmLocationName,
+  homeFarmMapSites,
+  homePastureMapId,
+} from "./homeFarm";
+import {
   type MapDiscovery,
   type MapPoint,
   type MapPublicSite,
@@ -79,7 +85,7 @@ export function actualMapSites(world: GeneratedPlannedWorld): MapPublicSite[] {
     kind: "farm",
     position: r.position,
   }));
-  return [...starter, ...regional];
+  return [...starter, ...homeFarmMapSites(world), ...regional];
 }
 export interface WorldMapInput {
   readonly world: GeneratedPlannedWorld;
@@ -120,7 +126,14 @@ function visibleSites(
         world.view.currentRegionId === role &&
         mapLayerAt(input.position, input.surfaceY, input.movingMode) === "surface");
     const publicQuest = role !== null && seenScenes.has(roleScene[role]);
-    if (site.kind === "hub" || visited || publicQuest) visible.set(site.id, { ...site, visited });
+    if (
+      site.kind === "hub" ||
+      site.id === homeFarmMapId ||
+      site.id === homePastureMapId ||
+      visited ||
+      publicQuest
+    )
+      visible.set(site.id, { ...site, visited });
   }
   // Retain previously visited genuine regional sites after their streaming
   // window is gone. Starter markers always come from the authoritative plan,
@@ -219,7 +232,9 @@ export function buildWorldMapView(input: WorldMapInput): WorldMapView {
     location:
       layer === "cave"
         ? "Under marken"
-        : (siteLabels[world.view.currentRegionId ?? "hub"] ?? "Landsbygden"),
+        : (homeFarmLocationName(world, position) ??
+          siteLabels[world.view.currentRegionId ?? "hub"] ??
+          "Landsbygden"),
     objective: active?.objective ?? "Utforska landsbygden",
     markers,
     selectedId: selected?.id ?? null,

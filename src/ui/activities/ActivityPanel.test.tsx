@@ -6,10 +6,16 @@ import { getActivityView } from "../../application/activityView";
 import { createActivityState, reduceActivity, type ActivityId } from "../../domain/activities";
 import { ActivityPanel } from "./ActivityPanel";
 
-function Harness({ id }: { id: ActivityId }) {
+function Harness({
+  id,
+  season,
+}: {
+  id: ActivityId;
+  season?: import("../../domain/season").Season;
+}) {
   const [state, dispatch] = useReducer(
     reduceActivity,
-    reduceActivity(createActivityState(), { type: "enter", id }),
+    reduceActivity(createActivityState(), { type: "enter", id, season }),
   );
   const view = getActivityView(state);
   return (
@@ -100,4 +106,13 @@ test("garden cells work with native click and keyboard and announce real complet
   }
   expect(within(orchard).getByRole("status")).toHaveTextContent("Trädgården är redo för sommaren!");
   expect(screen.getByLabelText("Lösta pussel")).toHaveTextContent("0");
+});
+
+test("garden harvest uses Swedish singular for one basket", async () => {
+  const user = userEvent.setup();
+  render(<Harness id="seasonal-garden" season="summer" />);
+  await user.click(screen.getByRole("button", { name: /Körsbärsträd Vattna/ }));
+  await user.click(screen.getByRole("button", { name: /Körsbärsträd Skörda/ }));
+  expect(screen.getByRole("button", { name: /Körsbärsträd.*1 korg$/ })).toBeDisabled();
+  expect(screen.queryByText("1 korgar")).not.toBeInTheDocument();
 });

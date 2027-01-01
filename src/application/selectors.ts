@@ -162,8 +162,8 @@ export function buildClueDiscoveryLines(clueTitle: string, clueText: string): Di
 export function buildTrackDiscoveryLines(clueTitle: string, clueText: string): DialogueLine[] {
   return [
     {
-      speaker: "Forstoringsglas",
-      text: `Du granskar ${clueTitle.toLowerCase()} i narbild.`,
+      speaker: "Förstoringsglas",
+      text: `Du granskar ${clueTitle.toLowerCase()} i närbild.`,
       tone: "system",
     },
     {
@@ -183,7 +183,7 @@ export function buildFollowUpConversation(
   const npcLines =
     topic.npcLines.length > 0
       ? topic.npcLines
-      : ["Jag har inget mer konkret om det sparet just nu, men hall ogonen oppna i garden."];
+      : ["Jag har inget mer konkret om det spåret just nu, men håll ögonen öppna på gården."];
 
   return [
     {
@@ -243,8 +243,8 @@ export function getObjectiveText(state: GameState) {
 
   switch (state.screen) {
     case "finale":
-      return "Fira att Onki ar hemma igen.";
+      return "Fira att Önki är hemma igen.";
     default:
-      return "Valj huvudfigur och starta 3D-resan.";
+      return "Välj huvudfigur och starta 3D-resan.";
   }
 }

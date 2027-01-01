@@ -55,7 +55,7 @@ const validCharacter = (id: unknown): id is PlayerCharacterId =>
 function storageFailure(error: unknown): BootstrapResult<never> {
   return bootstrapFailure(
     error instanceof DOMException && error.name === "QuotaExceededError" ? "quota" : "unavailable",
-    "The game checkpoint could not be saved or loaded.",
+    "Spelets sparpunkt kunde inte sparas eller läsas in.",
   );
 }
 function decodeRecord(value: unknown): ProceduralGameRecord | null {
@@ -121,21 +121,26 @@ function samePending(a: PendingProceduralGame, b: PendingProceduralGame) {
 export function loadActiveProceduralGame(
   storage: CheckpointStorage | undefined = availableStorage(),
 ): BootstrapResult<ProceduralGameRecord | null> {
-  if (!storage) return bootstrapFailure("unavailable", "Local game storage is unavailable.");
+  if (!storage)
+    return bootstrapFailure("unavailable", "Den lokala spellagringen är inte tillgänglig.");
   try {
     const id = storage.getItem(ACTIVE_PROCEDURAL_GAME_KEY);
     if (id === null) return { ok: true, value: null };
-    if (!isGameIdentity(id)) return bootstrapFailure("corrupt", "Invalid active game identity.");
+    if (!isGameIdentity(id))
+      return bootstrapFailure("corrupt", "Identiteten för det aktiva spelet är ogiltig.");
     const record = readRecord(storage, id);
     return record
       ? { ok: true, value: record }
       : bootstrapFailure(
           "corrupt",
-          "The linked game checkpoint is missing or invalid. Existing data was preserved.",
+          "Spelets kopplade sparpunkt saknas eller är ogiltig. Befintliga data har bevarats.",
         );
   } catch (error) {
     return error instanceof SyntaxError
-      ? bootstrapFailure("corrupt", "Invalid checkpoint JSON. Existing data was preserved.")
+      ? bootstrapFailure(
+          "corrupt",
+          "Sparpunkten har ett ogiltigt format. Befintliga data har bevarats.",
+        )
       : storageFailure(error);
   }
 }
@@ -146,9 +151,10 @@ export function beginProceduralGame(
   storage: CheckpointStorage | undefined = availableStorage(),
   replaceActiveWorldId?: string,
 ): BootstrapResult<void> {
-  if (!storage) return bootstrapFailure("unavailable", "Local game storage is unavailable.");
+  if (!storage)
+    return bootstrapFailure("unavailable", "Den lokala spellagringen är inte tillgänglig.");
   if (decodeRecord(pending)?.status !== "pending")
-    return bootstrapFailure("invalid", "Invalid new game identity.");
+    return bootstrapFailure("invalid", "Det nya spelets identitet är ogiltig.");
   try {
     const active = storage.getItem(ACTIVE_PROCEDURAL_GAME_KEY);
     if (
@@ -156,14 +162,17 @@ export function beginProceduralGame(
       active !== pending.worldId &&
       (active !== replaceActiveWorldId || !readRecord(storage, active))
     )
-      return bootstrapFailure("conflict", "A different game is still active.");
+      return bootstrapFailure("conflict", "Ett annat spel är fortfarande aktivt.");
     if (replaceActiveWorldId && active !== replaceActiveWorldId && active !== pending.worldId)
-      return bootstrapFailure("conflict", "The previous world changed before replacement.");
+      return bootstrapFailure(
+        "conflict",
+        "Den tidigare världen ändrades innan den kunde ersättas.",
+      );
     const previous = storage.getItem(checkpointKey(pending.worldId));
     if (previous !== null) {
       const existing = readRecord(storage, pending.worldId);
       if (!existing || existing.status !== "pending" || !samePending(existing, pending))
-        return bootstrapFailure("conflict", "A different game already owns this identity.");
+        return bootstrapFailure("conflict", "Ett annat spel har redan den här identiteten.");
     } else {
       storage.setItem(checkpointKey(pending.worldId), JSON.stringify(pending));
     }
@@ -181,13 +190,14 @@ export function publishProceduralGame(
   state: GameState,
   storage: CheckpointStorage | undefined = availableStorage(),
 ): BootstrapResult<ReadyProceduralGame> {
-  if (!storage) return bootstrapFailure("unavailable", "Local game storage is unavailable.");
+  if (!storage)
+    return bootstrapFailure("unavailable", "Den lokala spellagringen är inte tillgänglig.");
   if (
     link.identity.generatorVersion !== 4 ||
     link.worldId !== pending.worldId ||
     !sameTerrainIdentity(link.identity, pending.link.identity)
   )
-    return bootstrapFailure("invalid", "World and initial story identity disagree.");
+    return bootstrapFailure("invalid", "Världen och berättelsens startpunkt stämmer inte överens.");
   const record: ReadyProceduralGame = {
     schemaVersion: 4,
     status: "ready",
@@ -203,7 +213,7 @@ export function publishProceduralGame(
     state.selectedCharacterId !== pending.characterId ||
     state.audioEnabled !== pending.audioEnabled
   )
-    return bootstrapFailure("invalid", "World and initial story identity disagree.");
+    return bootstrapFailure("invalid", "Världen och berättelsens startpunkt stämmer inte överens.");
   try {
     const existing = readRecord(storage, pending.worldId);
     if (
@@ -212,7 +222,7 @@ export function publishProceduralGame(
       existing.status !== "pending" ||
       !samePending(existing, pending)
     )
-      return bootstrapFailure("conflict", "The active game changed before it was ready.");
+      return bootstrapFailure("conflict", "Det aktiva spelet ändrades innan det var klart.");
     storage.setItem(checkpointKey(pending.worldId), JSON.stringify(record));
     return { ok: true, value: record };
   } catch (error) {
@@ -228,7 +238,8 @@ export function saveProceduralGame(
   storage: CheckpointStorage | undefined = availableStorage(),
   map?: MapCheckpoint,
 ): BootstrapResult<void> {
-  if (!storage) return bootstrapFailure("unavailable", "Local game storage is unavailable.");
+  if (!storage)
+    return bootstrapFailure("unavailable", "Den lokala spellagringen är inte tillgänglig.");
   try {
     const existing = readRecord(storage, link.worldId);
     if (
@@ -239,14 +250,15 @@ export function saveProceduralGame(
     )
       return bootstrapFailure(
         "conflict",
-        "The active world changed before the story could be saved.",
+        "Den aktiva världen ändrades innan berättelsen kunde sparas.",
       );
     const record: ReadyProceduralGame = {
       ...existing,
       story: toSaveData(state),
       map: map ?? existing.map,
     };
-    if (!decodeRecord(record)) return bootstrapFailure("invalid", "Invalid story checkpoint.");
+    if (!decodeRecord(record))
+      return bootstrapFailure("invalid", "Berättelsens sparpunkt är ogiltig.");
     storage.setItem(checkpointKey(link.worldId), JSON.stringify(record));
     return { ok: true, value: undefined };
   } catch (error) {
@@ -259,10 +271,11 @@ export function leaveProceduralGame(
   worldId: string,
   storage: CheckpointStorage | undefined = availableStorage(),
 ): BootstrapResult<void> {
-  if (!storage) return bootstrapFailure("unavailable", "Local game storage is unavailable.");
+  if (!storage)
+    return bootstrapFailure("unavailable", "Den lokala spellagringen är inte tillgänglig.");
   try {
     if (storage.getItem(ACTIVE_PROCEDURAL_GAME_KEY) !== worldId)
-      return bootstrapFailure("conflict", "The active world changed.");
+      return bootstrapFailure("conflict", "Den aktiva världen har ändrats.");
     storage.removeItem(ACTIVE_PROCEDURAL_GAME_KEY);
     return { ok: true, value: undefined };
   } catch (error) {

@@ -46,9 +46,9 @@ export function GardenHouse({
 export function getWelcomeSignLabel(scene: WorldLevelConfig) {
   switch (scene.sceneId) {
     case "solglantan-farm":
-      return "Solglantan";
+      return "Solgläntan";
     case "kvallsviken-farm":
-      return "Kvallsviken";
+      return "Kvällsviken";
     case "granbacka-farm":
       return "Granbacka";
     case "tulpanfarmen-farm":

@@ -1,3 +1,10 @@
+import {
+  emptyPantry,
+  preserveAvailable,
+  produceAvailable,
+  recipes,
+  type PantryProgress,
+} from "../../domain/activities/pantry";
 import type { Season } from "../../domain/season";
 import {
   gardenCropIds,
@@ -20,7 +27,17 @@ export interface ActivityText {
 export const activityText: Readonly<Record<ActivityId, ActivityText>> = {
   "seasonal-garden": {
     title: "Säsongsträdgården",
-    instruction: "Sköt fruktträden, bären och grönsakslandet genom årets alla säsonger.",
+    instruction: "Sköt fruktträden, bären och grönsakslandet under årets alla årstider.",
+  },
+  "preserve-kitchen": {
+    title: "Saft- och syltköket",
+    instruction:
+      "Förädla din egen skörd till juice, saft, sylt och inläggningar. En skördekorg räcker till en flaska eller en burk.",
+  },
+  "root-cellar": {
+    title: "Jordkällaren",
+    instruction:
+      "Förvara skörden, burkarna och flaskorna i den svala jordkällaren. Innehållet finns kvar över vintern och nästa gång du spelar.",
   },
   fika: {
     title: "Fikakorgen",
@@ -112,4 +129,51 @@ export function gardenCards(session: GardenSession) {
     task: taskText[gardenTasks(session.season, plot)[session.plots[plot]!]],
     harvest: session.harvest[plot]!,
   }));
+}
+
+const preserveText = {
+  "apple-juice": ["Äppeljuice", "🧃", "flaska"],
+  "pear-juice": ["Päronjuice", "🧃", "flaska"],
+  "cherry-syrup": ["Körsbärssaft", "🍒", "flaska"],
+  "strawberry-jam": ["Jordgubbssylt", "🍓", "burk"],
+  "wild-strawberry-jam": ["Smultronsylt", "🍓", "burk"],
+  "tomato-preserve": ["Tomatkonserv", "🍅", "burk"],
+  "cucumber-pickle": ["Inlagd gurka", "🥒", "burk"],
+  "carrot-pickle": ["Inlagda morötter", "🥕", "burk"],
+  "pea-preserve": ["Konserverade ärtor", "🫛", "burk"],
+} as const;
+const produceText = [
+  "Äpplen",
+  "Päron",
+  "Körsbär",
+  "Jordgubbar",
+  "Smultron",
+  "Tomater",
+  "Gurkor",
+  "Morötter",
+  "Ärtor",
+] as const;
+export function pantryCards(garden: GardenSession | undefined, saved?: PantryProgress) {
+  const p = saved ?? emptyPantry();
+  return {
+    produce: gardenCropIds.map((id, i) => ({
+      id,
+      name: produceText[i]!,
+      icon: cropText[id][1],
+      available: produceAvailable(p, garden, id),
+      stored: p.storedProduce[i]!,
+      unit: "korg" as const,
+    })),
+    preserves: recipes.map(({ id, crop }, i) => ({
+      id,
+      crop,
+      ingredient: produceText[gardenCropIds.indexOf(crop)]!,
+      name: preserveText[id][0],
+      icon: preserveText[id][1],
+      unit: preserveText[id][2],
+      available: preserveAvailable(p, id),
+      stored: p.storedPreserves[i]!,
+      ingredients: produceAvailable(p, garden, crop),
+    })),
+  };
 }

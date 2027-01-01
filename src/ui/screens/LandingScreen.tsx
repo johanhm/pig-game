@@ -16,12 +16,12 @@ export function LandingScreen({
   return (
     <section className="hero-card">
       <div className="hero-copy">
-        <p className="eyebrow">3D-webbversionen ar har</p>
-        <h1>Find the Onki</h1>
+        <p className="eyebrow">3D-webbversionen är här</p>
+        <h1>Find the Önki</h1>
         <p className="hero-lead">
-          Nu ar spelet ombyggt till ett litet 3D-aventyr i webben. Valj figur, ga genom
-          mini-overworlden och utforska Solglantan, Kvallsviken och Granbacka med piltangenter eller
-          WASD, low poly-miljoer och ett ordentligt oink nar Onki hittas.
+          Nu är spelet ombyggt till ett litet 3D-äventyr i webbläsaren. Välj figur, utforska
+          spelvärlden och upptäck Solgläntan, Kvällsviken och Granbacka med piltangenter eller WASD,
+          i stiliserade 3D-miljöer, och hör ett ordentligt oink när Önki hittas.
         </p>
         <div className="character-grid">
           {characters.map((character) => {
@@ -57,25 +57,26 @@ export function LandingScreen({
               </div>
             )}
           </div>
-          <h2>3D-upplagg</h2>
+          <h2>3D-upplägg</h2>
           {selectedCharacter ? (
             <>
               <h3>{selectedCharacter.name}</h3>
               <p>{selectedCharacter.intro}</p>
             </>
           ) : (
-            <p>Valj Johan, Jennie, Hamna, Henny, Stella eller Ture for att starta 3D-slicen.</p>
+            <p>Välj Johan, Jennie, Hamna, Henny, Stella eller Ture för att starta äventyret.</p>
           )}
           <ul className="compact-list">
-            <li>Mini-overworld med alla gardar oppna direkt.</li>
-            <li>Dolda ledtradar, pratbara figurer och riktiga 3D-gomstallen i varje gard.</li>
-            <li>Tulpanfarmen ar nu en egen plats att resa till for en ren blomexplosion.</li>
+            <li>En spelvärld med alla gårdar öppna direkt.</li>
+            <li>Dolda ledtrådar, figurer att prata med och riktiga 3D-gömställen på varje gård.</li>
+            <li>Tulpanfarmen är nu en egen plats att resa till för en ren blomexplosion.</li>
             <li>
-              Ga med piltangenter eller WASD, hoppa med Space och tryck Enter for att interagera.
+              Gå med piltangenter eller WASD, hoppa med mellanslag och tryck Enter för att
+              interagera.
             </li>
-            <li>Tryck F eller anvand forstoringsglaset for att analysera leriga spar.</li>
-            <li>Egen dass-sekvens och reveal per gard.</li>
-            <li>Reveal-cutscenes med gris-oink nar Onki hittas.</li>
+            <li>Tryck F eller använd förstoringsglaset för att analysera leriga spår.</li>
+            <li>En egen dasscen och ett avslöjande på varje gård.</li>
+            <li>Mellansekvenser med ett gris-oink när Önki hittas.</li>
           </ul>
           <button
             type="button"
@@ -83,7 +84,7 @@ export function LandingScreen({
             disabled={!selectedCharacterId}
             onClick={() => selectedCharacterId && onStart(selectedCharacterId)}
           >
-            Borja 3D-resan
+            Börja 3D-resan
           </button>
         </div>
       </aside>

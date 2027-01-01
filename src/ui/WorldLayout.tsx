@@ -22,7 +22,7 @@ export function MagnifierButton({ active, onToggle }: { active: boolean; onToggl
       <span className="world-tool-icon" aria-hidden="true">
         O
       </span>
-      <span>{active ? "Forstoringsglas: pa" : "Forstoringsglas: av"}</span>
+      <span>{active ? "Förstoringsglas: på" : "Förstoringsglas: av"}</span>
     </button>
   );
 }
@@ -82,13 +82,13 @@ export function WorldLayout({
             <strong>Verktyg</strong>
             <MagnifierButton active={magnifierEnabled} onToggle={onToggleMagnifier} />
             <p className="placeholder-copy">
-              Sla pa forstoringsglaset, folj de blinkande kryssen till sparen och tryck Enter nar du
-              star nara.
+              Slå på förstoringsglaset, följ de blinkande kryssen till spåren och tryck Enter när du
+              står nära.
             </p>
           </div>
         ) : null}
         <div className="world-sidebar-block">
-          <strong>Ledtradar</strong>
+          <strong>Ledtrådar</strong>
           {clueTitles.length > 0 ? (
             <ul className="compact-list">
               {clueTitles.map((title) => (
@@ -96,11 +96,11 @@ export function WorldLayout({
               ))}
             </ul>
           ) : (
-            <p className="placeholder-copy">Inga ledtradar hittade an.</p>
+            <p className="placeholder-copy">Inga ledtrådar hittade än.</p>
           )}
         </div>
         <div className="world-sidebar-block">
-          <strong>Pratade med</strong>
+          <strong>Samtal med</strong>
           {talkedNpcIds.length > 0 ? (
             <ul className="compact-list">
               {talkedNpcIds.map((npcId) => (
@@ -108,11 +108,11 @@ export function WorldLayout({
               ))}
             </ul>
           ) : (
-            <p className="placeholder-copy">Ingen an sa lange.</p>
+            <p className="placeholder-copy">Ingen än så länge.</p>
           )}
         </div>
         <div className="world-sidebar-block">
-          <strong>Onki-spaningar</strong>
+          <strong>Önki-spaningar</strong>
           {onkiObservationTitles.length > 0 ? (
             <ul className="compact-list">
               {onkiObservationTitles.map((title) => (
@@ -120,7 +120,7 @@ export function WorldLayout({
               ))}
             </ul>
           ) : (
-            <p className="placeholder-copy">Bara ett oskyldigt noff i periferin an sa lange.</p>
+            <p className="placeholder-copy">Bara ett oskyldigt nöff i periferin än så länge.</p>
           )}
         </div>
       </aside>

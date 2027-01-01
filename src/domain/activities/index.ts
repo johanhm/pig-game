@@ -1,3 +1,16 @@
+import {
+  cellarId,
+  kitchenId,
+  decodePantry,
+  emptyPantry,
+  preparePreserve,
+  moveCellar,
+  type PantrySession,
+  type PantryProgress,
+  type PantryItem,
+  type RecipeId,
+  type PantryId,
+} from "./pantry";
 import type { Season } from "../season";
 import {
   gardenId,
@@ -11,7 +24,7 @@ import {
 export const puzzleIds = ["toy-ball-target", "balance-scale", "toy-gate"] as const;
 export type PuzzleId = (typeof puzzleIds)[number];
 export type EverydayId = "fika" | "rest" | "squeaky-drawer";
-export type ActivityId = PuzzleId | EverydayId | typeof gardenId;
+export type ActivityId = PuzzleId | EverydayId | typeof gardenId | PantryId;
 export type Direction = "up" | "down" | "left" | "right";
 export type QuarterTurn = 0 | 1 | 2 | 3;
 export type Weight = 1 | 2 | 3;
@@ -42,11 +55,12 @@ export interface EverydaySession {
   readonly performed: boolean;
 }
 export type ActivitySession =
-  BallSession | BalanceSession | GateSession | EverydaySession | GardenSession;
+  BallSession | BalanceSession | GateSession | EverydaySession | GardenSession | PantrySession;
 export interface ActivityProgress {
   readonly schemaVersion: 1;
   readonly completed: readonly PuzzleId[];
   readonly garden?: GardenSession;
+  readonly pantry?: PantryProgress;
 }
 export interface ActivityState {
   readonly progress: ActivityProgress;
@@ -56,6 +70,13 @@ export interface ActivityState {
 export type ActivityAction =
   | { readonly type: "enter"; readonly id: ActivityId; readonly season?: Season }
   | { readonly type: "tend"; readonly id: typeof gardenId; readonly plot: GardenPlotIndex }
+  | { readonly type: "prepare"; readonly id: typeof kitchenId; readonly recipe: RecipeId }
+  | {
+      readonly type: "cellar";
+      readonly id: typeof cellarId;
+      readonly item: PantryItem;
+      readonly deposit: boolean;
+    }
   | { readonly type: "leave"; readonly id: ActivityId }
   | { readonly type: "reset"; readonly id: ActivityId }
   | { readonly type: "perform"; readonly id: EverydayId }
@@ -85,7 +106,9 @@ const everydayIds: readonly EverydayId[] = ["fika", "rest", "squeaky-drawer"];
 export function isActivityId(value: unknown): value is ActivityId {
   return (
     typeof value === "string" &&
-    ([...puzzleIds, ...everydayIds, gardenId] as readonly string[]).includes(value)
+    ([...puzzleIds, ...everydayIds, gardenId, kitchenId, cellarId] as readonly string[]).includes(
+      value,
+    )
   );
 }
 
@@ -109,10 +132,13 @@ export function decodeActivityProgress(value: unknown): ActivityProgress | null 
     return null;
   const completed = value.completed;
   const garden = "garden" in value ? decodeGarden(value.garden) : null;
+  const pantry = "pantry" in value ? decodePantry(value.pantry, garden ?? undefined) : null;
+  if ("pantry" in value && !pantry) return null;
   return {
     schemaVersion: 1,
     completed: puzzleIds.filter((id) => completed.includes(id)),
     ...(garden ? { garden } : {}),
+    ...(pantry ? { pantry } : {}),
   };
 }
 
@@ -126,6 +152,9 @@ function begin(id: ActivityId, season: Season = "spring", garden?: GardenSession
   switch (id) {
     case gardenId:
       return openGarden(season, garden);
+    case kitchenId:
+    case cellarId:
+      return { id };
     case "toy-ball-target":
       return { id, ball: ballBoard.start, won: false };
     case "balance-scale":
@@ -205,13 +234,26 @@ export function reduceActivity(state: ActivityState, action: ActivityAction): Ac
   // Stale inputs from another toy cannot affect the current board.
   if (!active || active.id !== action.id) return state;
   if (action.type === "leave") return { ...state, active: null };
-  if (action.type === "reset" && active.id === gardenId) return state;
+  if (
+    action.type === "reset" &&
+    (active.id === gardenId || active.id === kitchenId || active.id === cellarId)
+  )
+    return state;
   if (action.type === "reset")
     return {
       ...state,
       active: begin(active.id),
     };
   switch (action.type) {
+    case "prepare":
+    case "cellar": {
+      const pantry = state.progress.pantry ?? emptyPantry();
+      const next =
+        action.type === "prepare"
+          ? preparePreserve(pantry, state.progress.garden, action.recipe)
+          : moveCellar(pantry, state.progress.garden, action.item, action.deposit);
+      return next === pantry ? state : { ...state, progress: { ...state.progress, pantry: next } };
+    }
     case "tend": {
       if (active.id !== gardenId) return state;
       const garden = tendGarden(active, action.plot);

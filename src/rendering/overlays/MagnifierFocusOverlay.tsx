@@ -10,10 +10,10 @@ export function MagnifierFocusOverlay({ focusTrack }: { focusTrack: WorldInterac
       : "search";
   const caption =
     mode === "hoof"
-      ? "Klovspar i fokus"
+      ? "Klövspår i fokus"
       : mode === "snout"
-        ? "Trynmarke i fokus"
-        : "Ga mot ett blinkande kryss";
+        ? "Trynmärke i fokus"
+        : "Gå mot ett blinkande kryss";
 
   return (
     <ScreenSpaceHtml>
@@ -50,7 +50,7 @@ export function MagnifierFocusOverlay({ focusTrack }: { focusTrack: WorldInterac
           </div>
         ) : (
           <div className="magnifier-guide-badge">
-            Blinkande kryss visar spar. Ga nara ett kryss och tryck Enter.
+            Blinkande kryss visar spår. Gå nära ett kryss och tryck Enter.
           </div>
         )}
       </div>

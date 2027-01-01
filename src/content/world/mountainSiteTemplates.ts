@@ -8,6 +8,7 @@ import {
   villagePlayground,
 } from "../activities/worldLocations";
 import { starterAnimalHabitats, v4TerrainAnimalHabitats } from "./animalHabitats";
+import { homePastureHabitat } from "./homeFarm";
 import { farmVehicleReservation, farmVehicleSite } from "./farmVehicleSite";
 import { rocketDock, rocketDockYaw } from "./rocketAsset";
 import { starterSiteTemplates } from "./siteTemplates";
@@ -30,7 +31,17 @@ function mountainHabitats(habitats: readonly AnimalHabitat[]): readonly AnimalHa
     h.id === "hub.north-meadow" ? { ...h, bounds: { minX: 4, maxX: 22, minZ: -22, maxZ: -4 } } : h,
   );
 }
-export const mountainAnimalHabitats = mountainHabitats(starterAnimalHabitats);
+// Keep the full north meadow grade in the frozen V4 catalogue. At runtime,
+// its northern part remains wildlife meadow and the south contains the farm's
+// owned pasture, with a clear strip next to the hub roads.
+export const mountainAnimalHabitats = [
+  ...mountainHabitats(starterAnimalHabitats).map((habitat) =>
+    habitat.id === "hub.north-meadow"
+      ? { ...habitat, bounds: { ...habitat.bounds, maxZ: homePastureHabitat.bounds.minZ } }
+      : habitat,
+  ),
+  homePastureHabitat,
+];
 /** V4 fingerprint input is frozen to the released site topology and original populations.
  * Runtime animal additions do not alter graded footprints or invalidate old resource claims. */
 const v4MountainTerrainHabitats = mountainHabitats(v4TerrainAnimalHabitats);

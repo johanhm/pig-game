@@ -676,6 +676,12 @@ test("real map accepts world motion, true heading, safe public selection, touch 
   const viewport = modal.getByRole("region", { name: /Kartyta/ });
   await expect(viewport).toBeVisible();
   await expect(modal.getByRole("button", { name: "Markera Solgläntan" })).toBeVisible();
+  await expect(
+    modal.getByRole("button", { name: "Markera Äppelgläntans gård", exact: true }),
+  ).toBeVisible();
+  await expect(
+    modal.getByRole("button", { name: "Markera Äppelgläntans djurhage", exact: true }),
+  ).toBeVisible();
   for (const hidden of ["Tulpanfarmen", "Kvällsviken", "Granbacka"])
     await expect(modal.getByRole("button", { name: `Markera ${hidden}` })).toHaveCount(0);
   await expect(modal.getByRole("button", { name: "Grottan" })).toHaveCount(0);

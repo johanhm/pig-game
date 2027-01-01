@@ -20,18 +20,18 @@ export function TopBar({
   return (
     <header className="top-bar">
       <div>
-        <p className="eyebrow">Find the Onki 3D</p>
-        <h2>{character ? `${character.name} i ${currentLocation}` : "Valj figur och starta"}</h2>
+        <p className="eyebrow">Find the Önki 3D</p>
+        <h2>{character ? `${character.name} i ${currentLocation}` : "Välj figur och starta"}</h2>
       </div>
       <div className="top-bar-actions">
-        <span className="stat-pill">Fel val: {wrongGuesses}</span>
+        <span className="stat-pill">Felval: {wrongGuesses}</span>
         <span className="stat-pill">Toapanik: {toiletTrips}</span>
         <button type="button" className="secondary-button" onClick={onToggleAudio}>
-          {audioEnabled ? "Ljud: pa" : "Ljud: av"}
+          {audioEnabled ? "Ljud: på" : "Ljud: av"}
         </button>
         {character ? (
           <button type="button" className="ghost-button" onClick={onRestart}>
-            Borja om
+            Börja om
           </button>
         ) : null}
       </div>

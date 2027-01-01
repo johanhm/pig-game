@@ -192,24 +192,24 @@ export function decodeWorldMetadata<S extends TerrainSpecIdentity>(
   decodeSpec: (value: unknown) => S | null,
   value: unknown,
 ): DecodeResult<WorldSaveHeader<S>> {
-  if (!isRecord(value)) return invalid("World metadata is not an object.");
+  if (!isRecord(value)) return invalid("Världens grundinformation har ett ogiltigt format.");
   if (value.schemaVersion !== 1)
     return unsupported(
-      "Unknown world storage schema. Do not overwrite or regenerate the old world.",
+      "Världens lagringsformat är okänt. Skriv inte över eller återskapa den gamla världen.",
     );
   if (
     !isWorldId(value.worldId) ||
     !isRevision(value.revision) ||
     !isRevision(value.terrainRevision)
   )
-    return invalid("Invalid world identity or revision.");
+    return invalid("Världens identitet eller version är ogiltig.");
   const spec = decodeSpec(value.spec);
   if (!spec)
     return unsupported(
-      "This terrain generator or seed is unsupported. Preserve the existing save for an explicit migration.",
+      "Terränggeneratorn eller världsfröet stöds inte. Behåll den sparade världen inför en överföring.",
     );
   const sites = decodeSites(value.sites);
-  if (!sites) return invalid("Invalid or duplicated semantic site plan.");
+  if (!sites) return invalid("Platsplanen är ogiltig eller innehåller dubbletter.");
   return {
     ok: true,
     value: {
@@ -247,18 +247,19 @@ export function decodeWorldSnapshot<S extends TerrainSpecIdentity, M extends num
   codec: TerrainPersistenceCodec<S, M>,
   value: unknown,
 ): DecodeResult<WorldSnapshot<S, M>> {
-  if (!isRecord(value)) return invalid("Invalid world snapshot.");
+  if (!isRecord(value)) return invalid("Den sparade världsversionen är ogiltig.");
   const header = decodeWorldHeader(codec, value.header);
   if (!header.ok) return header;
   if (
     !codec.validateJournal(header.value.spec, value.terrain) ||
     value.terrain.revision !== header.value.terrainRevision
   )
-    return invalid("Invalid terrain deltas or header/journal revision mismatch.");
+    return invalid("Terrängändringarna är ogiltiga eller stämmer inte med den sparade versionen.");
   const objects = decodeObjects(value.objects);
-  if (!objects) return invalid("Invalid or duplicated object tombstones/placements.");
+  if (!objects)
+    return invalid("Ogiltiga eller dubblerade uppgifter om borttagna eller placerade föremål.");
   const resourceClaims = decodeResourceClaims(value.resourceClaims);
-  if (!resourceClaims) return invalid("Invalid or duplicate resource claims.");
+  if (!resourceClaims) return invalid("Ogiltiga eller dubblerade resursposter.");
   return {
     ok: true,
     value: {
@@ -337,9 +338,9 @@ export function decodeWorldCommit<S extends TerrainSpecIdentity, M extends numbe
     !Array.isArray(value.chunks) ||
     !Array.isArray(value.objects)
   )
-    return invalid("Invalid commit identity, revision or mutation lists.");
+    return invalid("Ogiltig identitet, version eller ändringslista för sparningen.");
   if (value.chunks.length > 0 && value.terrainRevision <= header.terrainRevision)
-    return invalid("Terrain changes must advance the authoritative terrain revision.");
+    return invalid("Terrängändringar måste öka den sparade terrängens versionsnummer.");
   const changed: Record<string, unknown> = {};
   const seenChunks = new Set<string>();
   const removed: string[] = [];
@@ -350,7 +351,7 @@ export function decodeWorldCommit<S extends TerrainSpecIdentity, M extends numbe
       (codec.isChunkKey && !codec.isChunkKey(entry.chunkKey)) ||
       seenChunks.has(entry.chunkKey)
     )
-      return invalid("Invalid or duplicate chunk key.");
+      return invalid("Ogiltig eller dubblerad terrängområdesnyckel.");
     seenChunks.add(entry.chunkKey);
     if (entry.value === null) {
       removed.push(entry.chunkKey);
@@ -361,12 +362,12 @@ export function decodeWorldCommit<S extends TerrainSpecIdentity, M extends numbe
       !isRevision(entry.value.revision) ||
       entry.value.revision <= header.terrainRevision
     )
-      return invalid("A changed chunk has a stale or invalid local revision.");
+      return invalid("Ett ändrat terrängområde har en inaktuell eller ogiltig lokal version.");
     changed[entry.chunkKey] = entry.value;
   }
   const candidate = { revision: value.terrainRevision, chunks: changed };
   if (!codec.validateJournal(header.spec, candidate))
-    return invalid("The terrain codec rejected the changed sparse cells.");
+    return invalid("Terrängändringarna kunde inte kodas i lagringsformatet.");
   const chunks = [
     ...Object.entries(canonicalJournal(candidate).chunks).map(([key, data]) => ({
       chunkKey: key,
@@ -378,15 +379,15 @@ export function decodeWorldCommit<S extends TerrainSpecIdentity, M extends numbe
   const seenObjects = new Set<string>();
   for (const entry of value.objects as unknown[]) {
     if (!isRecord(entry) || !isWorldId(entry.entityId) || seenObjects.has(entry.entityId))
-      return invalid("Invalid or duplicated object mutation.");
+      return invalid("Ogiltig eller dubblerad föremålsändring.");
     seenObjects.add(entry.entityId);
     const decoded = entry.value === null ? null : decodeObjectDelta(entry.value);
     if (entry.value !== null && (!decoded || decoded.entityId !== entry.entityId))
-      return invalid("Object mutation identity mismatch.");
+      return invalid("Föremålsändringens identitet stämmer inte överens.");
     objects.push({ entityId: entry.entityId, value: decoded });
   }
   const resourceClaims = decodeResourceClaims(value.resourceClaims);
-  if (!resourceClaims) return invalid("Invalid or duplicate resource grants.");
+  if (!resourceClaims) return invalid("Ogiltiga eller dubblerade resurstilldelningar.");
   return {
     ok: true,
     value: {
@@ -427,11 +428,11 @@ export function decodeWorldBackup<S extends TerrainSpecIdentity, M extends numbe
   try {
     value = JSON.parse(text);
   } catch {
-    return invalid("Backup is not valid JSON.");
+    return invalid("Säkerhetskopian har ett ogiltigt format.");
   }
   if (!isRecord(value) || value.format !== "pig-game-world")
-    return invalid("Not a Pig Game terrain backup.");
+    return invalid("Det här är inte en terrängsäkerhetskopia från spelet.");
   if (value.schemaVersion !== 1)
-    return unsupported("This backup requires an explicit schema migration.");
+    return unsupported("Säkerhetskopians format måste överföras till den nya versionen.");
   return decodeWorldSnapshot(codec, value.snapshot);
 }

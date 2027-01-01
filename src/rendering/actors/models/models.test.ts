@@ -370,7 +370,7 @@ it("gathers Jennie's work hair into two braids and leaves every home outfit comp
   const positions = braided.geometry.getAttribute("position");
   const tips = [false, false];
   for (let i = 0; i < positions.count; i++) {
-    if (positions.getY(i) < -1.3 && positions.getZ(i) > 0.18) {
+    if (positions.getY(i) < -0.9 && positions.getZ(i) > 0.18) {
       if (positions.getX(i) < -0.12) tips[0] = true;
       if (positions.getX(i) > 0.12) tips[1] = true;
     }
@@ -378,7 +378,11 @@ it("gathers Jennie's work hair into two braids and leaves every home outfit comp
   expect(tips).toEqual([true, true]);
   expect(head.getObjectByName("plaitPaleTie_batch")).toBeDefined();
   braided.geometry.computeBoundingBox();
-  expect(braided.geometry.boundingBox!.min.y).toBeLessThan(-1.35);
+  expect(braided.geometry.boundingBox!.min.y).toBeLessThan(-0.9);
+  // The actual tassel ends at the second-lowest work shirt button, 1.48m.
+  const hair = head.getObjectByName("hair_batch") as THREE.Mesh;
+  hair.geometry.computeBoundingBox();
+  expect(head.position.y + hair.geometry.boundingBox!.min.y).toBeCloseTo(1.48, 1);
   const workHair = head.getObjectByName("coherent_hair_sculpt") as THREE.Mesh;
   workHair.geometry.computeBoundingBox();
   checkGeometry(work, 28, 14000);
@@ -413,6 +417,12 @@ it("gives only Johan a work baseball cap, and removes it in every indoor outfit"
     expect(getModelMaterials(model).some((m) => m.name === "workSuspenders")).toBe(
       outfit === "work",
     );
+    expect(getModelMaterials(model).some((m) => m.name === "shortHairSweptLocks")).toBe(
+      outfit !== "work",
+    );
+    expect(requireJoint(model, "head").getObjectByName("close_cropped_hair") !== undefined).toBe(
+      outfit !== "work",
+    );
     if (outfit === "work") {
       const straps = model.getObjectByName("workSuspenders_batch") as THREE.Mesh;
       straps.geometry.computeBoundingBox();
@@ -428,4 +438,27 @@ it("gives only Johan a work baseball cap, and removes it in every indoor outfit"
   const work = createAvatarModel("human", p, s, { ...jennie, outfit: "work" });
   expect(getModelMaterials(work).some((m) => m.name === "workCapCanvas")).toBe(false);
   disposeModel(work);
+});
+
+it("mirrors each eye and pupil geometry precisely for both named explorers", () => {
+  for (const [, primary, secondary, style] of variants.slice(0, 2)) {
+    const model = createAvatarModel("human", primary, secondary, { ...style, outfit: "indoor" });
+    const head = requireJoint(model, "head");
+    for (const name of ["glint_batch", "iris_batch", "eye_batch", "softEyeOutline_batch"]) {
+      const mesh = head.getObjectByName(name) as THREE.Mesh;
+      expect(mesh, name).toBeDefined();
+      const pos = mesh.geometry.getAttribute("position");
+      const halves = [new Set<string>(), new Set<string>()];
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i),
+          y = pos.getY(i),
+          z = pos.getZ(i);
+        const key = [Math.abs(x), y, z].map((v) => v.toFixed(5)).join(",");
+        halves[x < 0 ? 0 : 1].add(key);
+      }
+      expect(halves[0].size, name).toBeGreaterThan(15);
+      expect(halves[0], name).toEqual(halves[1]);
+    }
+    disposeModel(model);
+  }
 });
