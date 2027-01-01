@@ -302,8 +302,8 @@ function hairSculpt(
   const long = !!style.wavyHair,
     braided = long && (style.outfit ?? "work") === "work",
     capped = !long && style.workCap && (style.outfit ?? "work") === "work",
-    cols = braided ? 42 : 48,
-    rows = braided ? 15 : 18;
+    cols = braided ? 44 : 48,
+    rows = braided ? 12 : 18;
   const positions: number[] = [],
     uv: number[] = [],
     colors: number[] = [],
@@ -317,12 +317,13 @@ function hairSculpt(
     for (let i = 0; i <= cols; i++) {
       const a = (i / cols) * Math.PI * 2;
       const front = Math.max(0, Math.sin(a));
-      const parting = Math.cos(a - 0.9);
+      const parting = braided ? 0 : Math.cos(a - 0.9);
       const edge = long
         ? 0.95 +
           (1 - front) ** 1.18 * (braided ? 1.08 : 1.8) +
-          0.06 * Math.sin(a * 3) +
-          0.19 * front * Math.cos(a + 0.25)
+          (braided
+            ? (0.15 * front + 0.21 * Math.sin(front * Math.PI)) * Math.abs(Math.cos(a))
+            : 0.06 * Math.sin(a * 3) + 0.19 * front * Math.cos(a + 0.25))
         : 1.045 +
           (1 - front) ** 1.25 * 0.87 +
           0.09 * Math.sin(a * 2) +
@@ -340,12 +341,16 @@ function hairSculpt(
         Math.cos(a) * (0.325 + waves) * Math.sin(crown) * drape +
         0.035 * Math.sin(crown) * front * parting +
         (long ? Math.cos(a) * 0.021 * Math.sin(down * 13 + a * 2) * down : 0);
+      const centerPart = braided
+        ? Math.exp(-((Math.cos(a) / 0.105) ** 2)) * front * Math.sin(crown)
+        : 0;
       const y =
         0.075 +
         (long ? 0.294 : 0.285) * Math.cos(crown) -
         (long ? (braided ? 0.47 : 0.59) : 0.25) * down +
         (long ? 0.018 : 0.025) * front * Math.sin(crown) * Math.cos(crown) +
-        sweptRidge;
+        sweptRidge -
+        0.011 * centerPart;
       // Long sections stay behind the cheeks and have a rounded, wavering hem.
       const rear = long ? down * 0.06 * Math.max(0.25, front) : 0;
       // Untied hair falls naturally over both shoulders. Gathered hair stops
@@ -371,6 +376,7 @@ function hairSculpt(
         ? 0.04 + 0.25 * (0.5 + 0.5 * Math.sin(a * 9 - t * 2)) ** 3
         : 0.055 + 0.24 * (0.5 + 0.5 * Math.sin(a * 6 - t * 4));
       const c = base.clone().lerp(highlights, strength);
+      if (braided) c.lerp(m.skin.color, 0.32 * centerPart);
       colors.push(c.r, c.g, c.b);
     }
   }
@@ -394,31 +400,36 @@ function hairSculpt(
   mat.vertexColors = true;
   part(head, "coherent_hair_sculpt", g, mat);
   if (braided) {
-    // Hair gathered into two separate shoulder braids. Each has three soft
-    // interlaced tapered strands, tied ends and no loose long rear drape.
+    // Two slim, dense, waist-length plaits. The braid starts below the ears
+    // and lies over each shoulder, ending in a tiny pale tie and narrow tail.
     const spine = [
-      [0.254, -0.135, -0.065],
-      [0.285, -0.24, 0.025],
-      [0.273, -0.36, 0.105],
-      [0.244, -0.49, 0.175],
-      [0.213, -0.6, 0.216],
-      [0.206, -0.7, 0.237],
-      [0.203, -0.79, 0.244],
-      [0.202, -0.83, 0.243],
+      [0.254, -0.19, -0.028],
+      [0.263, -0.3, 0.05],
+      [0.245, -0.42, 0.13],
+      [0.222, -0.55, 0.205],
+      [0.195, -0.68, 0.258],
+      [0.182, -0.84, 0.277],
+      [0.177, -0.98, 0.27],
+      [0.17, -1.12, 0.235],
+      [0.168, -1.24, 0.216],
+      [0.171, -1.38, 0.21],
     ] satisfies [number, number, number][];
     const plaitMaterial = m.hair.clone();
     plaitMaterial.name = "plaitHair";
     plaitMaterial.color.set("#ffffff");
     plaitMaterial.vertexColors = true;
+    const hairTie = m.cream.clone();
+    hairTie.name = "plaitPaleTie";
+    hairTie.color.set("#d9c6a9");
     for (const sign of [-1, 1] as const) {
       for (const [strand, path] of threeStrandPlait(spine, sign).entries()) {
-        const geometry = taperedCurve(path.points, path.sections, 36, 5);
+        const geometry = taperedCurve(path.points, path.sections, 48, 4);
         const position = geometry.getAttribute("position");
         const fibers: number[] = [];
         for (let i = 0; i < position.count; i++) {
           const hair = base
             .clone()
-            .lerp(highlights, 0.055 + strand * 0.085 + 0.07 * (0.5 + 0.5 * Math.sin(i * 1.31)));
+            .lerp(highlights, 0.02 + strand * 0.06 + 0.04 * (0.5 + 0.5 * Math.sin(i * 1.31)));
           fibers.push(hair.r, hair.g, hair.b);
         }
         geometry.setAttribute("color", new T.Float32BufferAttribute(fibers, 3));
@@ -427,10 +438,32 @@ function hairSculpt(
       part(
         head,
         `braid_tie_${sign}`,
-        sphere(8, 6),
-        m.sole,
-        [sign * 0.203, -0.795, 0.244],
-        [0.027, 0.017, 0.026],
+        sphere(6, 4),
+        hairTie,
+        [sign * 0.171, -1.38, 0.21],
+        [0.016, 0.01, 0.016],
+      );
+      // A tiny tapered untied end below the pale band.
+      part(
+        head,
+        `plait_tassel_${sign}`,
+        taperedCurve(
+          [
+            [sign * 0.171, -1.38, 0.21],
+            [sign * 0.17, -1.44, 0.215],
+            [sign * 0.175, -1.5, 0.22],
+            [sign * 0.182, -1.54, 0.217],
+          ],
+          [
+            { width: 0.012, depth: 0.012 },
+            { width: 0.022, depth: 0.015 },
+            { width: 0.019, depth: 0.013 },
+            { width: 0.003, depth: 0.003 },
+          ],
+          6,
+          5,
+        ),
+        m.hair,
       );
     }
   }

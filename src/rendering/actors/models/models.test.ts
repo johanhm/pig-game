@@ -370,20 +370,22 @@ it("gathers Jennie's work hair into two braids and leaves every home outfit comp
   const positions = braided.geometry.getAttribute("position");
   const tips = [false, false];
   for (let i = 0; i < positions.count; i++) {
-    if (positions.getY(i) < -0.65 && positions.getZ(i) > 0.18) {
+    if (positions.getY(i) < -1.3 && positions.getZ(i) > 0.18) {
       if (positions.getX(i) < -0.12) tips[0] = true;
       if (positions.getX(i) > 0.12) tips[1] = true;
     }
   }
   expect(tips).toEqual([true, true]);
-  expect(head.getObjectByName("sole_batch")).toBeDefined();
+  expect(head.getObjectByName("plaitPaleTie_batch")).toBeDefined();
+  braided.geometry.computeBoundingBox();
+  expect(braided.geometry.boundingBox!.min.y).toBeLessThan(-1.35);
   const workHair = head.getObjectByName("coherent_hair_sculpt") as THREE.Mesh;
   workHair.geometry.computeBoundingBox();
   checkGeometry(work, 28, 14000);
   for (const outfit of ["indoor", "kitchen", "pajamas", "spa"] as const) {
     const model = createAvatarModel("human", primary, secondary, { ...style, outfit });
     const indoor = requireJoint(model, "head");
-    expect(indoor.getObjectByName("sole_batch")).toBeUndefined();
+    expect(indoor.getObjectByName("plaitPaleTie_batch")).toBeUndefined();
     expect(indoor.getObjectByName("plaitHair_batch")).toBeUndefined();
     const browOnly = indoor.getObjectByName("hair_batch") as THREE.Mesh;
     browOnly.geometry.computeBoundingBox();
