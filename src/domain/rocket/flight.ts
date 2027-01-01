@@ -15,6 +15,9 @@ export interface RocketFlight {
   readonly bank: number;
   readonly orbitAngle: number;
   readonly orbitHeight: number;
+  readonly position: Vector3Like;
+  readonly cruiseY: number;
+  readonly returnFrom?: Vector3Like;
 }
 export interface FlightInput {
   readonly horizontal: number;
@@ -29,9 +32,23 @@ const wrap = (n: number) => ((n % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
 const upright = (value: number, dt: number) => value * Math.max(0, 1 - dt * 5);
 
 /** Boarding is possible only at the ground dock. Caller supplies a validated player pose. */
-export function boardRocket(dock: RocketDock, player: Vector3Like): RocketFlight | null {
+export const FLIGHT_RADIUS = 72;
+/** Stable 16 m cell centre for transient scenery planning, independent of flight height. */
+export function rocketSceneryCell(position: Vector3Like): Pick<Vector3Like, "x" | "z"> {
+  return {
+    x: Math.floor(position.x / 16) * 16 + 8,
+    z: Math.floor(position.z / 16) * 16 + 8,
+  };
+}
+
+export function boardRocket(
+  dock: RocketDock,
+  player: Vector3Like,
+  clearanceY = dock.position.y + 24,
+): RocketFlight | null {
   if (
     !dock.entityId ||
+    !Number.isFinite(clearanceY) ||
     [dock.position, dock.exitPosition, player].some((p) => ![p.x, p.y, p.z].every(Number.isFinite))
   )
     return null;
@@ -52,6 +69,8 @@ export function boardRocket(dock: RocketDock, player: Vector3Like): RocketFlight
     bank: 0,
     orbitAngle: 0,
     orbitHeight: 0,
+    position: { ...dock.position },
+    cruiseY: Math.max(dock.position.y + 24, clearanceY),
   };
 }
 
@@ -59,10 +78,22 @@ export function boardRocket(dock: RocketDock, player: Vector3Like): RocketFlight
 export function advanceRocket(flight: RocketFlight, action: RocketAction): RocketFlight {
   if (action.type === "launch")
     return flight.phase === "aboard" || flight.phase === "landed"
-      ? { ...flight, phase: "launch", progress: 0, turn: 0, bank: 0, orbitAngle: 0, orbitHeight: 0 }
+      ? {
+          ...flight,
+          phase: "launch",
+          progress: 0,
+          turn: 0,
+          bank: 0,
+          orbitAngle: 0,
+          orbitHeight: 0,
+          position: { ...flight.dock.position },
+          returnFrom: undefined,
+        }
       : flight;
   if (action.type === "return")
-    return flight.phase === "orbit" ? { ...flight, phase: "return", progress: 1 } : flight;
+    return flight.phase === "orbit"
+      ? { ...flight, phase: "return", progress: 1, returnFrom: { ...flight.position } }
+      : flight;
   const dt = clamp(finite(action.elapsed), 0, 0.1);
   if (!dt) return flight;
   switch (flight.phase) {
@@ -72,25 +103,61 @@ export function advanceRocket(flight: RocketFlight, action: RocketAction): Rocke
     case "launch": {
       const progress = Math.min(1, flight.progress + dt / 4);
       // Straight vertical cartoon lift; steering becomes active when the world appears.
-      return { ...flight, progress, phase: progress >= 1 ? "orbit" : "launch" };
+      return {
+        ...flight,
+        progress,
+        phase: progress >= 1 ? "orbit" : "launch",
+        position: {
+          ...flight.dock.position,
+          y: flight.dock.position.y + (flight.cruiseY - flight.dock.position.y) * progress,
+        },
+      };
     }
     case "orbit": {
       const horizontal = axis(action.input.horizontal),
         vertical = axis(action.input.vertical);
+      const orbitHeight = clamp(flight.orbitHeight + vertical * dt * 0.7, -1, 1);
+      const yaw = wrap(flight.orbitAngle + horizontal * dt * 1.8);
+      const dx = flight.position.x - flight.dock.position.x + Math.sin(yaw) * dt * 12;
+      const dz = flight.position.z - flight.dock.position.z + Math.cos(yaw) * dt * 12;
+      const limit = Math.min(1, FLIGHT_RADIUS / Math.max(0.001, Math.hypot(dx, dz)));
       return {
         ...flight,
+        position: {
+          x: flight.dock.position.x + dx * limit,
+          y: flight.cruiseY + orbitHeight * 6,
+          z: flight.dock.position.z + dz * limit,
+        },
         turn: clamp(flight.turn + horizontal * dt * 1.7, -1, 1),
         bank: clamp(upright(flight.bank, dt) + horizontal * dt * 3, -1, 1),
-        orbitHeight: clamp(flight.orbitHeight + vertical * dt * 0.7, -1, 1),
-        orbitAngle: wrap(flight.orbitAngle + (0.16 + horizontal * 0.8) * dt),
+        orbitHeight,
+        orbitAngle: yaw,
       };
     }
     case "return": {
       const progress = Math.max(0, flight.progress - dt / 4);
       if (progress === 0)
-        return { ...flight, phase: "landed", progress: 0, turn: 0, bank: 0, orbitHeight: 0 };
+        return {
+          ...flight,
+          phase: "landed",
+          progress: 0,
+          turn: 0,
+          bank: 0,
+          orbitHeight: 0,
+          position: { ...flight.dock.position },
+          returnFrom: undefined,
+        };
+      const from = flight.returnFrom ?? flight.position;
+      const dock = flight.dock.position;
+      const horizontalProgress = clamp((progress - 0.5) * 2, 0, 1);
+      const position = {
+        x: dock.x + (from.x - dock.x) * horizontalProgress,
+        z: dock.z + (from.z - dock.z) * horizontalProgress,
+        y: dock.y + (from.y - dock.y) * Math.min(1, progress * 2),
+      };
       return {
         ...flight,
+        position,
         progress,
         bank: upright(flight.bank, dt),
         turn: upright(flight.turn, dt),

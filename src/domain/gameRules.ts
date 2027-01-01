@@ -7,6 +7,7 @@ import {
   migrateLegacyDetectiveProgress,
   type CampaignDefinition,
 } from "./detective";
+import { canChangeOutfit, normalizeWardrobeMode } from "./wardrobe";
 import type {
   FarmCase,
   GameAction,
@@ -53,6 +54,7 @@ export function createGameRules(catalog: GameCatalog) {
     screen: "landing",
     activeSceneId: null,
     selectedCharacterId: null,
+    wardrobeMode: "auto",
     currentCaseId: null,
     unlockedCaseIds: allCaseIds,
     solvedCaseIds: [],
@@ -184,12 +186,16 @@ export function createGameRules(catalog: GameCatalog) {
       pendingStoryStageId,
       worldPosition: location.position,
       worldRegionId: location.regionId,
+      worldVehicles: saveData.worldVehicles,
       worldVehicle: vehicle
         ? { ...vehicle, position: catalog.worldLocation(vehicle.position).position }
         : null,
       screen: safeScreen,
       activeSceneId: logicalScene,
       selectedCharacterId: saveData.selectedCharacterId,
+      wardrobeMode: canChangeOutfit(saveData.selectedCharacterId)
+        ? normalizeWardrobeMode(saveData.wardrobeMode, saveData.selectedCharacterId)
+        : "auto",
       currentCaseId:
         safeScreen === "farm" || safeScreen === "toilet" || safeScreen === "reveal"
           ? (getWorldLevelById(logicalScene)?.farmCaseId ?? null)
@@ -252,6 +258,14 @@ export function createGameRules(catalog: GameCatalog) {
           audioEnabled: state.audioEnabled,
         };
 
+      case "setWardrobeMode":
+        return canChangeOutfit(state.selectedCharacterId) &&
+          state.screen !== "landing" &&
+          normalizeWardrobeMode(action.mode, state.selectedCharacterId) === action.mode &&
+          state.wardrobeMode !== action.mode
+          ? { ...state, wardrobeMode: action.mode }
+          : state;
+
       case "moveInWorld": {
         if (state.screen !== "farm" && state.screen !== "overworld") return state;
         if (![action.position.x, action.position.y, action.position.z].every(Number.isFinite))
@@ -262,6 +276,23 @@ export function createGameRules(catalog: GameCatalog) {
           ...state,
           worldPosition: location.position,
           worldRegionId: location.regionId,
+          worldVehicles: action.vehicle
+            ? {
+                ...state.worldVehicles,
+                ...(state.worldVehicle
+                  ? {
+                      [state.worldVehicle.vehicleId ?? "ow-volvo"]: {
+                        ...state.worldVehicle,
+                        occupied: false,
+                      },
+                    }
+                  : {}),
+                [action.vehicle.vehicleId ?? "ow-volvo"]: {
+                  ...action.vehicle,
+                  position: catalog.worldLocation(action.vehicle.position).position,
+                },
+              }
+            : state.worldVehicles,
           worldVehicle: action.vehicle
             ? {
                 ...action.vehicle,

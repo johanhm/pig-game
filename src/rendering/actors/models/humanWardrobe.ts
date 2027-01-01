@@ -10,6 +10,7 @@ import {
   type Vec3,
   type ModelMaterial,
 } from "./geometry";
+import { pajamaPrint } from "./pajamaPrint";
 import { ellipticLoft, fineCurve } from "./sculptGeometry";
 
 function panel(
@@ -416,11 +417,188 @@ function strap(root: T.Group, m: AvatarPalette) {
     0.035,
   );
 }
+// Readable silhouettes from the follow camera: field equipment remains a
+// rigid part of the torso and uses the existing material batches.
+function explorerKit(root: T.Group, m: AvatarPalette, wardrobe: AvatarStyle["wardrobe"]) {
+  const tailored = wardrobe === "tailored";
+  const adventure = wardrobe === "adventure";
+  const x = tailored ? -0.07 : 0;
+  const y = tailored ? 1.38 : 1.56;
+  const width = tailored ? 0.28 : 0.39;
+  const height = tailored ? 0.34 : 0.45;
+  part(root, "explorer_pack", box(width, height, 0.19, 0.045), tailored ? m.accent : m.sole, [
+    x,
+    y,
+    -0.29,
+  ]);
+  part(
+    root,
+    "pack_rolled_flap",
+    box(width * 0.97, height * 0.31, 0.055, 0.018),
+    adventure ? m.accent : m.dark,
+    [x, y + height * 0.27, -0.394],
+  );
+  for (const sign of [-1, 1]) {
+    const sx = x + sign * width * 0.27;
+    seam(
+      root,
+      "pack_webbing",
+      [
+        [sx, y + height * 0.35, -0.421],
+        [sx, y + 0.008, -0.414],
+        [sx, y - height * 0.37, -0.388],
+      ],
+      tailored ? m.dark : m.accent,
+      0.018,
+    );
+    part(root, "pack_buckle", box(0.047, 0.045, 0.018, 0.005), m.metal, [
+      sx,
+      y + height * 0.08,
+      -0.43,
+    ]);
+  }
+  if (wardrobe === "work") {
+    part(
+      root,
+      "rolled_blanket",
+      cylinder(0.065, 0.065, 0.34),
+      m.accent,
+      [x, y + height * 0.44, -0.31],
+      [1, 1, 1],
+      [0, 0, Math.PI / 2],
+    );
+  } else if (adventure) {
+    part(
+      root,
+      "star_field_badge",
+      sphere(10, 6),
+      m.metal,
+      [x, y + 0.01, -0.4],
+      [0.055, 0.055, 0.014],
+    );
+  }
+}
+
+function kitchenApron(root: T.Group, m: AvatarPalette) {
+  // A light red-trimmed cotton apron with a gathered hem, wavy ruffles
+  // on the side edges and a gathered waist tie. Stay clear of moving knees.
+  panel(
+    root,
+    "white_apron_body",
+    [
+      [-0.18, 1.86],
+      [0.18, 1.86],
+      [0.185, 1.45],
+      [0.28, 1.13],
+      [0.32, 0.86],
+      [0.23, 0.82],
+      [-0.23, 0.82],
+      [-0.32, 0.86],
+      [-0.28, 1.13],
+      [-0.185, 1.45],
+    ],
+    m.white,
+    0.268,
+    0.035,
+  );
+  const pts: ShapePoint[] = [];
+  for (let i = 0; i <= 56; i++) {
+    const x = -0.324 + (0.648 * i) / 56;
+    pts.push([x, 0.795 - 0.04 * (0.5 + 0.5 * Math.sin((i * Math.PI) / 4))]);
+  }
+  pts.push([0.315, 0.874], [-0.315, 0.874]);
+  panel(root, "red_apron_ruffled_hem", pts, m.red, 0.284, 0.022);
+  for (const sign of [-1, 1]) {
+    const ruffle: ShapePoint[] = [];
+    for (let i = 0; i <= 40; i++) {
+      const t = i / 40;
+      const y = 1.86 - t * 1.001;
+      const x = 0.185 + 0.12 * Math.max(0, (t - 0.35) / 0.65);
+      ruffle.push([sign * (x + 0.009 + 0.025 * (0.5 + 0.5 * Math.sin((i * Math.PI) / 4))), y]);
+    }
+    ruffle.push([sign * 0.285, 0.86], [sign * 0.17, 1.45], [sign * 0.165, 1.86]);
+    panel(root, "red_apron_side_ruffle", ruffle, m.red, 0.283, 0.018);
+    panel(
+      root,
+      "apron_shoulder_strap",
+      [
+        [sign * 0.12, 1.84],
+        [sign * 0.172, 1.84],
+        [sign * 0.215, 2.025],
+        [sign * 0.17, 2.025],
+      ],
+      m.red,
+      0.224,
+      0.023,
+    );
+  }
+  panel(
+    root,
+    "red_apron_waistband",
+    [
+      [-0.22, 1.45],
+      [0.22, 1.45],
+      [0.235, 1.39],
+      [-0.235, 1.39],
+    ],
+    m.red,
+    0.291,
+    0.022,
+  );
+  panel(
+    root,
+    "red_apron_pocket",
+    [
+      [-0.135, 1.28],
+      [0.135, 1.28],
+      [0.11, 1.04],
+      [0, 1.015],
+      [-0.11, 1.04],
+    ],
+    m.red,
+    0.294,
+    0.024,
+  );
+  seam(
+    root,
+    "pocket_white_stitch",
+    [
+      [-0.11, 1.26, 0.315],
+      [0, 1.26, 0.315],
+      [0.11, 1.26, 0.315],
+    ],
+    m.white,
+    0.007,
+  );
+  part(
+    root,
+    "apron_waist_tie",
+    ellipticLoft(
+      [
+        [1.397, 0.308, 0.242, 0],
+        [1.45, 0.306, 0.242, 0],
+      ],
+      24,
+    ),
+    m.red,
+  );
+  for (const s of [-1, 1])
+    part(
+      root,
+      "apron_bow_loop",
+      sphere(8, 6),
+      m.red,
+      [s * 0.085, 1.42, -0.239],
+      [0.11, 0.05, 0.029],
+      [0, 0, s * 0.35],
+    );
+}
+
 export function humanWardrobe(root: T.Group, m: AvatarPalette, style: AvatarStyle) {
   const fitted = style.wardrobe === "tailored" || style.wardrobe === "adventure",
     full = style.wardrobe === "dairy" || style.wardrobe === "kiosk" || style.wardrobe === "baker",
     broad = style.face === "square" || style.wardrobe === "dairy" || style.wardrobe === "baker";
-  part(
+  const torso = part(
     root,
     "tailored_torso",
     ellipticLoft(
@@ -428,12 +606,17 @@ export function humanWardrobe(root: T.Group, m: AvatarPalette, style: AvatarStyl
         [0.99, 0.247, 0.184, 0],
         [1.08, 0.292, 0.205, 0],
         [1.21, 0.285, 0.21, 0],
-        [1.43, fitted ? 0.237 : full ? 0.306 : 0.275, full ? 0.248 : 0.227, 0],
+        [
+          1.43,
+          style.lively ? 0.299 : fitted ? 0.237 : full ? 0.306 : 0.275,
+          full ? 0.248 : 0.227,
+          0,
+        ],
         [1.68, 0.301, 0.24, 0.006],
         [1.86, broad ? 0.373 : 0.349, 0.221, 0],
         [1.96, 0.331, 0.197, 0],
         [2.051, 0.2, 0.158, 0],
-        [2.1, 0.13, 0.115, 0],
+        [style.lively ? 2.15 : 2.1, 0.13, 0.115, 0],
       ],
       24,
     ),
@@ -452,6 +635,136 @@ export function humanWardrobe(root: T.Group, m: AvatarPalette, style: AvatarStyl
     ),
     m.dark,
   );
+  if (style.lively && style.outfit && style.outfit !== "work") {
+    if (style.outfit === "pajamas") {
+      pajamaPrint(root, torso, m, [
+        [-0.12, 1.88, 0.15],
+        [0.12, 1.88, 0.15],
+        [0, 1.71, 0.16],
+        [-0.14, 1.54, 0.15],
+        [0.14, 1.54, 0.15],
+        [0, 1.37, 0.16],
+        [-0.14, 1.22, 0.14],
+        [0.14, 1.22, 0.14],
+      ]);
+    }
+    part(
+      root,
+      "soft_sweater_neck",
+      ellipticLoft(
+        [
+          [2.075, 0.157, 0.135, 0],
+          [2.125, 0.139, 0.124, 0],
+          [2.15, 0.121, 0.111, 0],
+        ],
+        20,
+      ),
+      m.accent,
+    );
+    part(
+      root,
+      "soft_sweater_hem",
+      ellipticLoft(
+        [
+          [1.045, 0.282, 0.202, 0],
+          [1.105, 0.304, 0.222, 0],
+        ],
+        20,
+      ),
+      m.accent,
+    );
+    if (style.outfit === "kitchen") kitchenApron(root, m);
+    return;
+  }
+  if (style.lively) {
+    // Soft farm work shirt: an open neck, small self-colour collar,
+    // a casual button placket and stitched patch pockets.
+    panel(
+      root,
+      "open_shirt_neck",
+      [
+        [-0.108, 2.106],
+        [0.108, 2.106],
+        [0, 1.91],
+      ],
+      m.skin,
+      0.18,
+      0.016,
+    );
+    for (const sign of [-1, 1]) {
+      panel(
+        root,
+        "work_shirt_collar",
+        [
+          [sign * 0.055, 2.132],
+          [sign * 0.15, 2.09],
+          [sign * 0.185, 1.99],
+          [sign * 0.108, 1.9],
+        ],
+        m.primary,
+        0.202,
+        0.022,
+      );
+    }
+    seam(
+      root,
+      "shirt_placket",
+      [
+        [0, 1.09, 0.208],
+        [0, 1.43, 0.235],
+        [0, 1.68, 0.254],
+        [0, 1.86, 0.229],
+        [0, 1.91, 0.217],
+      ],
+      m.accent,
+      0.012,
+    );
+    for (const y of [1.26, 1.48, 1.69, 1.85]) {
+      const z = y < 1.4 ? 0.231 : y < 1.6 ? 0.242 : y < 1.78 ? 0.263 : 0.24;
+      part(root, "matte_shirt_button", sphere(8, 6), m.sole, [0, y, z], [0.017, 0.019, 0.008]);
+    }
+    for (const sign of [-1, 1]) {
+      const x = sign * 0.145;
+      panel(
+        root,
+        "work_shirt_pocket",
+        [
+          [x - 0.073, 1.79],
+          [x + 0.073, 1.79],
+          [x + 0.062, 1.626],
+          [x, 1.61],
+          [x - 0.062, 1.626],
+        ],
+        m.primary,
+        0.213,
+        0.032,
+      );
+      seam(
+        root,
+        "pocket_topstitch",
+        [
+          [x - 0.06, 1.768, 0.235],
+          [x, 1.768, 0.257],
+          [x + 0.06, 1.768, 0.235],
+        ],
+        m.accent,
+        0.007,
+      );
+    }
+    seam(
+      root,
+      "shirt_bottom_stitch",
+      [
+        [-0.205, 1.109, 0.147],
+        [0, 1.09, 0.213],
+        [0.205, 1.109, 0.147],
+      ],
+      m.accent,
+      0.008,
+    );
+    explorerKit(root, m, style.wardrobe);
+    return;
+  }
   // Tailored back yoke/seams remain visible from a third-person camera.
   for (const s of [-1, 1]) {
     seam(
@@ -632,5 +945,7 @@ export function humanWardrobe(root: T.Group, m: AvatarPalette, style: AvatarStyl
       0.005,
     );
   }
+  if (style.wardrobe === "work" || style.wardrobe === "tailored" || style.wardrobe === "adventure")
+    explorerKit(root, m, style.wardrobe);
   if (style.scarf) scarf(root, m);
 }

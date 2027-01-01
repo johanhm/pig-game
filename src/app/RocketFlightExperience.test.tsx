@@ -19,7 +19,7 @@ it("offers safe playable text fallback, keyboard steering and exact return", () 
   fireEvent.click(screen.getByRole("button", { name: "Starta!" }));
   expect(screen.queryByRole("button", { name: "Stig ur" })).not.toBeInTheDocument();
   act(() => vi.advanceTimersByTime(4300));
-  expect(screen.getByRole("heading", { name: "Runt vår lilla planet" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Ovanför gården" })).toBeVisible();
   fireEvent.keyDown(window, { key: "ArrowRight" });
   act(() => vi.advanceTimersByTime(500));
   fireEvent.keyUp(window, { key: "ArrowRight" });

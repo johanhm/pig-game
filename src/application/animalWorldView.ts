@@ -20,6 +20,7 @@ import {
   roadBounds,
   WORLD_CHUNK_SIZE,
 } from "../domain/world/spatial";
+import { chickenYardHabitats } from "../content/world/chickenYard";
 import { starterAnimalHabitats } from "../content/world/animalHabitats";
 import { buildInfiniteOverworldScene } from "../content/infiniteOverworld";
 import { buildWorldRoadGrid } from "../domain/world/navigation";
@@ -137,7 +138,7 @@ export function buildAnimalWorldPlan(
     const w = view.worldScene.bounds;
     return b.minX >= w.minX && b.maxX <= w.maxX && b.minZ >= w.minZ && b.maxZ <= w.maxZ;
   };
-  const authored = authoredHabitats.filter(nearby);
+  const authored = authoredHabitats.filter(nearby).flatMap(chickenYardHabitats);
   const generated = wildlifePatches.flatMap((patch) => {
     const habitat = makeSeededWildlifeHabitat(seed, patch);
     if (

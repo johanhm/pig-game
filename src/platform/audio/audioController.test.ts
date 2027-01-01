@@ -144,4 +144,21 @@ describe("audio browser gesture and lifetime", () => {
     expect(r.soundtrack.setMood).toHaveBeenLastCalledWith("farm");
     c.dispose();
   });
+  it("passive steam train cues cannot unlock or restart muted/hidden audio", async () => {
+    const r = make();
+    const c = new AudioController(true, "farm", r.factory);
+    c.passive("trainChuff");
+    expect(r.factory).not.toHaveBeenCalled();
+    c.gesture("click");
+    r.context.resolveResume();
+    await Promise.resolve();
+    c.passive("trainChuff");
+    expect(r.mixer.play).toHaveBeenLastCalledWith("trainChuff");
+    r.mixer.play.mockClear();
+    c.setSettings(false, "farm");
+    c.passive("trainWhistle");
+    expect(r.mixer.play).not.toHaveBeenCalled();
+    expect(r.context.resume).toHaveBeenCalledTimes(1);
+    c.dispose();
+  });
 });

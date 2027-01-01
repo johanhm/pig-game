@@ -1,9 +1,13 @@
+import { animalHomeAssets } from "./animalHomes";
+import { chickenYardAsset } from "./chickenYard";
 import type { AssetManifestEntry } from "../../domain/world/types";
 
 /** Verified procedural factories authored by the environment asset workstream.
  * These descriptors are data-only; renderer maps generator source/ID to factory.
  * Bounds are conservative across measured LODs; triangle budgets are geometric counts/limits. Greenhouse has two material batches but double-sided glass adds a third rendered draw (before shadows). */
 export const environmentAssets: readonly AssetManifestEntry[] = [
+  chickenYardAsset,
+  ...animalHomeAssets,
   {
     assetId: "nature.apple-tree",
     version: "1.0.0",

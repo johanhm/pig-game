@@ -122,7 +122,30 @@ test("actual fresh seeded mountain game boots, walks and reloads one exact nativ
     await page.keyboard.up("w");
   }
   await expect.poll(async () => (await snapshot(page)).story.worldPosition!.z).not.toBe(before.z);
+  const compass = page.locator(".pig-compass");
+  // A real canvas drag turns the avatar without sending it to the clicked terrain.
+  const beforeBearing = Number(await compass.getAttribute("data-bearing"));
+  const beforeOrbit = (await snapshot(page)).story.worldPosition!;
+  const bounds = (await page.locator("canvas").boundingBox())!;
+  const x = bounds.x + bounds.width * 0.5,
+    y = bounds.y + bounds.height * 0.42;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 120, y, { steps: 6 });
+  await page.mouse.up();
+  await expect
+    .poll(async () => {
+      const bearing = Number(await compass.getAttribute("data-bearing"));
+      return Math.abs(((bearing - beforeBearing + 540) % 360) - 180);
+    })
+    .toBeGreaterThan(35);
   const moved = await snapshot(page);
+  expect(
+    Math.hypot(
+      moved.story.worldPosition!.x - beforeOrbit.x,
+      moved.story.worldPosition!.z - beforeOrbit.z,
+    ),
+  ).toBeLessThan(0.8);
   await page.screenshot({ path: "test-results/v4-world-desktop.png" });
   await page.reload();
   await continueGame(page);
@@ -348,6 +371,9 @@ test("real generated Volvo boards, sweeps actual terrain, exits on safe ground a
     .poll(async () => (await snapshot(page)).story.worldVehicle?.occupied, { timeout: 30000 })
     .toBe(true);
   const boarded = (await snapshot(page)).story.worldVehicle!;
+  const gearReadout = page.getByLabel("Växel och varvtal");
+  await expect(gearReadout).toBeVisible();
+  await expect(gearReadout).toContainText("Växel 1");
   const bound = createNewComposedTerrain(initial.seed, mountainStarterSiteTemplates);
   const authority = bound.authority;
   expect(

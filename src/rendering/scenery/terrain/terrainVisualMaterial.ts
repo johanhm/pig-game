@@ -104,6 +104,11 @@ export function extendTerrainVisualShaders(
  float stoneTone = 0.87 + macroTone * 0.33 + gritTone * 0.29 + rockTone * 0.19;
  vec3 variation = isGrass * greenHue * greenTone + isSoil * earthHue * earthTone + isRock * stoneHue * stoneTone + isGem * vec3(0.98 + gritTone * 0.10);
  diffuseColor.rgb *= clamp(variation, vec3(0.65), vec3(1.30));
+ // Seasonal color is visual only, layered onto the existing authoritative material.
+ diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.12,1.08,0.92), isGrass * seasonSpring * 0.65);
+ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.38,0.20,0.065) * (0.9 + macroTone * 0.36), isGrass * seasonAutumn * 0.77);
+ float snowCover = seasonCover * smoothstep(0.34,0.86,upFacing) * (1.0-isGem) * (0.88+macroTone*0.16);
+ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82,0.89,0.95) * (0.94 + gritTone*0.13), clamp(snowCover,0.0,1.0));
  `;
   const road = `
  float gravelTone = 0.93 + macroTone * 0.23 + gritTone * 0.42 + rockTone * 0.15;
@@ -118,8 +123,27 @@ export function extendTerrainVisualShaders(
   // material pass, extra attribute, vertex displacement or additional samples.
   return {
     vertexShader: varying + vertex,
-    fragmentShader: `uniform sampler2D terrainGrain;\n${varying}${fragment}`,
+    fragmentShader: `uniform sampler2D terrainGrain;\nuniform float seasonSpring;\nuniform float seasonAutumn;\nuniform float seasonCover;\n${varying}${fragment}`,
   };
+}
+export interface TerrainSeasonVisual {
+  readonly spring: number;
+  readonly autumn: number;
+  readonly cover: number;
+}
+const seasonalUniforms = new WeakMap<
+  T.MeshStandardMaterial,
+  { spring: { value: number }; autumn: { value: number }; cover: { value: number } }
+>();
+export function setTerrainSeasonVisual(
+  material: T.MeshStandardMaterial,
+  season: TerrainSeasonVisual,
+) {
+  const uniforms = seasonalUniforms.get(material);
+  if (!uniforms) return;
+  uniforms.spring.value = season.spring;
+  uniforms.autumn.value = season.autumn;
+  uniforms.cover.value = season.cover;
 }
 function makeMaterial(
   texture: T.DataTexture,
@@ -132,13 +156,18 @@ function makeMaterial(
     roughness: 0.94,
     metalness: 0,
   });
+  const season = { spring: { value: 0 }, autumn: { value: 0 }, cover: { value: 0 } };
+  seasonalUniforms.set(material, season);
   material.onBeforeCompile = (shader) => {
     shader.uniforms.terrainGrain = { value: texture };
+    shader.uniforms.seasonSpring = season.spring;
+    shader.uniforms.seasonAutumn = season.autumn;
+    shader.uniforms.seasonCover = season.cover;
     const revised = extendTerrainVisualShaders(shader.vertexShader, shader.fragmentShader, kind);
     shader.vertexShader = revised.vertexShader;
     shader.fragmentShader = revised.fragmentShader;
   };
-  material.customProgramCacheKey = () => `pig-game-terrain-visual-v1/${kind}`;
+  material.customProgramCacheKey = () => `pig-game-terrain-visual-v2/${kind}`;
   return material;
 }
 /** One owner, one shared texture, two optional terrain/graded-road materials.

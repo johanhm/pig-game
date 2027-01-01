@@ -1,3 +1,4 @@
+import type { CarEngineProfile } from "./engineProfile";
 import type {
   DetectiveProgress,
   DetectiveStageId,
@@ -6,6 +7,8 @@ import type {
 } from "./detectiveState";
 export type DialogueVoiceId = "johan" | "jennie" | "hamna" | "henny";
 export type PlayerCharacterId = DialogueVoiceId | "stella" | "ture";
+export type PlayerOutfit = "work" | "indoor" | "kitchen" | "pajamas" | "spa";
+export type WardrobeMode = "auto" | PlayerOutfit;
 export type PlayerAvatarStyle = "human" | "hen" | "unicorn" | "trex";
 export type Screen = "landing" | "overworld" | "farm" | "toilet" | "reveal" | "finale";
 export type SceneId =
@@ -96,6 +99,7 @@ export interface PlayerCharacter {
 export interface PlayerAvatarConfig {
   characterId: PlayerCharacterId;
   modelKey: string;
+  outfit?: PlayerOutfit;
   scale: number;
   primaryColor: string;
   secondaryColor: string;
@@ -236,7 +240,9 @@ export interface VehiclePhysicsConfig {
 export interface VehicleActorConfig {
   id: string;
   label: string;
-  model: "volvo240";
+  model: "volvo240" | "volvo-amazon" | "cadillac-eldorado" | "scania-v8";
+  engineProfile?: CarEngineProfile;
+  clearanceHeight?: number;
   position: Vector3Like;
   rotationY: number;
   interactableId: string;
@@ -250,6 +256,10 @@ export interface VehicleActorConfig {
 
 export interface VehicleEngineState {
   active: boolean;
+  soundMode?: "toy-flight";
+  gear?: number;
+  rpm?: number;
+  engineProfile?: CarEngineProfile;
   speedNormalized: number;
   throttleAmount: number;
   slipAmount: number;
@@ -353,7 +363,9 @@ export interface GameStats {
 }
 
 export type WorldRegionId = "solglantan" | "kvallsviken" | "granbacka" | "tulpanfarmen";
+export type RoadFleetId = "ow-volvo" | "ow-volvo-amazon" | "ow-cadillac-eldorado" | "ow-scania-v8";
 export interface WorldVehiclePose {
+  vehicleId?: RoadFleetId;
   position: Vector3Like;
   rotationY: number;
   occupied: boolean;
@@ -365,9 +377,11 @@ export interface SaveData {
   gameIdentity?: string | null;
   worldPosition?: Vector3Like;
   worldVehicle?: WorldVehiclePose | null;
+  worldVehicles?: Partial<Record<RoadFleetId, WorldVehiclePose>>;
   detective?: DetectiveProgress;
   pendingStoryStageId?: DetectiveStageId | null;
   selectedCharacterId: PlayerCharacterId | null;
+  wardrobeMode?: WardrobeMode;
   unlockedCaseIds: string[];
   solvedCaseIds: string[];
   cluesByCase: Record<string, string[]>;
@@ -393,12 +407,14 @@ export interface GameState {
   worldPosition: Vector3Like;
   worldRegionId: WorldRegionId | null;
   worldVehicle: WorldVehiclePose | null;
+  worldVehicles?: Partial<Record<RoadFleetId, WorldVehiclePose>>;
   detective: DetectiveProgress;
   deductionIssues: readonly DeductionIssue[];
   pendingStoryStageId: DetectiveStageId | null;
   screen: Screen;
   activeSceneId: SceneId | null;
   selectedCharacterId: PlayerCharacterId | null;
+  wardrobeMode: WardrobeMode;
   currentCaseId: string | null;
   unlockedCaseIds: string[];
   solvedCaseIds: string[];
@@ -446,6 +462,7 @@ export type GameAction =
     }
   | { type: "finishToiletSequence" }
   | { type: "completeRevealCutscene"; cutsceneId: string }
+  | { type: "setWardrobeMode"; mode: WardrobeMode }
   | { type: "toggleAudio" }
   | { type: "toggleMagnifier" };
 

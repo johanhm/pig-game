@@ -1,6 +1,8 @@
 import { useCallback, useLayoutEffect, useRef, type MutableRefObject } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
+import { farmhouseGeometry } from "../scenery/playground/farmhouseGeometry";
+import type { FarmhouseLayout } from "../../domain/world/farmhouse";
 import type { Vector3Like } from "../../domain/model";
 import {
   activityHud,
@@ -17,27 +19,63 @@ import {
 import { enterPlayground, initialPlayground } from "../../domain/playground/physics";
 import { PlaygroundGraphics } from "../scenery/playground/PlaygroundGraphics";
 import { advancePlaygroundFrame } from "../scenery/playground/playgroundFrame";
+import { gardenGeometry } from "../scenery/playground/gardenGeometry";
+import type { GardenSession } from "../../domain/activities/garden";
 import { activityStationGeometry } from "../scenery/playground/activityStationGeometry";
 import { WorldHtmlLabel } from "../overlays/WorldHtmlLabel";
 import { combinedPlaygroundInput, usePlaygroundKeyboard } from "./activityInput";
 export interface WorldActivitiesProps extends ActivityRuntimeProps {
+  readonly farmhouse?: FarmhouseLayout;
   readonly getPlayerPosition: () => Vector3Like;
   readonly isVehicleOccupied: () => boolean;
   readonly onApproach: (nodeId: string) => void;
   readonly focusRef: MutableRefObject<Vector3Like | null>;
 }
+function Farmhouse({ layout }: { layout: FarmhouseLayout }) {
+  const host = useRef<THREE.Group>(null);
+  useLayoutEffect(() => {
+    const parent = host.current;
+    if (!parent) return;
+    const geometry = farmhouseGeometry();
+    const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.receiveShadow = true;
+    mesh.castShadow = true;
+    // Real terrain underneath stays the pointer/click-walk surface.
+    mesh.raycast = () => undefined;
+    parent.add(mesh);
+    return () => {
+      parent.remove(mesh);
+      geometry.dispose();
+      material.dispose();
+    };
+  }, []);
+  return (
+    <group
+      name="village-walk-in-farmhouse"
+      ref={host}
+      position={[layout.origin.x, layout.origin.y, layout.origin.z]}
+      rotation={[0, layout.yaw, 0]}
+    />
+  );
+}
 function ActivityStation({
   target,
+  garden,
   onApproach,
 }: {
   target: WorldActivityTarget;
+  garden?: GardenSession;
   onApproach: () => void;
 }) {
   const host = useRef<THREE.Group>(null);
   // Allocate in a reversible layout effect, not render. StrictMode's setup/cleanup replay creates a fresh owner.
   useLayoutEffect(() => {
     const parent = host.current,
-      geometry = activityStationGeometry(target.id);
+      geometry =
+        target.id === "seasonal-garden" && garden
+          ? gardenGeometry(garden)
+          : activityStationGeometry(target.id);
     if (!parent || !geometry) return;
     const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
     const mesh = new THREE.Mesh(geometry, material);
@@ -49,7 +87,7 @@ function ActivityStation({
       geometry.dispose();
       material.dispose();
     };
-  }, [target.id]);
+  }, [target.id, garden]);
   return (
     <group
       name={`activity-station:${target.id}`}
@@ -208,8 +246,14 @@ export function WorldActivities(props: WorldActivitiesProps) {
         const blocked = vehicleBlocksActivity(world, target);
         return (
           <group key={target.id}>
-            {target.id !== giantPlaygroundId && !target.existingProp ? (
-              <ActivityStation target={target} onApproach={() => interact(target)} />
+            {target.id === "squeaky-drawer" && props.farmhouse ? (
+              <Farmhouse layout={props.farmhouse} />
+            ) : target.id !== giantPlaygroundId && !target.existingProp ? (
+              <ActivityStation
+                target={target}
+                garden={target.id === "seasonal-garden" ? props.garden : undefined}
+                onApproach={() => interact(target)}
+              />
             ) : null}
             {labelVisible ? (
               <WorldHtmlLabel
@@ -235,7 +279,9 @@ export function WorldActivities(props: WorldActivitiesProps) {
                     ? "Flytta Volvon först"
                     : nearby
                       ? `E · ${target.label}`
-                      : `Gå till ${target.label}`}
+                      : target.id === "squeaky-drawer" && props.farmhouse
+                        ? "Gå till gårdshuset"
+                        : `Gå till ${target.label}`}
                 </button>
               </WorldHtmlLabel>
             ) : null}

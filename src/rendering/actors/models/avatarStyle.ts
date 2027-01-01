@@ -1,9 +1,15 @@
 import { material } from "./geometry";
 import { surfaceMaterial, type CharacterSurface } from "./characterSurface";
 export type HatStyle = "none" | "flat" | "beret" | "pom" | "hood";
+export type AvatarOutfit = "work" | "indoor" | "kitchen" | "pajamas" | "spa";
 export interface AvatarStyle {
+  outfit?: AvatarOutfit;
   hat?: HatStyle;
-  hair?: "long" | "swept";
+  hair?: "long" | "swept" | "quiff";
+  wavyHair?: boolean;
+  hairHighlight?: string;
+  shortBeard?: boolean;
+  lively?: boolean;
   scarf?: boolean;
   apron?: boolean;
   bowtie?: boolean;
@@ -46,13 +52,35 @@ export function palette(
   style: AvatarStyle = {},
 ) {
   const surface: CharacterSurface =
-    kind === "human" ? "canvas" : kind === "hen" ? "feather" : kind === "unicorn" ? "fur" : "scale";
+    kind === "human"
+      ? style.lively && style.outfit !== undefined && style.outfit !== "work"
+        ? "knit"
+        : "canvas"
+      : kind === "hen"
+        ? "feather"
+        : kind === "unicorn"
+          ? "fur"
+          : "scale";
   return {
     primary: surfaceMaterial("primary", primary, surface, 0.88, kind === "trex" ? 0.022 : 0.012),
     accent: surfaceMaterial("secondary", secondary, surface, 0.88, 0.012),
     skin: surfaceMaterial("skin", style.skinColor ?? "#efcfb5", "skin", 0.68, 0.0025),
     blush: material("blush", "#ca917e", 0.73),
-    dark: surfaceMaterial("dark", "#403a33", "canvas", 0.91, 0.013),
+    dark: surfaceMaterial(
+      "dark",
+      style.lively
+        ? style.outfit === "pajamas"
+          ? "#242b37"
+          : style.outfit === "indoor" || style.outfit === "spa"
+            ? "#686666"
+            : style.outfit === "kitchen"
+              ? "#555e61"
+              : "#354e61"
+        : "#403a33",
+      "canvas",
+      0.91,
+      0.013,
+    ),
     sole: surfaceMaterial("sole", "#2c2823", "leather", 0.78, 0.013),
     cream: surfaceMaterial("cream", "#f3e7d2", surface, 0.88, 0.008),
     metal: material("metal", "#d9bc72", 0.43, 0.2),
@@ -72,27 +100,36 @@ export function palette(
 export const variants: readonly AvatarVariant[] = [
   [
     "Johan",
-    "#b85c38",
-    "#304d60",
+    "#435d64",
+    "#34484b",
     {
-      hat: "flat",
-      scarf: true,
-      face: "square",
-      hairColor: "#6f5033",
-      eyeColor: "#587d8d",
+      hat: "none",
+      hair: "quiff",
+      scarf: false,
+      face: "round",
+      hairColor: "#aa784f",
+      skinColor: "#eac4b0",
+      eyeColor: "#79b6dc",
+      shortBeard: true,
+      moustache: true,
+      lively: true,
       wardrobe: "work",
     },
   ],
   [
     "Jennie",
-    "#587da8",
-    "#d8c4b5",
+    "#bd8275",
+    "#a26459",
     {
       hat: "none",
       hair: "swept",
-      face: "oval",
-      hairColor: "#c8aa77",
-      eyeColor: "#6c8c89",
+      wavyHair: true,
+      hairHighlight: "#a37b58",
+      face: "round",
+      hairColor: "#76503a",
+      skinColor: "#efc9bb",
+      eyeColor: "#639dcc",
+      lively: true,
       wardrobe: "tailored",
       width: 0.93,
     },

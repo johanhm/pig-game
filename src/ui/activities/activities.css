@@ -183,3 +183,35 @@
     margin: 4px 0;
   }
 }
+.activity-garden-plots {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+.activity-garden-plots .garden-plot {
+  min-height: 84px;
+  border: 2px solid #9c7d52;
+  color: #fff5df;
+  background: #63513d;
+}
+.activity-garden-plots .garden-plot > .game-button__label {
+  display: grid;
+  gap: 4px;
+  place-items: center;
+}
+.activity-garden-plots .garden-plot:disabled {
+  background: #476b52;
+  color: #fff;
+  opacity: 1;
+}
+.activity-garden-plots .garden-winter:not(:disabled) {
+  background: #bdd9e4;
+  color: #203a41;
+}
+.activity-garden-plots .garden-summer:not(:disabled) {
+  background: #466b47;
+}
+.activity-garden-plots .garden-autumn:not(:disabled) {
+  background: #84532c;
+}

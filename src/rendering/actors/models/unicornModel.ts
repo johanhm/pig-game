@@ -6,7 +6,7 @@ export function unicornAvatar(primary: string, secondary: string) {
   const g = new T.Group();
   g.name = "UnicornRig";
   const m = palette(primary, secondary, "unicorn");
-  part(
+  const torso = part(
     g,
     "sculpted_pony_body",
     ellipticLoft(
@@ -91,6 +91,49 @@ export function unicornAvatar(primary: string, secondary: string) {
       [1, 1, 1],
       [Math.PI / 2, 0, 0],
     );
+  }
+  // Stella's constellation-shaped coat details read from either side,
+  // using tiny original low-poly shapes, no extra materials or rig joints.
+  torso.updateMatrixWorld(true);
+  const ray = new T.Raycaster();
+  for (const sign of [-1, 1]) {
+    for (const [y, z, size] of [
+      [1.14, -0.18, 0.08],
+      [1.24, -0.32, 0.045],
+      [1.05, -0.36, 0.038],
+    ]) {
+      const spark = new T.Shape();
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        const r = i % 2 ? size * 0.24 : size;
+        if (i) spark.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        else spark.moveTo(r, 0);
+      }
+      spark.closePath();
+      const geometry = new T.ShapeGeometry(spark);
+      const vertices = geometry.getAttribute("position");
+      // Project each vertex onto the real sculpt, so the marks follow its
+      // curved surface instead of floating above or clipping into the flank.
+      for (let i = 0; i < vertices.count; i++) {
+        ray.set(
+          new T.Vector3(sign, y + vertices.getY(i), z - sign * vertices.getX(i)),
+          new T.Vector3(-sign, 0, 0),
+        );
+        const hit = ray.intersectObject(torso, false)[0];
+        vertices.setZ(i, hit ? Math.abs(hit.point.x) + 0.009 : 0.31);
+      }
+      vertices.needsUpdate = true;
+      geometry.computeVertexNormals();
+      part(
+        g,
+        "stella_constellation",
+        geometry,
+        m.purple,
+        [0, y, z],
+        [1, 1, 1],
+        [0, (sign * Math.PI) / 2, 0],
+      );
+    }
   }
   const head = joint(g, "head", [0, 1.74, 0.65]);
   part(

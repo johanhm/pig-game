@@ -14,6 +14,10 @@ import { TerrainCollisionCache } from "../../domain/world/terrainCollision";
 import type { TerrainDescriptor } from "../../domain/world/terrainDescriptor";
 import type { LoadedTerrainSubset } from "../../domain/world/terrainMutation";
 import type { CoordinateTuple } from "../../domain/world/types";
+import {
+  setTerrainSeasonVisual,
+  type TerrainSeasonVisual,
+} from "../scenery/terrain/terrainVisualMaterial";
 import { TerrainStream } from "../scenery/terrain/TerrainStream";
 import {
   createTerrainVisualDetailLayer,
@@ -133,6 +137,10 @@ export class TerrainWorldRenderController {
       distantPending: this.reliefWorker?.busy ?? false,
       distantFailed: this.reliefFailure !== null,
     };
+  }
+  setSeasonVisual(season: TerrainSeasonVisual) {
+    setTerrainSeasonVisual(this.stream.surfaceMaterial, season);
+    this.cosmeticGroup.visible = season.cover < 0.78;
   }
   requiredKeys(focus: CoordinateTuple) {
     return this.stream.requiredKeys(focus);
@@ -299,14 +307,19 @@ export class TerrainWorldRenderController {
 /** Mount under the existing world Canvas, alongside actors/site scenery. */
 export function TerrainWorldLayer({
   controller,
-  onPointerDown,
+  onClick,
 }: {
   controller: TerrainWorldRenderController;
-  onPointerDown?: (event: ThreeEvent<PointerEvent>) => void;
+  onClick?: (event: ThreeEvent<MouseEvent>) => void;
 }) {
   return (
     <>
-      <primitive object={controller.group} onPointerDown={onPointerDown} />
+      <primitive
+        object={controller.group}
+        onClick={(event: ThreeEvent<MouseEvent>) => {
+          if (event.delta <= 6) onClick?.(event);
+        }}
+      />
       <primitive object={controller.cosmeticGroup} />
       <primitive object={controller.distantGroup} />
     </>

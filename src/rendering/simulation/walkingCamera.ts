@@ -1,0 +1,106 @@
+import type { Vector3Like } from "../../domain/model";
+
+export type WalkingCameraOrbit = { yaw: number; tilt: number; revision: number };
+export const initialWalkingCameraOrbit: WalkingCameraOrbit = { yaw: 0, tilt: 0, revision: 0 };
+
+export function rotateWalkingCamera(
+  orbit: WalkingCameraOrbit,
+  yaw: number,
+  tilt: number,
+): WalkingCameraOrbit {
+  return {
+    yaw: Math.atan2(Math.sin(orbit.yaw + yaw), Math.cos(orbit.yaw + yaw)),
+    tilt: Math.max(-0.45, Math.min(0.7, orbit.tilt + tilt)),
+    revision: orbit.revision + (yaw !== 0 ? 1 : 0),
+  };
+}
+
+export function rotateWalkingVector(vector: Vector3Like, yaw: number): Vector3Like {
+  const c = Math.cos(yaw),
+    s = Math.sin(yaw);
+  return { x: vector.x * c + vector.z * s, y: vector.y, z: vector.z * c - vector.x * s };
+}
+
+export function walkingCameraOffset(
+  height: number,
+  distance: number,
+  orbit: WalkingCameraOrbit,
+): Vector3Like {
+  const radius = Math.hypot(height, distance);
+  const angle = Math.max(0.1, Math.min(1.25, Math.atan2(height, distance) + orbit.tilt));
+  return rotateWalkingVector(
+    { x: 0, y: radius * Math.sin(angle), z: radius * Math.cos(angle) },
+    orbit.yaw,
+  );
+}
+
+// R3F click handlers still own taps. Only a genuine canvas drag captures the
+// pointer, changes the view and suppresses the subsequent click.
+export function attachWalkingCameraInput(
+  canvas: HTMLCanvasElement,
+  enabled: () => boolean,
+  rotate: (yaw: number, tilt: number) => void,
+) {
+  let drag: { id: number; x: number; y: number; active: boolean } | null = null;
+  let suppressClick = false;
+  function down(event: PointerEvent) {
+    if (drag || !enabled() || (event.button !== 0 && event.button !== 2)) return;
+    suppressClick = false;
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, active: false };
+  }
+  function move(event: PointerEvent) {
+    if (!drag || drag.id !== event.pointerId) return;
+    if (!enabled()) {
+      drag = null;
+      return;
+    }
+    const dx = event.clientX - drag.x,
+      dy = event.clientY - drag.y;
+    if (!drag.active && Math.hypot(dx, dy) < 6) return;
+    if (!drag.active) {
+      drag.active = true;
+      suppressClick = true;
+      try {
+        canvas.setPointerCapture(event.pointerId);
+      } catch {
+        // Window listeners also cover a pointer leaving the canvas.
+      }
+    }
+    event.preventDefault();
+    rotate(-dx * 0.008, dy * 0.006);
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+  }
+  function end(event: PointerEvent) {
+    if (drag?.id === event.pointerId) drag = null;
+  }
+  function click(event: MouseEvent) {
+    if (!suppressClick) return;
+    suppressClick = false;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+  function context(event: MouseEvent) {
+    if (enabled()) event.preventDefault();
+  }
+  function blur() {
+    drag = null;
+    suppressClick = false;
+  }
+  canvas.addEventListener("pointerdown", down);
+  window.addEventListener("pointermove", move, { passive: false });
+  window.addEventListener("pointerup", end);
+  window.addEventListener("pointercancel", end);
+  canvas.addEventListener("click", click, true);
+  canvas.addEventListener("contextmenu", context);
+  window.addEventListener("blur", blur);
+  return () => {
+    canvas.removeEventListener("pointerdown", down);
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", end);
+    window.removeEventListener("pointercancel", end);
+    canvas.removeEventListener("click", click, true);
+    canvas.removeEventListener("contextmenu", context);
+    window.removeEventListener("blur", blur);
+  };
+}

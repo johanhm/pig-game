@@ -33,6 +33,25 @@ body:has(.pig-shell),
     400 16px/1.35 system-ui,
     sans-serif;
 }
+/* Prevent browser selection handles and iOS long-press callouts during play.
+   Keep native editing/selection for actual text fields, including the world seed. */
+.pig-shell :is(.pig-world, .pig-hud, .pig-system-controls) {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+@media (pointer: coarse) {
+  .pig-shell {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+}
+.pig-shell :is(input, textarea, [contenteditable="true"]) {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
 .pig-shell[data-large-text="true"] {
   font-size: 19px;
 }
@@ -779,6 +798,7 @@ body:has(.pig-shell),
   inset: 0;
 }
 .pig-touch-pad {
+  touch-action: none;
   position: absolute;
   left: var(--safe-left);
   bottom: calc(var(--safe-bottom) + 68px);
@@ -786,6 +806,9 @@ body:has(.pig-shell),
   grid-template-columns: repeat(3, 44px);
   grid-template-rows: repeat(2, 44px);
   gap: 3px;
+}
+.pig-touch-pad .game-button {
+  touch-action: none;
 }
 .pig-touch-up {
   grid-area: 1/2;

@@ -72,7 +72,12 @@ describe("actual V4 generated-world canonical composition", () => {
     );
     expect(generated.scene.spawnPosition).toEqual(spawn.position);
     expect(generated.initialVolvo).toEqual(spawn.volvo);
-    expect(generated.scene.vehicleActors).toHaveLength(1);
+    expect(generated.scene.vehicleActors?.map((vehicle) => vehicle.id)).toEqual([
+      "ow-volvo",
+      "ow-volvo-amazon",
+      "ow-cadillac-eldorado",
+      "ow-scania-v8",
+    ]);
     expect(generated.scene.vehicleActors?.[0].position).toEqual(spawn.volvo.position);
     expect(generated.view.regions.some((r) => r.yaw !== 0)).toBe(true);
     for (const region of generated.view.regions) {
@@ -220,3 +225,120 @@ describe("actual V4 generated-world canonical composition", () => {
     ).toBe(false);
   }, 120000);
 });
+
+import { placementColliderFootprints } from "../domain/world/spatial";
+import { createVehicleStateMap } from "../rendering/shared/vehicleState";
+import { stepVehicle } from "../rendering/simulation/vehicleDynamics";
+import { findVolvoExit, solveVolvoGround, sweepVolvoGround } from "../domain/world/volvoSurface";
+it.each([20894, 7, 42])(
+  "spawns every additional drivable car on a clear graded shoulder in seed %i",
+  (seed) => {
+    const bound = createNewComposedTerrain(seed, mountainStarterSiteTemplates);
+    const spawn = resolvePlannedInitialPose(bound.plan!);
+    const generated = selectPlannedOpenWorldView(defaultGameState, bound, spawn.position);
+    expect(generated.scene.vehicleActors).toHaveLength(4);
+    for (const car of generated.scene.vehicleActors!.slice(1)) {
+      const local = selectPlannedOpenWorldView(defaultGameState, bound, car.position);
+      const obstacles = local.view.placements.flatMap((p) => {
+        const asset = assets.find((a) => a.assetId === p.assetId);
+        return asset
+          ? placementColliderFootprints(asset, p).map((bounds) => ({
+              bounds,
+              groundY: p.pose.position[1],
+            }))
+          : [];
+      });
+      const pose = solveVolvoGround(
+        bound.authority.sampleBase,
+        { position: car.position, yaw: car.rotationY },
+        car.position.y,
+        obstacles,
+        undefined,
+        car.clearanceHeight,
+      );
+      expect(pose, car.id + " seed " + seed).not.toBeNull();
+      expect(findVolvoExit(bound.authority.sampleBase, pose!, car.exitOffset)).not.toBeNull();
+      // A new actor uses the same real movement/collision path as the existing Volvo.
+      const moving = createVehicleStateMap([car])[car.id];
+      for (let frame = 0; frame < 10; frame++)
+        stepVehicle(
+          moving,
+          car,
+          { up: true, down: false, left: false, right: false, handbrake: false },
+          local.scene.bounds,
+          0.03,
+        );
+      const next = sweepVolvoGround(
+        bound.authority.sampleBase,
+        pose!,
+        {
+          position: { x: moving.position.x, y: moving.position.y, z: moving.position.z },
+          yaw: moving.rotationY,
+        },
+        obstacles,
+        undefined,
+        car.clearanceHeight,
+      );
+      const reversing = createVehicleStateMap([car])[car.id];
+      for (let frame = 0; frame < 10; frame++)
+        stepVehicle(
+          reversing,
+          car,
+          { up: false, down: true, left: false, right: false, handbrake: false },
+          local.scene.bounds,
+          0.03,
+        );
+      const reverse = sweepVolvoGround(
+        bound.authority.sampleBase,
+        pose!,
+        {
+          position: { x: reversing.position.x, y: reversing.position.y, z: reversing.position.z },
+          yaw: reversing.rotationY,
+        },
+        obstacles,
+        undefined,
+        car.clearanceHeight,
+      );
+      expect(next ?? reverse, car.id + " can move from its parking spot").not.toBeNull();
+      expect(local.scene.interactables.some((item) => item.id === car.interactableId)).toBe(true);
+    }
+  },
+);
+
+import { createMiningObstacleView } from "./miningObstacleView";
+import { localToSite, tuplePosition } from "../domain/world/sitePlanGeometry";
+
+it.each([12345, 20894, 7, 42])(
+  "preserves the full Solgläntan center entrance lane beside the parked Amazon in seed %i",
+  (seed) => {
+    const bound = createNewComposedTerrain(seed, mountainStarterSiteTemplates);
+    const site = bound.plan!.sites.find((s) => s.record.roleId === "solglantan")!;
+    const gate = site.template.gateLocal[2];
+    const positionAt = (z: number) => tuplePosition(localToSite(site.record, [0, 0, z]));
+    const initialPosition = positionAt(gate + 6);
+    const yaw = site.record.yaw + Math.PI;
+    const { view, scene } = selectPlannedOpenWorldView(defaultGameState, bound, initialPosition);
+    expect(scene.vehicleActors?.some((v) => v.id === "ow-volvo-amazon")).toBe(true);
+    const obstacleView = createMiningObstacleView(view, assets, []);
+    const blocked = (cell: Parameters<typeof obstacleView.blockedCell>[0]) =>
+      obstacleView.blockedCell(cell, "exit", [], "ow-volvo");
+    let pose = solveVolvoGround(
+      bound.authority.sampleBase,
+      { position: initialPosition, yaw },
+      initialPosition.y,
+      [],
+      blocked,
+    );
+    expect(pose).not.toBeNull();
+    for (let z = gate + 5.75; z >= gate - 5; z -= 0.25) {
+      pose = sweepVolvoGround(
+        bound.authority.sampleBase,
+        pose!,
+        { position: positionAt(z), yaw },
+        [],
+        blocked,
+      );
+      expect(pose, `road center at local ${z}`).not.toBeNull();
+    }
+  },
+);

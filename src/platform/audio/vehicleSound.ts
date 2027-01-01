@@ -1,4 +1,6 @@
+import { carEngineProfile } from "../../domain/engineProfile";
 import { AudioMixer } from "./audioMixer";
+import { FiringOrderSound } from "./firingOrderSound";
 import { renderAmbience } from "./soundBank";
 
 import type { VehicleEngineState } from "../../domain/model";
@@ -33,7 +35,7 @@ export function estimateEngine(state: VehicleEngineInput, previousGear: number):
   const lower = thresholds[gear - 1] ?? 0;
   const upper = thresholds[gear] ?? 1;
   const progress = finiteUnit((speed - lower) / (upper - lower));
-  const rpm = Math.min(
+  const estimatedRpm = Math.min(
     5200,
     900 +
       (gear === 1 ? 3000 : 2250) * progress +
@@ -42,11 +44,17 @@ export function estimateEngine(state: VehicleEngineInput, previousGear: number):
       (gear === 1 ? 0 : 580) -
       brake * 180,
   );
+  if (Number.isInteger(state.gear) && state.gear! >= 1 && state.gear! <= 5) gear = state.gear!;
+  const profile = carEngineProfile(state.engineProfile);
+  const rpm =
+    typeof state.rpm === "number" && Number.isFinite(state.rpm)
+      ? Math.min(profile.maxRpm, Math.max(profile.idle * 0.85, state.rpm))
+      : estimatedRpm;
   const engagement = state.active ? 1 : 0;
   return {
     gear,
-    rpm: Math.max(780, rpm),
-    combustionHz: Math.max(780, rpm) / 30,
+    rpm: Math.max(profile.idle * 0.85, rpm),
+    combustionHz: (Math.max(profile.idle * 0.85, rpm) * profile.cylinders) / 120,
     engineGain: engagement * (0.065 + 0.085 * throttle + 0.035 * speed),
     engineLowPassHz: 280 + 720 * throttle + 420 * progress,
     roadGain:
@@ -76,10 +84,13 @@ export class VehicleSound {
   private lastReverseAt = -Infinity;
   private active = false;
   private reversing = false;
+  private firingOrder: FiringOrderSound;
   constructor(
     private readonly context: AudioContext,
     private readonly mixer: AudioMixer,
-  ) {}
+  ) {
+    this.firingOrder = new FiringOrderSound(context, mixer.vehicle);
+  }
   private createNodes(): VehicleNodes {
     const { context } = this;
     const motor = context.createOscillator();
@@ -132,11 +143,31 @@ export class VehicleSound {
     if (this.active && !reversingChanged && now - this.lastUpdate < 0.05) return;
     const nodes = this.nodes ?? this.createNodes();
     const sound = estimateEngine(input, this.gear);
+    const shifted = this.gear !== sound.gear;
     this.gear = sound.gear;
+    this.firingOrder.start();
+    this.firingOrder.update(
+      true,
+      sound.rpm,
+      finiteUnit(input.throttleAmount),
+      shifted,
+      input.engineProfile,
+      input.soundMode === "toy-flight" ? 0.32 : 0.6,
+    );
     this.retarget(nodes.motor.frequency, sound.combustionHz, now, 0.085);
     this.retarget(nodes.bodyFilter.frequency, sound.engineLowPassHz, now, 0.1);
-    this.retarget(nodes.motorGain.gain, sound.engineGain, now, 0.075);
-    this.retarget(nodes.roadGain.gain, sound.roadGain, now, 0.075);
+    this.retarget(
+      nodes.motorGain.gain,
+      this.firingOrder.available ? 0 : sound.engineGain,
+      now,
+      0.075,
+    );
+    this.retarget(
+      nodes.roadGain.gain,
+      input.soundMode === "toy-flight" ? 0.18 * finiteUnit(input.throttleAmount) : sound.roadGain,
+      now,
+      0.075,
+    );
     this.retarget(nodes.roadFilter.frequency, sound.roadFilterHz, now, 0.09);
     this.retarget(nodes.road.playbackRate, sound.roadPlaybackRate, now, 0.08);
     if (input.reversing && (!this.reversing || now - this.lastReverseAt >= 0.42)) {
@@ -148,6 +179,7 @@ export class VehicleSound {
   }
   private fadeOut() {
     this.active = false;
+    this.firingOrder.update(false, 900, 0);
     this.reversing = false;
     this.gear = 1;
     this.lastUpdate = -Infinity;
@@ -164,6 +196,7 @@ export class VehicleSound {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.firingOrder.dispose();
     const nodes = this.nodes;
     this.nodes = null;
     if (!nodes) return;

@@ -1,12 +1,50 @@
 import * as T from "three";
-import { sphere, part, joint, curve, cylinder, type Vec3 } from "./geometry";
+import { sphere, part, joint, curve, cylinder, box, type Vec3 } from "./geometry";
 import { palette, type AvatarStyle, type AvatarPalette } from "./avatarStyle";
 import { ellipticLoft, taperedCurve, fineCurve } from "./sculptGeometry";
 import { humanFace } from "./humanFace";
 import { humanWardrobe } from "./humanWardrobe";
+import { pajamaPrint } from "./pajamaPrint";
 import { batchModel } from "./geometry";
 
-function boot(leg: T.Group, m: AvatarPalette) {
+function boot(leg: T.Group, m: AvatarPalette, casual = false, pajamas = false) {
+  if (casual) {
+    part(
+      leg,
+      "broad_indoor_shoe",
+      sphere(16, 8),
+      pajamas ? m.sole : m.cream,
+      [0, -0.873, 0.1],
+      [0.136, 0.1, 0.2],
+    );
+    part(
+      leg,
+      "socked_ankle",
+      ellipticLoft(
+        [
+          [-0.86, 0.091, 0.105, 0.015],
+          [-0.72, 0.087, 0.086, 0.004],
+          [-0.65, 0.084, 0.083, 0],
+        ],
+        14,
+      ),
+      m.sole,
+    );
+    part(
+      leg,
+      "rubber_shoe_sole",
+      ellipticLoft(
+        [
+          [-0.985, 0.14, 0.205, 0.1],
+          [-0.95, 0.14, 0.205, 0.1],
+          [-0.93, 0.134, 0.2, 0.1],
+        ],
+        16,
+      ),
+      m.sole,
+    );
+    return;
+  }
   // A shaped heel, ankle shaft, rounded toe and layered tread replace block feet.
   part(
     leg,
@@ -143,10 +181,19 @@ function hand(arm: T.Group, m: AvatarPalette, s: number) {
 export function humanAvatar(primary: string, secondary: string, style: AvatarStyle = {}) {
   const root = new T.Group();
   root.name = "AvatarRig";
-  const m = palette(primary, secondary, "human", style);
+  const workwear = style.lively && (style.outfit ?? "work") === "work";
+  const casual = style.lively && !workwear;
+  const indoor = style.outfit === "indoor" || style.outfit === "spa";
+  const pajamas = style.lively && style.outfit === "pajamas";
+  const m = palette(
+    pajamas ? "#242b37" : casual && indoor ? (style.wavyHair ? "#cbb3c0" : "#9fae96") : primary,
+    pajamas ? "#93433e" : casual && indoor ? (style.wavyHair ? "#af95a4" : "#829579") : secondary,
+    "human",
+    style,
+  );
   for (const s of [-1, 1]) {
     const leg = joint(root, s < 0 ? "leftLeg" : "rightLeg", [s * 0.172, 1.0, 0]);
-    part(
+    const trouser = part(
       leg,
       "shaped_trouser_leg",
       ellipticLoft(
@@ -162,6 +209,12 @@ export function humanAvatar(primary: string, secondary: string, style: AvatarSty
       ),
       m.dark,
     );
+    if (pajamas)
+      pajamaPrint(leg, trouser, m, [
+        [0, -0.12, 0.14],
+        [0, -0.33, 0.14],
+        [0, -0.53, 0.14],
+      ]);
     // Cloth fold relief and visible side seam on tailored trousers.
     part(
       leg,
@@ -177,26 +230,64 @@ export function humanAvatar(primary: string, secondary: string, style: AvatarSty
       ),
       m.sole,
     );
-    part(
-      leg,
-      "knee_fold",
-      curve(
-        [
-          [-0.075, -0.37, 0.102],
-          [0, -0.39, 0.127],
-          [0.075, -0.36, 0.096],
-        ],
-        0.009,
-        8,
-      ),
-      m.sole,
-    );
-    boot(leg, m);
+    if (workwear) {
+      // Reinforced cloth knee, low profile against the trouser fabric.
+      const patchPositions: number[] = [],
+        patchUV: number[] = [],
+        patchIndices: number[] = [];
+      const ray = new T.Raycaster();
+      leg.updateMatrixWorld(true);
+      // A dense grid follows the rounded trouser knee instead of clipping
+      // an unrelated primitive through the fabric.
+      for (let j = 0; j <= 8; j++) {
+        const v = j / 8,
+          y = -0.49 + v * 0.25;
+        for (let i = 0; i <= 8; i++) {
+          const u = i / 8,
+            x = (u * 2 - 1) * (0.085 - 0.017 * Math.abs(v * 2 - 1) ** 5);
+          ray.set(new T.Vector3(x + s * 0.172, y + 1, 1), new T.Vector3(0, 0, -1));
+          const z = ray.intersectObject(trouser, false)[0]?.point.z ?? 0.13;
+          patchPositions.push(x, y, z + 0.006);
+          patchUV.push(u, v);
+          if (i && j) {
+            const q = j * 9 + i;
+            patchIndices.push(q - 10, q - 9, q, q - 10, q, q - 1);
+          }
+        }
+      }
+      const patch = new T.BufferGeometry();
+      patch.setAttribute("position", new T.Float32BufferAttribute(patchPositions, 3));
+      patch.setAttribute("uv", new T.Float32BufferAttribute(patchUV, 2));
+      patch.setIndex(patchIndices);
+      patch.computeVertexNormals();
+      part(leg, "work_trouser_knee", patch, m.sole);
+      part(leg, "work_trouser_cargo_pocket", box(0.063, 0.2, 0.153, 0.02), m.dark, [
+        s * 0.124,
+        -0.12,
+        -0.01,
+      ]);
+    } else if (!casual) {
+      part(
+        leg,
+        "knee_fold",
+        curve(
+          [
+            [-0.075, -0.37, 0.102],
+            [0, -0.39, 0.127],
+            [0.075, -0.36, 0.096],
+          ],
+          0.009,
+          8,
+        ),
+        m.sole,
+      );
+    }
+    boot(leg, m, casual, !!pajamas);
   }
   humanWardrobe(root, m, style);
   for (const s of [-1, 1]) {
     const arm = joint(root, s < 0 ? "leftArm" : "rightArm", [s * 0.42, 1.82, 0]);
-    part(
+    const sleeve = part(
       arm,
       "tailored_sleeve",
       ellipticLoft(
@@ -206,16 +297,22 @@ export function humanAvatar(primary: string, secondary: string, style: AvatarSty
           [-0.33, 0.115, 0.113, 0],
           [-0.17, 0.129, 0.125, 0],
           [-0.045, 0.145, 0.134, 0],
-          [0.065, 0.115, 0.105, 0],
-          [0.13, 0.045, 0.045, 0],
+          [0.065, style.lively ? 0.145 : 0.115, 0.105, 0],
+          [0.13, style.lively ? 0.092 : 0.045, style.lively ? 0.07 : 0.045, 0],
         ],
         16,
       ),
       m.primary,
-      [s * 0.025, 0, 0],
+      [s * (style.lively ? -0.035 : 0.025), 0, 0],
       [1, 1, 1],
       [0, 0, s * 0.08],
     );
+    if (pajamas)
+      pajamaPrint(arm, sleeve, m, [
+        [0, -0.12, 0.12],
+        [0, -0.31, 0.12],
+        [0, -0.46, 0.1],
+      ]);
     part(
       arm,
       "buttoned_cuff",
@@ -226,8 +323,8 @@ export function humanAvatar(primary: string, secondary: string, style: AvatarSty
         ],
         14,
       ),
-      m.accent,
-      [s * 0.052, 0, 0],
+      pajamas ? m.primary : m.accent,
+      [s * (style.lively ? 0.015 : 0.052), 0, 0],
     );
     part(
       arm,
@@ -241,7 +338,7 @@ export function humanAvatar(primary: string, secondary: string, style: AvatarSty
         0.007,
         8,
       ),
-      m.accent,
+      pajamas ? m.primary : m.accent,
     );
     hand(arm, m, s);
   }

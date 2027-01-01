@@ -57,7 +57,10 @@ describe("starter animal ecology over the actual continuous world", () => {
         const prior = homes.get(home.id);
         if (prior) expect(JSON.stringify(home.position)).toBe(prior);
         homes.set(home.id, JSON.stringify(home.position));
-        expect(starterAnimalHabitats.some((h) => h.id === home.habitatId)).toBe(true);
+        expect(
+          starterAnimalHabitats.some((h) => h.id === home.habitatId) ||
+            home.habitatId === "kva.fowl-outer",
+        ).toBe(true);
         const radius = animalSpeciesSpecs[home.species].radius;
         expect(
           obstacles.some((b) => segmentIntersectsBounds(home.position, home.position, b, radius)),
@@ -142,4 +145,71 @@ describe("starter animal ecology over the actual continuous world", () => {
         ),
       ).toBe(false);
   });
+});
+
+it("provides domestic hens at multiple authored farm patches rather than wild habitats", () => {
+  const habitats = starterAnimalHabitats.filter((habitat) =>
+    habitat.groups.some((group) => group.species === "hen"),
+  );
+  expect(habitats.length).toBeGreaterThanOrEqual(2);
+  expect(habitats.every((habitat) => ["farmyard", "pasture"].includes(habitat.kind))).toBe(true);
+  for (const habitat of habitats) {
+    const focus = {
+      x: (habitat.bounds.minX + habitat.bounds.maxX) / 2,
+      y: habitat.groundY,
+      z: (habitat.bounds.minZ + habitat.bounds.maxZ) / 2,
+    };
+    const plan = buildAnimalWorldPlan(seed, selectOpenWorldView(defaultGameState, focus), assets);
+    const flock = plan.homes.filter(
+      (home) => home.habitatId === habitat.id && home.species === "hen",
+    );
+    expect(flock.length).toBeGreaterThan(1);
+    expect(new Set(flock.map((home) => home.id)).size).toBe(flock.length);
+  }
+});
+
+it("places Highland cattle and domestic pigs in temperate farm groups with stable identities", () => {
+  for (const [species, minimum] of [
+    ["highland-cow", 4],
+    ["pig", 6],
+    ["rabbit", 5],
+  ] as const) {
+    const habitats = starterAnimalHabitats.filter((habitat) =>
+      habitat.groups.some((group) => group.species === species),
+    );
+    expect(habitats.length).toBeGreaterThanOrEqual(2);
+    const ids = new Set<string>();
+    for (const habitat of habitats) {
+      expect(["farmyard", "pasture"]).toContain(habitat.kind);
+      const focus = {
+        x: (habitat.bounds.minX + habitat.bounds.maxX) / 2,
+        y: habitat.groundY,
+        z: (habitat.bounds.minZ + habitat.bounds.maxZ) / 2,
+      };
+      const plan = buildAnimalWorldPlan(seed, selectOpenWorldView(defaultGameState, focus), assets);
+      for (const home of plan.homes.filter(
+        (home) =>
+          (home.habitatId === habitat.id ||
+            (habitat.id === "kva.south-fowl" && home.habitatId === "kva.fowl-outer")) &&
+          home.species === species,
+      ))
+        ids.add(home.id);
+    }
+    expect(ids.size).toBeGreaterThanOrEqual(minimum);
+  }
+});
+
+it("places the rooster and hens inside the real fenced chicken run", () => {
+  const focus = { x: -69, y: 0, z: 39 };
+  const view = selectOpenWorldView(defaultGameState, focus);
+  expect(view.placements.some((p) => p.entityId === "kva.chicken-yard")).toBe(true);
+  const plan = buildAnimalWorldPlan(seed, view, assets);
+  const flock = plan.homes.filter((h) => h.habitatId === "kva.south-fowl");
+  expect(flock.filter((h) => h.species === "rooster")).toHaveLength(1);
+  expect(flock.filter((h) => h.species === "hen").length).toBeGreaterThanOrEqual(3);
+  expect(
+    flock.every(
+      (h) => h.position.x > -73.2 && h.position.x < -65 && h.position.z > 36 && h.position.z < 42.1,
+    ),
+  ).toBe(true);
 });

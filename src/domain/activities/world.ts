@@ -1,5 +1,6 @@
 import type { Vector3Like, WorldBounds, WorldVehiclePose } from "../model";
 import type { PlaygroundDefinition, PlaygroundInput, PlaygroundState } from "../playground/types";
+import type { GardenSession } from "./garden";
 import type { ActivityId } from "./index";
 export const giantPlaygroundId = "giant-collection-ball" as const;
 export type WorldActivityId = ActivityId | typeof giantPlaygroundId;
@@ -38,6 +39,7 @@ export interface PlaygroundHud {
 }
 export interface ActivityRuntimeView {
   readonly world: ActivityWorldView;
+  readonly garden?: GardenSession;
   readonly activeId: WorldActivityId | null;
   readonly discoveryEnabled: boolean;
   readonly resetVersion: number;

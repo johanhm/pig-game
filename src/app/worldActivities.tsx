@@ -7,6 +7,8 @@ import {
   useRef,
   useState,
 } from "react";
+import type { Season } from "../domain/season";
+import { gardenId, openGarden, type GardenSession } from "../domain/activities/garden";
 import type { Vector3Like, WorldLevelConfig, WorldVehiclePose } from "../domain/model";
 import type { OpenWorldRenderView } from "../domain/world/types";
 import {
@@ -41,13 +43,15 @@ import { WorldActivityOverlay } from "../ui/activities/WorldActivityOverlay";
 interface ControllerState {
   readonly gameIdentity: string | null;
   readonly board: ActivityState;
+  readonly garden: GardenSession | null;
   readonly playground: boolean;
   readonly resetVersion: number;
   readonly hud: PlaygroundHud | null;
   readonly touchInput: PlaygroundInput;
 }
 type Command =
-  | { type: "start"; id: WorldActivityId }
+  | { type: "start"; id: WorldActivityId; season: Season }
+  | { type: "season"; season: Season }
   | { type: "close" }
   | { type: "board"; action: ActivityAction }
   | { type: "reset-playground" }
@@ -59,6 +63,7 @@ function initial(gameIdentity: string | null, progress: ActivityProgress): Contr
   return {
     gameIdentity,
     board: createActivityState(progress),
+    garden: null,
     playground: false,
     resetVersion: 0,
     hud: null,
@@ -69,18 +74,39 @@ function reduce(state: ControllerState, command: Command): ControllerState {
   switch (command.type) {
     case "start":
       if (state.playground || state.board.active) return state;
+      if (command.id === gardenId) {
+        const garden =
+          state.garden?.season === command.season ? state.garden : openGarden(command.season);
+        return { ...state, garden, board: { ...state.board, active: garden } };
+      }
       return command.id === giantPlaygroundId
         ? { ...state, playground: true, hud: null, touchInput: { x: 0, z: 0 } }
         : { ...state, board: reduceActivity(state.board, { type: "enter", id: command.id }) };
+    case "season": {
+      if (state.garden?.season === command.season) return state;
+      const garden = openGarden(command.season);
+      return {
+        ...state,
+        garden,
+        board:
+          state.board.active?.id === gardenId ? { ...state.board, active: garden } : state.board,
+      };
+    }
     case "close":
       return {
         ...initial(state.gameIdentity, state.board.progress),
         resetVersion: state.resetVersion,
+        garden: state.garden,
       };
-    case "board":
-      return state.playground
-        ? state
-        : { ...state, board: reduceActivity(state.board, command.action) };
+    case "board": {
+      if (state.playground) return state;
+      const board = reduceActivity(state.board, command.action);
+      return {
+        ...state,
+        board,
+        garden: board.active?.id === gardenId ? board.active : state.garden,
+      };
+    }
     case "reset-playground":
       return state.playground
         ? { ...state, resetVersion: state.resetVersion + 1, hud: null, touchInput: { x: 0, z: 0 } }
@@ -110,6 +136,7 @@ export interface UseWorldActivitiesArgs {
   readonly playable: boolean;
   readonly blocked: boolean;
   readonly layout?: GeneratedActivityLayout;
+  readonly season?: Season;
 }
 /** Local app controller; only completed optional puzzle IDs are persisted, never active session or ball pose. */
 export function useWorldActivities({
@@ -120,6 +147,7 @@ export function useWorldActivities({
   playable,
   blocked,
   layout,
+  season,
 }: UseWorldActivitiesArgs) {
   const [state, dispatch] = useReducer(reduce, undefined, () =>
     initial(gameIdentity, loadActivityProgress(gameIdentity)),
@@ -145,9 +173,18 @@ export function useWorldActivities({
     if (previous.identity === state.gameIdentity && previous.progress !== state.board.progress)
       setStorageError(!saveActivityProgress(state.gameIdentity, state.board.progress));
   }, [synchronized, state.gameIdentity, state.board.progress]);
+  useEffect(() => {
+    if (season) dispatch({ type: "season", season });
+  }, [season, state.gameIdentity]);
+  const gardenView = useMemo(
+    () =>
+      season ? (state.garden?.season === season ? state.garden : openGarden(season)) : undefined,
+    [season, state.garden],
+  );
   const composed = useMemo(
-    () => (worldView && scene ? composeActivityWorld(worldView, scene, vehicle, layout) : null),
-    [worldView, scene, vehicle, layout],
+    () =>
+      worldView && scene ? composeActivityWorld(worldView, scene, vehicle, layout, season) : null,
+    [worldView, scene, vehicle, layout, season],
   );
   const selected = state.playground ? giantPlaygroundId : (state.board.active?.id ?? null);
   const selectedTarget = selected
@@ -179,10 +216,10 @@ export function useWorldActivities({
       )
         return false;
       inputOwner.current = id;
-      dispatch({ type: "start", id });
+      dispatch({ type: "start", id, season: season ?? "spring" });
       return true;
     },
-    [allowed, activeId, composed],
+    [allowed, activeId, composed, season],
   );
   const tryStartNearest = useCallback(
     (position: Vector3Like, occupied: boolean) => {
@@ -213,6 +250,7 @@ export function useWorldActivities({
   const runtime: ActivityRuntimeProps | null = composed
     ? {
         world: composed.activities,
+        garden: gardenView,
         activeId,
         discoveryEnabled: allowed && !activeId,
         resetVersion: state.resetVersion,

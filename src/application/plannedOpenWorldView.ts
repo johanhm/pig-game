@@ -1,5 +1,8 @@
+import { scenicRailway } from "../domain/world/scenicRailway";
 import type {
   GameState,
+  RoadFleetId,
+  VehicleActorConfig,
   NavigationNode,
   SceneId,
   Vector3Like,
@@ -40,12 +43,17 @@ import {
 import type {
   OpenWorldRenderView,
   PlannedTerrainScenery,
+  ScenicRailway,
   WorldFootpath,
   WorldInteractionBinding,
   WorldRegionRenderData,
 } from "../domain/world/types";
 import { clampPositionToBounds, findNearestNodeId } from "../domain/navigation";
 import { infiniteOverworldBounds, buildInfiniteOverworldScene } from "../content/infiniteOverworld";
+import { roadFleet } from "../content/world/roadFleet";
+import { findVolvoExit, solveVolvoGround } from "../domain/world/volvoSurface";
+import { animalHomesPlacement } from "../content/world/animalHomes";
+import { chickenYardPlacement } from "../content/world/chickenYard";
 import { mountainStarterSiteTemplates } from "../content/world/mountainSiteTemplates";
 import { evidenceInteractionId, evidenceNavigationId } from "../content/world/placements";
 import { rocketBoardNodeId } from "../content/world/rocketAsset";
@@ -387,6 +395,12 @@ function treeScenery(
     }
   return trees;
 }
+const railwayCache = new WeakMap<StarterSitePlan, ScenicRailway | null>();
+function plannedRailway(plan: StarterSitePlan, bound: BoundTerrain): ScenicRailway | null {
+  if (!railwayCache.has(plan))
+    railwayCache.set(plan, scenicRailway(plan, bound.authority.surfaceHeight));
+  return railwayCache.get(plan) ?? null;
+}
 export interface GeneratedPlannedWorld extends PlannedWorldFacilities {
   readonly view: OpenWorldRenderView;
   readonly scene: WorldLevelConfig;
@@ -446,22 +460,87 @@ export function selectPlannedOpenWorldView(
       if (item.interactionType !== "travel" && item.interactionType !== "vehicle")
         append(item, region.id, region.legacySceneId);
   }
-  const car = state.worldVehicle
-    ? {
-        ...d.starterVolvo,
-        position: state.worldVehicle.position,
-        rotationY: state.worldVehicle.rotationY,
-      }
+  const savedPose = (id: RoadFleetId) =>
+    (state.worldVehicle?.vehicleId ?? "ow-volvo") === id
+      ? (state.worldVehicle ?? state.worldVehicles?.[id])
+      : state.worldVehicles?.[id];
+  const savedVolvo = savedPose("ow-volvo");
+  const car = savedVolvo
+    ? { ...d.starterVolvo, position: savedVolvo.position, rotationY: savedVolvo.rotationY }
     : d.starterVolvo;
-  addNavigationNode(navigation, { id: car.navigationNodeId, position: car.position, links: [] });
-  const carAnchor = state.worldVehicle
-    ? findNearestNodeId(
-        [...navigation.values()].filter((n) => n.id !== car.navigationNodeId),
-        car.position,
+  const cars: VehicleActorConfig[] = [car];
+  for (const { site, parking, physics, ...definition } of roadFleet) {
+    const planned = plannedSite(plan, site);
+    const saved = savedPose(definition.id as RoadFleetId);
+    // Dynamic optional actors reuse the existing graded road shoulder: no terrain
+    // template revision, footprint, or saved world identity is changed.
+    const candidates = parking.map((p) => ({
+      position: tuplePosition(localToSite(planned.record, positionTuple(p))),
+      yaw: planned.record.yaw,
+    }));
+    const spawn = candidates
+      .map((pose) =>
+        solveVolvoGround(
+          bound.authority.sampleBase,
+          pose,
+          pose.position.y,
+          [],
+          undefined,
+          definition.clearanceHeight,
+        ),
       )
-    : "ow-start";
-  if (carAnchor) linkNavigationNodes(navigation, car.navigationNodeId, carAnchor);
-  append({ ...d.carItem, position: car.position }, null, "overworld");
+      .find((pose) => pose !== null);
+    if (!spawn && !saved) continue;
+    const position = saved?.position ?? spawn!.position;
+    const rotationY = saved?.rotationY ?? spawn!.yaw;
+    cars.push({
+      ...definition,
+      position,
+      rotationY,
+      physics: { ...d.starterVolvo.physics, ...physics },
+      navigationNodeId: definition.id,
+      interactableId: definition.id + ".board",
+    });
+  }
+  for (const vehicle of cars) {
+    addNavigationNode(navigation, {
+      id: vehicle.navigationNodeId,
+      position:
+        vehicle.id === car.id
+          ? vehicle.position
+          : (findVolvoExit(
+              bound.authority.sampleBase,
+              { position: vehicle.position, yaw: vehicle.rotationY, pitch: 0, roll: 0 },
+              vehicle.exitOffset,
+            ) ?? vehicle.position),
+      links: [],
+    });
+    const anchor =
+      vehicle.id === car.id && !savedVolvo
+        ? "ow-start"
+        : findNearestNodeId(
+            [...navigation.values()].filter((n) => n.id !== vehicle.navigationNodeId),
+            vehicle.position,
+          );
+    if (anchor) linkNavigationNodes(navigation, vehicle.navigationNodeId, anchor);
+    append(
+      vehicle.id === car.id
+        ? { ...d.carItem, position: vehicle.position }
+        : {
+            id: vehicle.interactableId,
+            sceneId: "overworld",
+            interactionType: "vehicle",
+            label: vehicle.label,
+            prompt: "Kör " + vehicle.label,
+            description: "Hoppa in och utforska landsvägen.",
+            position: vehicle.position,
+            navigationNodeId: vehicle.navigationNodeId,
+            radius: 4.1,
+          },
+      null,
+      "overworld",
+    );
+  }
   const { rocketDock } = d.facilities;
   addNavigationNode(navigation, {
     id: rocketBoardNodeId,
@@ -614,7 +693,7 @@ export function selectPlannedOpenWorldView(
     navigationNodes,
     interactables,
     npcActors: d.semantic.regions.flatMap((r) => r.globalScene.npcActors),
-    vehicleActors: [car],
+    vehicleActors: cars,
     onkiActor: region?.worldOnkiActor,
   };
   const cellMap = new Map<string, PlannedTerrainScenery["roadCells"][number]>();
@@ -630,6 +709,7 @@ export function selectPlannedOpenWorldView(
     cellMap.set(key, cell);
   }
   const roads = [...road.values()];
+  const railway = plannedRailway(plan, bound);
   const view: OpenWorldRenderView = {
     worldScene,
     rocketDock,
@@ -639,11 +719,16 @@ export function selectPlannedOpenWorldView(
     reservedBounds: [...d.reserves, ...regionalReserves],
     placementReservedBounds: d.placementReserves,
     interactionBindings: bindings,
-    placements: plannedPlacementsForStage(plan, activeStageId),
+    placements: [
+      ...plannedPlacementsForStage(plan, activeStageId),
+      ...chickenYardPlacement(d.facilities.habitats),
+      ...animalHomesPlacement(d.facilities.habitats),
+    ],
     evidenceTargets: d.semantic.evidenceTargets,
     worldPosition: location.position,
     currentRegionId: location.regionId,
     plannedTerrain: {
+      scenicRailway: railway ?? undefined,
       hubOrigin: tuplePosition(d.semantic.hub.record.position),
       hubYaw: d.semantic.hub.record.yaw,
       roadCells: [...cellMap.values()],
@@ -651,7 +736,7 @@ export function selectPlannedOpenWorldView(
         plan,
         bound,
         location.position,
-        [...d.sceneryReserves, ...regionalReserves],
+        [...d.sceneryReserves, ...regionalReserves, ...(railway ? [railway.bounds] : [])],
         roads,
         read,
       ),

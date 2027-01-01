@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { VehicleActorConfig, VehicleEngineState, WorldBounds } from "../../domain/model";
+import { initialVolvoGearbox, volvoGearTelemetry } from "../../domain/volvoGear";
 import { clampPositionToBounds } from "../../domain/navigation";
 import { moveNumberTowards, toVectorLike } from "../shared/math";
 import type { VehicleActorState } from "../shared/vehicleState";
@@ -15,7 +16,7 @@ export interface VehicleControls {
 /** Advance the local actor state by one frame, without DOM, React or audio side effects. */
 export function stepVehicle(
   vehicleState: VehicleActorState,
-  vehicle: Pick<VehicleActorConfig, "physics">,
+  vehicle: Pick<VehicleActorConfig, "physics" | "engineProfile">,
   controls: VehicleControls,
   bounds: WorldBounds,
   elapsedSeconds: number,
@@ -40,7 +41,9 @@ export function stepVehicle(
   let lateralSpeed = vehicleState.velocity.dot(currentRight);
 
   if (accelerate > 0) {
-    forwardSpeed += vehicle.physics.acceleration * delta;
+    const gear = vehicleState.gearbox ?? initialVolvoGearbox;
+    const power = gear.automatic ? 1 : Math.max(0.52, 1 - (gear.gear - 1) * 0.12);
+    forwardSpeed += vehicle.physics.acceleration * power * delta;
   }
 
   if (brakeOrReverse > 0) {
@@ -168,11 +171,29 @@ export function stepVehicle(
     reverseLightTarget,
     Math.min(1, delta * 12),
   );
+  const actualSpeed = THREE.MathUtils.clamp(
+    Math.abs(vehicleState.speed) / vehicle.physics.maxForwardSpeed,
+    0,
+    1,
+  );
+  const throttleAmount =
+    accelerate > 0 ? 1 : brakeOrReverse > 0 && vehicleState.speed < -0.12 ? 0.62 : 0;
+  const telemetry = volvoGearTelemetry(
+    vehicleState.gearbox ?? initialVolvoGearbox,
+    actualSpeed,
+    throttleAmount,
+    reverseLightTarget > 0.2,
+    vehicle.engineProfile,
+  );
+  vehicleState.gearbox = telemetry.gearbox;
+  vehicleState.rpm = telemetry.rpm;
   return {
     active: true,
-    speedNormalized: speedRatio,
-    throttleAmount:
-      accelerate > 0 ? 1 : brakeOrReverse > 0 && vehicleState.speed < -0.12 ? 0.62 : 0,
+    engineProfile: vehicle.engineProfile,
+    gear: telemetry.gearbox.gear,
+    rpm: telemetry.rpm,
+    speedNormalized: actualSpeed,
+    throttleAmount,
     slipAmount: vehicleState.driftAmount,
     handbrake,
     reversing: reverseLightTarget > 0.2,

@@ -2,7 +2,13 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { GameShell, GameModal, type OverlayOwner } from "./GameShell";
-import { NewAdventureMenu, TitleMenu, parseWorldSeed } from "../menus/GameMenus";
+import {
+  NewAdventureMenu,
+  TitleMenu,
+  WardrobeMenu,
+  PauseMenu,
+  parseWorldSeed,
+} from "../menus/GameMenus";
 import { playerCharacters } from "../../content/gameContent";
 
 test("seed parser accepts exact nonzero uint32 and rejects ambiguous inputs", () => {
@@ -63,4 +69,88 @@ test("Escape opens and closes App-supplied overlay, while critical owner refuses
   fireEvent.click(screen.getByRole("button", { name: "Visa" }));
   fireEvent.keyDown(window, { key: "Escape" });
   expect(screen.getByRole("dialog", { name: "Hittad" })).toBeInTheDocument();
+});
+
+test("touch browser context menus are suppressed except for editable fields", () => {
+  const media = vi.spyOn(window, "matchMedia").mockImplementation(
+    (query) =>
+      ({
+        ...window.matchMedia.prototype,
+        matches: true,
+        media: query,
+      }) as MediaQueryList,
+  );
+  try {
+    render(
+      <GameShell screen="world" owner="none" onIntent={vi.fn()} hud={<button>Hoppa</button>}>
+        <input aria-label="Frö" />
+      </GameShell>,
+    );
+    // fireEvent returns false when the event is canceled.
+    expect(fireEvent.contextMenu(screen.getByRole("button", { name: "Hoppa" }))).toBe(false);
+    expect(fireEvent.contextMenu(screen.getByRole("textbox", { name: "Frö" }))).toBe(true);
+  } finally {
+    media.mockRestore();
+  }
+});
+
+test("wardrobe is reachable from pause and supports keyboard and touch selection", async () => {
+  const user = userEvent.setup(),
+    open = vi.fn(),
+    change = vi.fn();
+  const actions = {
+    onResume: vi.fn(),
+    onSettings: vi.fn(),
+    onControls: vi.fn(),
+    onSaveStatus: vi.fn(),
+    onReturn: vi.fn(),
+    saveStatus: "saved" as const,
+  };
+  const { rerender } = render(<PauseMenu {...actions} />);
+  expect(screen.queryByRole("button", { name: "Garderob" })).not.toBeInTheDocument();
+  rerender(<PauseMenu {...actions} onWardrobe={open} />);
+  await user.click(screen.getByRole("button", { name: "Garderob" }));
+  expect(open).toHaveBeenCalledOnce();
+  rerender(
+    <WardrobeMenu
+      characterId="jennie"
+      mode="auto"
+      outfit="work"
+      onChange={change}
+      onBack={vi.fn()}
+    />,
+  );
+  expect(screen.getByRole("button", { name: /Automatiskt/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  const pajamas = screen.getByRole("button", { name: /Pyjamas/ });
+  pajamas.focus();
+  await user.keyboard("{Enter}");
+  expect(change).toHaveBeenCalledWith("pajamas");
+  await user.click(screen.getByRole("button", { name: /Kökskläder/ }));
+  expect(change).toHaveBeenCalledWith("kitchen");
+  await user.click(screen.getByRole("button", { name: /Spakläder/ }));
+  expect(change).toHaveBeenCalledWith("spa");
+  rerender(
+    <WardrobeMenu
+      characterId="jennie"
+      mode="spa"
+      outfit="spa"
+      onChange={change}
+      onBack={vi.fn()}
+    />,
+  );
+  expect(screen.getByRole("button", { name: /Spakläder/ })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByText(/Just nu: Spakläder/)).toBeInTheDocument();
+  rerender(
+    <WardrobeMenu
+      characterId="johan"
+      mode="auto"
+      outfit="work"
+      onChange={change}
+      onBack={vi.fn()}
+    />,
+  );
+  expect(screen.queryByRole("button", { name: /Spakläder/ })).not.toBeInTheDocument();
 });

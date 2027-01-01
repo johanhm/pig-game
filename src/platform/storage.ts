@@ -1,3 +1,4 @@
+import { canChangeOutfit, normalizeWardrobeMode } from "../domain/wardrobe";
 import type { DetectiveStageId } from "../domain/detectiveState";
 import type { GameState, PlayerCharacterId, SaveData, SceneId, Vector3Like } from "../domain/model";
 
@@ -112,9 +113,13 @@ export function toSaveData(state: GameState): SaveData {
     gameIdentity: state.gameIdentity,
     worldPosition: state.worldPosition,
     worldVehicle: state.worldVehicle,
+    worldVehicles: state.worldVehicles,
     detective: state.detective,
     pendingStoryStageId: state.pendingStoryStageId,
     selectedCharacterId: state.selectedCharacterId,
+    wardrobeMode: canChangeOutfit(state.selectedCharacterId)
+      ? normalizeWardrobeMode(state.wardrobeMode, state.selectedCharacterId)
+      : "auto",
     unlockedCaseIds: state.unlockedCaseIds,
     solvedCaseIds: state.solvedCaseIds,
     cluesByCase: state.cluesByCase,
@@ -166,8 +171,18 @@ export function decodeSaveData(value: unknown): SaveData | null {
         isVector3Like(parsed.worldVehicle.position) &&
         Number.isFinite(parsed.worldVehicle.rotationY) &&
         typeof parsed.worldVehicle.occupied === "boolean"
-          ? parsed.worldVehicle
+          ? {
+              position: parsed.worldVehicle.position,
+              rotationY: parsed.worldVehicle.rotationY,
+              occupied: parsed.worldVehicle.occupied,
+              ...(parsed.worldVehicle.vehicleId === "ow-volvo-amazon" ||
+              parsed.worldVehicle.vehicleId === "ow-cadillac-eldorado" ||
+              parsed.worldVehicle.vehicleId === "ow-scania-v8"
+                ? { vehicleId: parsed.worldVehicle.vehicleId }
+                : {}),
+            }
           : null,
+      worldVehicles: parseParkedFleet(parsed.worldVehicles),
       detective:
         parsed.detective &&
         Array.isArray(parsed.detective.completedStageIds) &&
@@ -183,6 +198,9 @@ export function decodeSaveData(value: unknown): SaveData | null {
       selectedCharacterId: isPlayerCharacterId(parsed.selectedCharacterId)
         ? parsed.selectedCharacterId
         : null,
+      wardrobeMode: canChangeOutfit(parsed.selectedCharacterId)
+        ? normalizeWardrobeMode(parsed.wardrobeMode, parsed.selectedCharacterId)
+        : "auto",
       unlockedCaseIds: isStringArray(parsed.unlockedCaseIds) ? parsed.unlockedCaseIds : [],
       solvedCaseIds: isStringArray(parsed.solvedCaseIds) ? parsed.solvedCaseIds : [],
       cluesByCase: sanitizeRecord(parsed.cluesByCase),
@@ -242,4 +260,31 @@ export function loadSaveData(): SaveData | null {
   } catch {
     return null;
   }
+}
+
+function parseParkedFleet(value: unknown): SaveData["worldVehicles"] {
+  if (!value || typeof value !== "object") return undefined;
+  const fleet: NonNullable<SaveData["worldVehicles"]> = {};
+  for (const id of [
+    "ow-volvo",
+    "ow-volvo-amazon",
+    "ow-cadillac-eldorado",
+    "ow-scania-v8",
+  ] as const) {
+    const pose = (value as NonNullable<SaveData["worldVehicles"]>)[id];
+    if (
+      pose &&
+      isVector3Like(pose.position) &&
+      Number.isFinite(pose.rotationY) &&
+      typeof pose.occupied === "boolean"
+    ) {
+      fleet[id] = {
+        position: pose.position,
+        rotationY: pose.rotationY,
+        occupied: false,
+        ...(id === "ow-volvo" ? {} : { vehicleId: id }),
+      };
+    }
+  }
+  return fleet;
 }

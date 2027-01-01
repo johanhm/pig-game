@@ -7,12 +7,8 @@ permissions:
   contents: read
 jobs:
   verify:
-    permissions:
-      contents: read
-      pages: read
     runs-on: ubuntu-24.04
-    # Real V4 campaign, terrain, mining and native input journeys run at both production bases.
-    timeout-minutes: 60
+    timeout-minutes: 8
     defaults:
       run:
         working-directory: source
@@ -36,9 +32,9 @@ jobs:
           cache-dependency-path: source/package-lock.json
       - run: npm ci
       - run: npm audit --audit-level=high
-      # Always run every quality gate on the exact revision. The standalone
-      # build scripts still include typechecking; this orchestrator invokes
-      # Vite directly only after the complete TypeScript check has passed.
+      # Always run static and unit quality gates on the exact revision.
+      # Browser jobs build independently; deployment waits for this job and
+      # every browser job, including the complete TypeScript check.
       - run: npm run format:check
       - run: npm run lint
       - run: npm run check:architecture
@@ -48,37 +44,129 @@ jobs:
       - run: npm run assets:verify
       - run: npm run typecheck
       - run: npm run test:run
-      - run: npx playwright install --with-deps chromium
-      - name: Build root production artifact
-        run: ./node_modules/.bin/vite build --base / --emptyOutDir
-      #- name: Test root production artifact
-      #  run: npm run test:e2e
+  build:
+    # Build exactly once per public base. Every browser shard downloads the
+    # identical artifact, and Pages deployment consumes the same bytes.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: root
+            base: /
+          - target: pages
+            base: /pig-game/
+    permissions:
+      contents: read
+      pages: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: source
+    steps:
+      - name: Checkout exact event revision
+        working-directory: .
+        shell: bash
+        run: |
+          git clone --no-checkout --no-tags "https://github.com/${GITHUB_REPOSITORY}.git" source
+          git -C source fetch --no-tags origin "${GITHUB_REF}"
+          git -C source checkout --detach "${GITHUB_SHA}"
+          test "$(git -C source rev-parse HEAD)" = "${GITHUB_SHA}"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: source/package-lock.json
+      - run: npm ci
       - uses: actions/configure-pages@v5
-        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
-      # Base URLs are genuinely different production builds. Empty dist first;
-      # do not accidentally serve a root build for the Pages tests. The Pages
-      # artifact stays in dist from this build through the final upload.
-      - name: Build GitHub Pages production artifact
-        run: ./node_modules/.bin/vite build --base /pig-game/ --emptyOutDir
+        if: matrix.target == 'pages' && github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+      - name: Build exact production artifact
+        env:
+          BASE: ${{ matrix.base }}
+        run: ./node_modules/.bin/vite build --base "$BASE" --emptyOutDir
       - name: Stamp exact Pages release identity
+        if: matrix.target == 'pages'
         run: node scripts/verification/pages-smoke.mjs stamp --dist dist --sha "$GITHUB_SHA"
-      #- name: Test exact Pages artifact and verify it was not modified
-      #  shell: bash
-      #  run: |
-      #    test -f dist/index.html
-      #    test -z "$(find dist -type l -print -quit)"
-      #    find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > "${RUNNER_TEMP}/pig-game-pages-before.sha256"
-      #    test -s "${RUNNER_TEMP}/pig-game-pages-before.sha256"
-      #    ./node_modules/.bin/playwright test --config playwright.pages.config.ts
-      #    test -z "$(find dist -type l -print -quit)"
-      #    find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > "${RUNNER_TEMP}/pig-game-pages-after.sha256"
-      #    cmp "${RUNNER_TEMP}/pig-game-pages-before.sha256" "${RUNNER_TEMP}/pig-game-pages-after.sha256"
+      - name: Record exact artifact inventory
+        shell: bash
+        run: |
+          test -f dist/index.html
+          test -z "$(find dist -type l -print -quit)"
+          find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > production.sha256
+          test -s production.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: production-${{ matrix.target }}
+          path: |
+            source/dist
+            source/production.sha256
+          include-hidden-files: true
+          if-no-files-found: error
+      # Upload here, but do not deploy until the static job and every browser
+      # shard passed against this exact inventory.
       - uses: actions/upload-pages-artifact@v3
-        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        if: matrix.target == 'pages' && github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
         with:
           path: source/dist
+  browser:
+    needs: build
+    # The former serial suites took ~16 and ~15 minutes. Six shards per
+    # production base run concurrently, one worker per runner for software WebGL.
+    name: Browser (${{ matrix.target }}, ${{ matrix.shard }}/6)
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [root, pages]
+        shard: [1, 2, 3, 4, 5, 6]
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: source
+    steps:
+      - name: Checkout exact event revision
+        working-directory: .
+        shell: bash
+        run: |
+          git clone --no-checkout --no-tags "https://github.com/${GITHUB_REPOSITORY}.git" source
+          git -C source fetch --no-tags origin "${GITHUB_REF}"
+          git -C source checkout --detach "${GITHUB_SHA}"
+          test "$(git -C source rev-parse HEAD)" = "${GITHUB_SHA}"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: source/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - uses: actions/download-artifact@v4
+        with:
+          name: production-${{ matrix.target }}
+          path: source
+      - name: Test exact artifact shard and verify it was not modified
+        shell: bash
+        env:
+          PLAYWRIGHT_CONFIG: ${{ matrix.target == 'pages' && 'playwright.pages.config.ts' || 'playwright.config.ts' }}
+          SHARD: ${{ matrix.shard }}/6
+        run: |
+          test -f dist/index.html
+          test -z "$(find dist -type l -print -quit)"
+          find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > "${RUNNER_TEMP}/pig-game-before.sha256"
+          cmp production.sha256 "${RUNNER_TEMP}/pig-game-before.sha256"
+          ./node_modules/.bin/playwright test --config "$PLAYWRIGHT_CONFIG" --fully-parallel --workers=1 --shard="$SHARD"
+          test -z "$(find dist -type l -print -quit)"
+          find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > "${RUNNER_TEMP}/pig-game-after.sha256"
+          cmp production.sha256 "${RUNNER_TEMP}/pig-game-after.sha256"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-results-${{ matrix.target }}-${{ matrix.shard }}
+          path: source/test-results
+          if-no-files-found: ignore
   deploy:
-    needs: verify
+    needs: [verify, build, browser]
     outputs:
       page_url: ${{ steps.deployment.outputs.page_url }}
     if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'

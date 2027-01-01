@@ -2,6 +2,8 @@ export * from "./types";
 export * from "./drill";
 export {
   HAND_REACH,
+  handToolStatus,
+  playerSupportCell,
   applyHandTool,
   planTreeHarvest,
   type MiningTool,

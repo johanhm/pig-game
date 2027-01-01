@@ -15,6 +15,7 @@ export type OverlayOwner =
   | "none"
   | "pause"
   | "settings"
+  | "wardrobe"
   | "controls"
   | "saveStatus"
   | "notebook"
@@ -160,6 +161,15 @@ export function GameShell({
         data-large-text={largeText}
         data-contrast={highContrast}
         data-reduced-motion={reducedMotion}
+        onContextMenu={(event) => {
+          if (
+            !isTextEntry(event.target) &&
+            ((event.nativeEvent as PointerEvent).pointerType === "touch" ||
+              window.matchMedia?.("(pointer: coarse)").matches)
+          ) {
+            event.preventDefault();
+          }
+        }}
       >
         {world && (
           <div

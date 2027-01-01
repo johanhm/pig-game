@@ -9,7 +9,6 @@ import {
   recallTerrainAvatar,
   terrainCellFromFace,
   type AvatarStatus,
-  type TerrainReader,
 } from "../../domain/world/terrainCollision";
 import type { TerrainAuthority } from "../../domain/world/terrainAuthority";
 import type { TerrainDescriptor } from "../../domain/world/terrainDescriptor";
@@ -20,6 +19,8 @@ import {
   TerrainWorldRenderController,
   type TerrainVisualKnowledge,
 } from "./TerrainWorldLayer";
+import { aimedCell, validDigTarget, eye, TerrainAimCache } from "./terrainAiming";
+export { aimedCell, validDigTarget } from "./terrainAiming";
 import { terrainVisualAtmosphere } from "../scenery/terrain/terrainVisualAtmosphere";
 
 export interface TerrainDigIntent {
@@ -66,52 +67,6 @@ export interface TerrainExcavationSceneProps {
   readonly onStatus: (status: TerrainSceneStatus) => void;
 }
 const zeroInput = { x: 0, z: 0 };
-function eye(feet: CoordinateTuple): CoordinateTuple {
-  return [feet[0], feet[1] + 1.08, feet[2]];
-}
-function near(origin: CoordinateTuple, cell: CellCoord): boolean {
-  return (
-    Math.hypot(origin[0] - cell[0] - 0.5, origin[1] - cell[1] - 0.5, origin[2] - cell[2] - 0.5) <= 3
-  );
-}
-function validToolMaterial(material: TerrainMaterial, tool: MiningTool) {
-  return tool === "shovel"
-    ? material === TerrainMaterial.Grass || material === TerrainMaterial.Soil
-    : material === TerrainMaterial.Stone || material === TerrainMaterial.Gem;
-}
-export function aimedCell(
-  read: TerrainReader,
-  feet: CoordinateTuple,
-  heading: CoordinateTuple,
-  authority: TerrainAuthority,
-  protectedIds: ReadonlySet<string>,
-  tool: MiningTool,
-): CellCoord | null {
-  const origin = eye(feet);
-  for (const distance of [1.25, 1.75, 2.25]) {
-    const x = Math.floor(feet[0] + heading[0] * distance),
-      z = Math.floor(feet[2] + heading[2] * distance);
-    for (let y = Math.floor(feet[1]) + 1; y >= Math.floor(feet[1]) - 2; y--) {
-      const cell: CellCoord = [x, y, z],
-        material = read(cell);
-      if (
-        material === "outside" ||
-        material === "unready" ||
-        material === TerrainMaterial.Air ||
-        !validToolMaterial(material, tool)
-      )
-        continue;
-      if (
-        read([x, y + 1, z]) !== TerrainMaterial.Air ||
-        !near(origin, cell) ||
-        protectedIds.has(authority.claimId(cell))
-      )
-        continue;
-      return cell;
-    }
-  }
-  return null;
-}
 function keyboardInput(keys: ReadonlySet<string>) {
   return {
     x:
@@ -136,6 +91,7 @@ export function TerrainExcavationScene(props: TerrainExcavationSceneProps) {
     marker = useRef<Mesh>(null);
   const keys = useRef(new Set<string>()),
     heading = useRef<CoordinateTuple>(props.initialHeading ?? [0, 0, -1]);
+  const aimCache = useRef(new TerrainAimCache());
   const selected = useRef<CellCoord | null>(null),
     jump = useRef(false),
     dig = useRef(false),
@@ -271,18 +227,37 @@ export function TerrainExcavationScene(props: TerrainExcavationSceneProps) {
       actor.current.rotation.y = Math.atan2(heading.current[0], heading.current[2]);
     }
     let target = selected.current;
-    if (target && (!near(origin, target) || controller.read(target) === TerrainMaterial.Air))
-      target = null;
-    target =
-      target ??
-      aimedCell(
+    if (
+      target &&
+      !validDigTarget(
         controller.read,
         pose,
-        heading.current,
+        target,
         props.authority,
         props.protectedCellIds,
         props.tool,
-      );
+      )
+    ) {
+      selected.current = null;
+      target = null;
+    }
+    target = props.controlsPaused
+      ? aimCache.current.clear()
+      : (target ??
+        aimCache.current.get(
+          t,
+          props.tool,
+          () =>
+            aimedCell(
+              controller.read,
+              pose,
+              heading.current,
+              props.authority,
+              props.protectedCellIds,
+              props.tool,
+            ),
+          dig.current,
+        ));
     const targetValue = target ? controller.read(target) : null;
     const targetMaterial = typeof targetValue === "number" ? targetValue : null;
     if (marker.current) {
@@ -340,13 +315,23 @@ export function TerrainExcavationScene(props: TerrainExcavationSceneProps) {
       }
     }
   });
-  function select(event: ThreeEvent<PointerEvent>) {
+  function select(event: ThreeEvent<MouseEvent>) {
     if (props.controlsPaused || !event.face || !controller) return;
     event.stopPropagation();
     const point = event.point.toArray() as [number, number, number],
       normal = event.face.normal.toArray() as [number, number, number];
     const cell = terrainCellFromFace(point, normal);
-    if (cell && near(eye(avatar.current.feet), cell) && typeof controller.read(cell) === "number")
+    if (
+      cell &&
+      validDigTarget(
+        controller.read,
+        avatar.current.feet,
+        cell,
+        props.authority,
+        props.protectedCellIds,
+        props.tool,
+      )
+    )
       selected.current = cell;
   }
   return (
@@ -376,7 +361,7 @@ export function TerrainExcavationScene(props: TerrainExcavationSceneProps) {
         shadow-camera-top={atmosphere.sun.shadowHalfSpan}
         shadow-camera-bottom={-atmosphere.sun.shadowHalfSpan}
       />
-      {controller && <TerrainWorldLayer controller={controller} onPointerDown={select} />}
+      {controller && <TerrainWorldLayer controller={controller} onClick={select} />}
       <group ref={actor} position={[...props.initialFeet]}>
         <mesh position={[0, 0.68, 0]} castShadow>
           <capsuleGeometry args={[0.29, 0.48, 5, 10]} />

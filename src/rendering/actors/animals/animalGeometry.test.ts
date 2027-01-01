@@ -49,3 +49,26 @@ describe("original animal library", () => {
       }
     });
 });
+
+it("keeps the original hen's articulated pecking head inside the declared envelope", () => {
+  const descriptor = animalAssets.entries.find((asset) => asset.assetId === "actor.hen")!;
+  const bounds = new Box3(
+    new Vector3(...descriptor.localBounds.min),
+    new Vector3(...descriptor.localBounds.max),
+  );
+  for (const tier of ["high", "medium", "low"] as const) {
+    const rig = createAnimalGeometry("hen", tier);
+    const head = rig.find((node) => node.name === "head")!;
+    const vertices = head.geometry.getAttribute("position");
+    for (const angle of [-0.09, 0, 0.5, 1.05]) {
+      for (let index = 0; index < vertices.count; index++) {
+        const point = new Vector3()
+          .fromBufferAttribute(vertices, index)
+          .applyAxisAngle(new Vector3(1, 0, 0), angle)
+          .add(new Vector3(...head.pivot));
+        expect(bounds.containsPoint(point)).toBe(true);
+      }
+    }
+    rig.forEach((node) => node.geometry.dispose());
+  }
+});

@@ -6,3 +6,7 @@ test-results/
 package-lock.json
 docs/audits/overlay/
 public/portraits/
+# Upstream Firing Order sources must stay byte-for-byte identical for reproducibility.
+vendor/firing-order/firing-order.cpp
+vendor/firing-order/engines/
+vendor/firing-order/engines.inc

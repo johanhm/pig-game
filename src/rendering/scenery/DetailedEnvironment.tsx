@@ -1,3 +1,5 @@
+import { animalHomeKind, createAnimalHomeGeometry } from "./animalHomeGeometry";
+import { createChickenYardGeometry } from "./chickenYardGeometry";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import {
@@ -129,6 +131,7 @@ export function DetailedTulipBatch({ items }: { items: TulipInstance[] }) {
       <instancedMesh
         key={`foliage-${items.length}`}
         ref={foliageRef}
+        name="seasonal-garden-foliage"
         args={[foliage, undefined, items.length]}
         castShadow
         receiveShadow
@@ -138,6 +141,7 @@ export function DetailedTulipBatch({ items }: { items: TulipInstance[] }) {
       <instancedMesh
         key={`bloom-${items.length}`}
         ref={bloomRef}
+        name="seasonal-garden-bloom"
         args={[bloom, undefined, items.length]}
         castShadow
         receiveShadow
@@ -172,4 +176,26 @@ export function DetailedGroundSurface({
       <meshStandardMaterial vertexColors roughness={1} />
     </>
   );
+}
+
+export function DetailedChickenYardBody() {
+  const geometry = useGeometry(createChickenYardGeometry);
+  return (
+    <mesh geometry={geometry} castShadow receiveShadow>
+      <meshStandardMaterial vertexColors roughness={0.9} />
+    </mesh>
+  );
+}
+
+export function DetailedAnimalHomeBody({ assetId }: { assetId: string }) {
+  const geometry = useMemo(() => {
+    const kind = animalHomeKind(assetId);
+    return kind ? createAnimalHomeGeometry(kind) : null;
+  }, [assetId]);
+  useEffect(() => () => geometry?.dispose(), [geometry]);
+  return geometry ? (
+    <mesh geometry={geometry} castShadow receiveShadow>
+      <meshStandardMaterial vertexColors roughness={0.9} />
+    </mesh>
+  ) : null;
 }

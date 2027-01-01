@@ -139,8 +139,11 @@ test("fullscreen rejection truthfully keeps viewport and touch can start menu", 
   await page.screenshot({ path: info.outputPath("character-mobile.png") });
   await page.getByRole("button", { name: "Nästa" }).tap();
   await page.screenshot({ path: info.outputPath("seed-mobile.png") });
+  await expect(page.getByLabel("Världsfrö")).toHaveCSS("user-select", "text");
   await page.getByRole("button", { name: "Börja" }).tap();
   await expect(page.locator("canvas")).toBeVisible();
+  await expect(page.locator(".pig-shell")).toHaveCSS("user-select", "none");
+  await expect(page.locator("canvas")).toHaveCSS("touch-action", "none");
   await page.touchscreen.tap(195, 422);
   await expect(page.getByTestId("hits")).toHaveText("1");
   await page.getByRole("button", { name: "Paus" }).tap();

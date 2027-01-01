@@ -27,6 +27,11 @@ export interface MiningRuntimeTarget {
   readonly cell: CellCoord;
   readonly readyRevisions: Readonly<Record<string, number>>;
 }
+/** Read-only snapshot of nonterrain hand-tool obstacles and protected support. */
+export interface MiningHandTargetAccess {
+  blockedCell(cell: CellCoord): boolean;
+  protectedCell(cell: CellCoord): boolean;
+}
 export interface MiningRuntimePose {
   readonly position: MiningPosition;
   readonly heading: MiningPosition;
@@ -48,6 +53,8 @@ export interface MiningRuntimePort {
   /** Actual nonterrain collision only. Avatar/Volvo may wrap their movement
    * reader with this; never replace the raw terrain sampler/readiness. */
   walkBlockedCell(cell: CellCoord, excludeEntityId?: string): boolean;
+  /** Null means the authoritative terrain/ledger is unavailable or busy. */
+  handTargetAccess(ready: Readonly<Record<string, number>>): MiningHandTargetAccess | null;
   onFrame(frame: MiningRuntimeFrame): void;
   onBoard(): void;
   onTerrainTarget(target: MiningRuntimeTarget): boolean;

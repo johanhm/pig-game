@@ -86,3 +86,19 @@ describe("activity panel with real domain actions", () => {
     expect(screen.getByLabelText("Lösta pussel")).toHaveTextContent("0");
   });
 });
+
+test("garden cells work with native click and keyboard and announce real completion", async () => {
+  const user = userEvent.setup();
+  render(<Harness id="seasonal-garden" />);
+  for (let plot = 1; plot <= 4; plot++) {
+    const bed = screen.getByRole("button", { name: new RegExp(`Bädd ${plot} Så frön`) });
+    if (plot === 1) {
+      bed.focus();
+      await user.keyboard("{Enter}");
+    } else await user.click(bed);
+  }
+  expect(
+    within(screen.getByRole("region", { name: "Fyra odlingsbäddar" })).getByRole("status"),
+  ).toHaveTextContent("Alla fyra bäddar är sådda!");
+  expect(screen.getByLabelText("Lösta pussel")).toHaveTextContent("0");
+});

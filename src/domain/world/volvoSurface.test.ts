@@ -76,3 +76,10 @@ describe("actual Volvo terrain footprint", () => {
     expect(initial.position.y).toBe(8);
   });
 });
+
+it("blocks taller truck under low cabin clearance while allowing the original car", () => {
+  const read: TerrainReader = (cell) =>
+    cell[1] === 10 ? TerrainMaterial.Stone : ground(() => 8)(cell);
+  expect(solveVolvoGround(read, initial, 8)).not.toBeNull();
+  expect(solveVolvoGround(read, initial, 8, [], undefined, 2.85)).toBeNull();
+});

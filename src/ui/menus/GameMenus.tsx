@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import type { PlayerCharacter, PlayerCharacterId } from "../../domain/model";
+import type {
+  PlayerCharacter,
+  PlayerCharacterId,
+  PlayerOutfit,
+  WardrobeMode,
+} from "../../domain/model";
 import { CharacterArt } from "../GameArt";
 import { GameButton, GamePanel, GameWordmark, GameTitleBackdrop } from "../art";
 import { GameModal, FullscreenSetting } from "../shell/GameShell";
@@ -194,6 +199,7 @@ export const saveStatusText = (status: SaveStatus) =>
 export function PauseMenu({
   onResume,
   onSettings,
+  onWardrobe,
   onControls,
   onSaveStatus,
   onReturn,
@@ -201,6 +207,7 @@ export function PauseMenu({
 }: {
   onResume: () => void;
   onSettings: () => void;
+  onWardrobe?: () => void;
   onControls: () => void;
   onSaveStatus: () => void;
   onReturn: () => void;
@@ -221,6 +228,16 @@ export function PauseMenu({
         <GameButton icon="menu.settings" className="pig-button" type="button" onClick={onSettings}>
           Inställningar
         </GameButton>
+        {onWardrobe && (
+          <GameButton
+            icon="menu.settings"
+            className="pig-button"
+            type="button"
+            onClick={onWardrobe}
+          >
+            Garderob
+          </GameButton>
+        )}
         <GameButton icon="menu.controls" className="pig-button" type="button" onClick={onControls}>
           Kontroller
         </GameButton>
@@ -234,6 +251,53 @@ export function PauseMenu({
     </GameModal>
   );
 }
+export function WardrobeMenu({
+  characterId,
+  mode,
+  outfit,
+  onChange,
+  onBack,
+}: {
+  characterId: PlayerCharacterId | null;
+  mode: WardrobeMode;
+  outfit: PlayerOutfit;
+  onChange: (mode: WardrobeMode) => void;
+  onBack: () => void;
+}) {
+  const options: readonly (readonly [WardrobeMode, string, string])[] = [
+    ["auto", "Automatiskt", "Kläderna följer miljön och köksaktiviteten."],
+    ["work", "Arbetskläder", "Arbetsskjorta och arbetsbyxor"],
+    ["indoor", "Innekläder", "Bekväma kläder"],
+    ["kitchen", "Kökskläder", "Vitt och rött volangförkläde"],
+    ["pajamas", "Pyjamas", "Mörka mysplagg med julmönster"],
+    ...(characterId === "jennie"
+      ? [["spa", "Spakläder", "Ansiktsmask, gurkskivor och mysplagg"] as const]
+      : []),
+  ];
+  const currentLabel = options.find(([value]) => value === outfit)?.[1];
+  return (
+    <GameModal title="Garderob" onBack={onBack}>
+      <p>Just nu: {currentLabel}. Välj själv eller låt kläderna ändras automatiskt.</p>
+      <div className="pig-menu-buttons" role="group" aria-label="Klädval">
+        {options.map(([value, label, detail]) => (
+          <GameButton
+            type="button"
+            key={value}
+            className="pig-button"
+            aria-pressed={mode === value}
+            variant={mode === value ? "primary" : undefined}
+            onClick={() => onChange(value)}
+          >
+            {label}
+            <small>{detail}</small>
+          </GameButton>
+        ))}
+      </div>
+      <p>Valet sparas i det här äventyret. Du kan alltid återgå till automatiskt.</p>
+    </GameModal>
+  );
+}
+
 export interface DisplayPreferences {
   readonly largeText: boolean;
   readonly highContrast: boolean;
@@ -292,7 +356,9 @@ export interface ControlHelp {
   readonly action: string;
 }
 export const walkControls: readonly ControlHelp[] = [
-  { keys: "WASD / pilar", action: "Gå" },
+  { keys: "WASD / pilar / styrkors", action: "Gå" },
+  { keys: "Dra i spelvärlden / J och L", action: "Rotera kameran" },
+  { keys: "Dra uppåt eller nedåt / I och K", action: "Luta kameran" },
   { keys: "Mellanslag", action: "Hoppa" },
   { keys: "Skift", action: "Spring" },
   { keys: "E / Enter", action: "Interagera" },

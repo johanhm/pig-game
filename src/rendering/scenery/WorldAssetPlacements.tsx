@@ -10,7 +10,12 @@ import type {
   WorldFootpath,
 } from "../../domain/world/types";
 import { WorldHtmlLabel } from "../overlays/WorldHtmlLabel";
-import { DetailedAppleTreeBody, DetailedGreenhouseBody } from "./DetailedEnvironment";
+import {
+  DetailedAppleTreeBody,
+  DetailedGreenhouseBody,
+  DetailedChickenYardBody,
+  DetailedAnimalHomeBody,
+} from "./DetailedEnvironment";
 import { cloneAssetInstance, propSceneCache } from "./assetSceneCache";
 import {
   nativeYawCorrection,
@@ -89,9 +94,13 @@ function PropBody({ selection }: { selection: PlacementSelection }) {
 function AssetBody({ selection }: { selection: PlacementSelection }) {
   const { asset, lod, placement } = selection;
   if (lod.sourceKind === "glb") return <PropBody selection={selection} />;
+  if (asset.assetId.startsWith("building.animal-home-"))
+    return <DetailedAnimalHomeBody assetId={asset.assetId} />;
   switch (asset.assetId) {
     case "nature.apple-tree":
       return <DetailedAppleTreeBody seed={placementSeed(placement.entityId)} lod={lod.level} />;
+    case "building.chicken-yard":
+      return <DetailedChickenYardBody />;
     case "building.greenhouse":
       return <DetailedGreenhouseBody lod={lod.level} />;
     default:

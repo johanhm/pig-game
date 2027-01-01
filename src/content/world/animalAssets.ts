@@ -4,7 +4,7 @@ type AnimalSpec = readonly [
   label: string,
   range: readonly [min: CoordinateTuple, max: CoordinateTuple],
   triangles: readonly [number, number, number],
-  bird?: boolean,
+  bird?: boolean | "hen",
 ];
 // Generous geometry bounds include simple idle/walk limb excursions; rest geometry is tested against them.
 const specs: readonly AnimalSpec[] = [
@@ -146,6 +146,53 @@ const specs: readonly AnimalSpec[] = [
     ],
     [4056, 2000, 952],
   ],
+  [
+    "hen",
+    "Höna",
+    [
+      [-0.27, -0.05, -0.49],
+      [0.27, 0.91, 0.66],
+    ],
+    [4008, 1936, 892],
+    "hen",
+  ],
+  [
+    "rooster",
+    "Tupp",
+    [
+      [-0.3, -0.05, -0.81],
+      [0.3, 1.02, 0.78],
+    ],
+    [4344, 2096, 964],
+    "hen",
+  ],
+  [
+    "highland-cow",
+    "Highlandko",
+    [
+      [-1.0, -0.05, -1.2],
+      [1.0, 1.95, 1.3],
+    ],
+    [3996, 2184, 1196],
+  ],
+  [
+    "pig",
+    "Tamgris",
+    [
+      [-0.45, -0.05, -0.92],
+      [0.45, 1.05, 0.94],
+    ],
+    [3156, 1592, 784],
+  ],
+  [
+    "rabbit",
+    "Kanin",
+    [
+      [-0.25, -0.05, -0.4],
+      [0.25, 0.81, 0.41],
+    ],
+    [3000, 1456, 676],
+  ],
 ];
 const source = "src/rendering/actors/animals/animalGeometry.ts";
 export const animalAssets: AssetManifest = {
@@ -177,12 +224,15 @@ export const animalAssets: AssetManifest = {
       source,
       maxDistance: [18, 42, 90][i],
       triangleBudget: triangles[i],
-      maxDrawCalls: bird ? 5 : 6,
+      maxDrawCalls: bird === true ? 5 : 6,
     })),
     rig: {
-      nodes: bird
-        ? ["body", "wing-left", "leg-left", "wing-right", "leg-right"]
-        : ["body", "rear-left", "front-left", "rear-right", "front-right", "tail"],
+      nodes:
+        bird === "hen"
+          ? ["body", "head", "wing-left", "leg-left", "wing-right", "leg-right"]
+          : bird
+            ? ["body", "wing-left", "leg-left", "wing-right", "leg-right"]
+            : ["body", "rear-left", "front-left", "rear-right", "front-right", "tail"],
     },
   })),
 };

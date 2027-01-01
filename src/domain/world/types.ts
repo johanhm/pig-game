@@ -168,7 +168,21 @@ export interface WorldFootpath {
   readonly surface: "gravel" | "packed-earth";
 }
 
+/** Scenic only: never participates in the terrain identity or durable actor state. */
+export interface RailwayPoint {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly ground: number;
+  readonly supportY: number;
+}
+export interface ScenicRailway {
+  readonly points: readonly RailwayPoint[];
+  readonly center: Vector3Like;
+  readonly bounds: WorldBounds;
+}
 export interface PlannedTerrainScenery {
+  readonly scenicRailway?: ScenicRailway;
   readonly hubOrigin: Vector3Like;
   readonly hubYaw: number;
   readonly roadCells: readonly { readonly x: number; readonly z: number; readonly y: number }[];

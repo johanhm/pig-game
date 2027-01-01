@@ -318,5 +318,17 @@ export function rexAvatar(primary: string, secondary: string) {
         [0.025, 0.035, 0.065],
         [0, s * 0.14, s * 0.1],
       );
+  // Rear-facing camera makes mottled dorsal scutes a useful silhouette
+  // detail; they stay attached to the torso and are not extra joints.
+  for (let i = 0; i < 6; i++)
+    part(
+      g,
+      "dorsal_scale",
+      sphere(10, 6),
+      m.dark,
+      [0, 1.32 + i * 0.088, -0.65 + i * 0.058],
+      [0.09 - i * 0.004, 0.075, 0.032],
+      [-0.3, 0, 0],
+    );
   return batchModel(g);
 }

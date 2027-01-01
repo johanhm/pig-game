@@ -206,7 +206,7 @@ export function TulipField({
         <boxGeometry args={[width + 0.42, 0.12, depth + 0.42]} />
         <meshStandardMaterial color="#6c4c34" roughness={1} />
       </mesh>
-      <mesh position={[0, 0.08, 0]} receiveShadow>
+      <mesh name="seasonal-garden-bed" position={[0, 0.08, 0]} receiveShadow>
         <boxGeometry args={[width, 0.06, depth]} />
         <meshStandardMaterial color="#7b553a" roughness={1} />
       </mesh>
@@ -215,13 +215,25 @@ export function TulipField({
         <meshStandardMaterial color="#8a6546" roughness={1} />
       </mesh>
       {[-width / 2 + 0.38, width / 2 - 0.38].map((hedgeX) => (
-        <mesh key={hedgeX} position={[hedgeX, 0.16, 0]} castShadow receiveShadow>
+        <mesh
+          name="seasonal-garden-hedge"
+          key={hedgeX}
+          position={[hedgeX, 0.16, 0]}
+          castShadow
+          receiveShadow
+        >
           <boxGeometry args={[0.24, 0.22, depth - 0.1]} />
           <meshStandardMaterial color="#5d8a48" roughness={1} />
         </mesh>
       ))}
       {[-depth / 2 + 0.12, depth / 2 - 0.12].map((hedgeZ) => (
-        <mesh key={hedgeZ} position={[0, 0.16, hedgeZ]} castShadow receiveShadow>
+        <mesh
+          name="seasonal-garden-hedge"
+          key={hedgeZ}
+          position={[0, 0.16, hedgeZ]}
+          castShadow
+          receiveShadow
+        >
           <boxGeometry args={[width - 0.1, 0.22, 0.24]} />
           <meshStandardMaterial color="#628f4b" roughness={1} />
         </mesh>

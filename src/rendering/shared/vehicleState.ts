@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { Vector3Like, VehicleActorConfig, VehicleEngineState } from "../../domain/model";
+import { initialVolvoGearbox, type VolvoGearbox } from "../../domain/volvoGear";
 import { vec3 } from "./math";
 
 export interface VehicleActorState {
@@ -9,6 +10,8 @@ export interface VehicleActorState {
   terrainPitch?: number;
   terrainRoll?: number;
   speed: number;
+  gearbox?: VolvoGearbox;
+  rpm?: number;
   steerAngle: number;
   wheelSpin: number;
   bodyRoll: number;
@@ -33,6 +36,8 @@ export function createVehicleStateMap(vehicleActors: VehicleActorConfig[] | unde
         velocity: new THREE.Vector3(),
         rotationY: vehicle.rotationY,
         speed: 0,
+        gearbox: initialVolvoGearbox,
+        rpm: 900,
         steerAngle: 0,
         wheelSpin: 0,
         bodyRoll: 0,

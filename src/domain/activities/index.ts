@@ -1,8 +1,16 @@
+import type { Season } from "../season";
+import {
+  gardenId,
+  openGarden,
+  tendGarden,
+  type GardenPlotIndex,
+  type GardenSession,
+} from "./garden";
 /** Optional toys and everyday activities never gate story or navigation. */
 export const puzzleIds = ["toy-ball-target", "balance-scale", "toy-gate"] as const;
 export type PuzzleId = (typeof puzzleIds)[number];
 export type EverydayId = "fika" | "rest" | "squeaky-drawer";
-export type ActivityId = PuzzleId | EverydayId;
+export type ActivityId = PuzzleId | EverydayId | typeof gardenId;
 export type Direction = "up" | "down" | "left" | "right";
 export type QuarterTurn = 0 | 1 | 2 | 3;
 export type Weight = 1 | 2 | 3;
@@ -32,7 +40,8 @@ export interface EverydaySession {
   readonly id: EverydayId;
   readonly performed: boolean;
 }
-export type ActivitySession = BallSession | BalanceSession | GateSession | EverydaySession;
+export type ActivitySession =
+  BallSession | BalanceSession | GateSession | EverydaySession | GardenSession;
 export interface ActivityProgress {
   readonly schemaVersion: 1;
   readonly completed: readonly PuzzleId[];
@@ -43,7 +52,8 @@ export interface ActivityState {
   readonly active: ActivitySession | null;
 }
 export type ActivityAction =
-  | { readonly type: "enter"; readonly id: ActivityId }
+  | { readonly type: "enter"; readonly id: ActivityId; readonly season?: Season }
+  | { readonly type: "tend"; readonly id: typeof gardenId; readonly plot: GardenPlotIndex }
   | { readonly type: "leave"; readonly id: ActivityId }
   | { readonly type: "reset"; readonly id: ActivityId }
   | { readonly type: "perform"; readonly id: EverydayId }
@@ -73,7 +83,7 @@ const everydayIds: readonly EverydayId[] = ["fika", "rest", "squeaky-drawer"];
 export function isActivityId(value: unknown): value is ActivityId {
   return (
     typeof value === "string" &&
-    ([...puzzleIds, ...everydayIds] as readonly string[]).includes(value)
+    ([...puzzleIds, ...everydayIds, gardenId] as readonly string[]).includes(value)
   );
 }
 
@@ -105,8 +115,10 @@ export function createActivityState(
   return { progress, active: null };
 }
 
-function begin(id: ActivityId): ActivitySession {
+function begin(id: ActivityId, season: Season = "spring"): ActivitySession {
   switch (id) {
+    case gardenId:
+      return openGarden(season);
     case "toy-ball-target":
       return { id, ball: ballBoard.start, won: false };
     case "balance-scale":
@@ -179,15 +191,21 @@ function updateSession(state: ActivityState, active: ActivitySession): ActivityS
 export function reduceActivity(state: ActivityState, action: ActivityAction): ActivityState {
   if (action.type === "enter") {
     return state.active === null && isActivityId(action.id)
-      ? { ...state, active: begin(action.id) }
+      ? { ...state, active: begin(action.id, action.season) }
       : state;
   }
   const active = state.active;
   // Stale inputs from another toy cannot affect the current board.
   if (!active || active.id !== action.id) return state;
   if (action.type === "leave") return { ...state, active: null };
-  if (action.type === "reset") return { ...state, active: begin(active.id) };
+  if (action.type === "reset")
+    return {
+      ...state,
+      active: begin(active.id, active.id === gardenId ? active.season : undefined),
+    };
   switch (action.type) {
+    case "tend":
+      return active.id === gardenId ? { ...state, active: tendGarden(active, action.plot) } : state;
     case "perform":
       return "performed" in active
         ? { ...state, active: { ...active, performed: !active.performed } }

@@ -7,7 +7,7 @@ const H = Math.PI / 2;
 /** Original one-mesh village activity stations. The real existing bench owns rest visuals. */
 export function activityStationGeometry(id: WorldActivityId) {
   const b = new ToyBuilder();
-  if (id === "rest" || id === "giant-collection-ball") return null;
+  if (id === "rest" || id === "giant-collection-ball" || id === "seasonal-garden") return null;
   const table = () => {
     b.box([1.25, 0.12, 0.87], wood, [0, 0.78, 0]);
     for (const x of [-0.49, 0.49])

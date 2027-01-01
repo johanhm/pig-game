@@ -23,6 +23,9 @@ function feather(parent: T.Group, name: string, mat: ModelMaterial, points: Vec3
 export function henAvatar(primary: string, secondary: string) {
   const g = new T.Group();
   g.name = "HenRig";
+  // This sculpt's anatomy is authored facing +X. World actors face +Z;
+  // rotate the rigid rig rather than changing the animation joint axes.
+  g.rotation.y = -Math.PI / 2;
   const m = palette(primary, secondary, "hen");
   // Egg-shaped but coherent bird anatomy: tapered rump, fuller breast and neck.
   part(
@@ -289,6 +292,21 @@ export function henAvatar(primary: string, secondary: string) {
       ),
       m.red,
     );
+  }
+  // Contrasting hackle feathers visually bridge breast and neck.
+  for (const sign of [-1, 1]) {
+    for (let i = 0; i < 3; i++)
+      feather(
+        g,
+        "neck_hackle",
+        i % 2 ? m.accent : m.cream,
+        [
+          [0.35 + i * 0.04, 1.38 + i * 0.035, sign * 0.18],
+          [0.23 + i * 0.04, 1.25, sign * 0.236],
+          [0.15 + i * 0.04, 1.14, sign * 0.27],
+        ],
+        0.048,
+      );
   }
   const tail = joint(g, "tail", [-0.48, 1.2, 0]);
   for (let i = 0; i < 7; i++) {

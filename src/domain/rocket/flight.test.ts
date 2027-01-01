@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { advanceRocket, boardRocket, rocketExit, type RocketFlight } from "./flight";
+import {
+  advanceRocket,
+  boardRocket,
+  rocketExit,
+  FLIGHT_RADIUS,
+  rocketSceneryCell,
+  type RocketFlight,
+} from "./flight";
 const dock = {
   entityId: "rocket.playground",
   position: { x: 4, y: 0, z: 9 },
@@ -13,6 +20,11 @@ function tick(flight: RocketFlight, count: number, horizontal = 0, vertical = 0)
   return state;
 }
 describe("fictional arcade rocket", () => {
+  it("uses a stable scenery cell across flight ticks and handles negative world coordinates", () => {
+    expect(rocketSceneryCell({ x: 0.1, y: 30, z: -0.1 })).toEqual({ x: 8, z: -8 });
+    expect(rocketSceneryCell({ x: 15.9, y: 100, z: -15.9 })).toEqual({ x: 8, z: -8 });
+    expect(rocketSceneryCell({ x: 16, y: 30, z: -16.01 })).toEqual({ x: 24, z: -24 });
+  });
   it("only boards at a finite nearby dock", () => {
     expect(boardRocket(dock, { x: 200, y: 0, z: 9 })).toBeNull();
     expect(boardRocket(dock, { x: NaN, y: 0, z: 9 })).toBeNull();
@@ -42,6 +54,28 @@ describe("fictional arcade rocket", () => {
     expect(long.orbitAngle).toBeLessThan(Math.PI * 2);
     expect(long.orbitHeight).toBe(1);
     expect(long.turn).toBe(1);
+  });
+  it("moves through the dock's own coordinates, remains within the neighborhood, and returns without low horizontal travel", () => {
+    const initial = boardRocket(dock, dock.position, dock.position.y + 30)!;
+    const flying = tick(advanceRocket(initial, { type: "launch" }), 41);
+    expect(flying.position.y).toBeCloseTo(dock.position.y + 30);
+    expect(
+      Math.hypot(flying.position.x - dock.position.x, flying.position.z - dock.position.z),
+    ).toBeLessThan(2);
+    let moving = tick(flying, 200);
+    expect(
+      Math.hypot(moving.position.x - dock.position.x, moving.position.z - dock.position.z),
+    ).toBeCloseTo(FLIGHT_RADIUS);
+    moving = tick(moving, 20, 1, -1);
+    expect(moving.position.x).not.toEqual(flying.position.x);
+    const returning = tick(advanceRocket(moving, { type: "return" }), 15);
+    expect(returning.position.y).toBeCloseTo(moving.position.y);
+    const overDock = tick(returning, 10);
+    expect(overDock.position.x).toBeCloseTo(dock.position.x);
+    expect(overDock.position.z).toBeCloseTo(dock.position.z);
+    const landed = tick(overDock, 20);
+    expect(landed.position).toEqual(dock.position);
+    expect(rocketExit(landed)).toEqual(dock.exitPosition);
   });
   it("returns safely to the same exit and can be launched again", () => {
     const space = tick(advanceRocket(start(), { type: "launch" }), 41, 1, 1);

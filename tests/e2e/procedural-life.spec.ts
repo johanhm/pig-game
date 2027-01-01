@@ -1,3 +1,9 @@
+import {
+  farmhouseForTarget,
+  farmhouseLocal,
+  farmhouseWorld,
+  farmhouseZone,
+} from "../../src/domain/world/farmhouse";
 import { expect, test, type Page, type Locator } from "@playwright/test";
 import {
   createNewComposedTerrain,
@@ -153,30 +159,53 @@ test("actual generated rocket launches, steers and lands at the same dock with u
   await expect(page.getByText(/^Enter\/E: Stig ombord på Stjärnbärsraketen$/i)).toBeVisible({
     timeout: 30_000,
   });
+  // A held ground key is released while flight owns keyboard input.
+  await page.keyboard.down("w");
   await page.keyboard.press("e");
-  await expect(page.getByRole("heading", { name: "Redo för rymdäventyr!" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Redo för flygäventyr!" })).toBeVisible();
+  await page.keyboard.up("w");
   await assertSameCanvas(canvas);
   await page.getByRole("button", { name: "Starta!" }).click();
-  await expect(page.getByRole("heading", { name: "Runt vår lilla planet" })).toBeVisible({
+  await expect(page.getByRole("heading", { name: "Ovanför gården" })).toBeVisible({
     timeout: 45_000,
   });
   await expect(page.getByRole("button", { name: "Stig ur" })).toHaveCount(0);
+  const position = async () =>
+    JSON.parse(
+      (await page
+        .getByRole("region", { name: "Stjärnbärsraketen" })
+        .getAttribute("data-world-flight-position"))!,
+    ) as { x: number; y: number; z: number };
+  await expect
+    .poll(async () =>
+      Math.hypot((await position()).x - dock.position.x, (await position()).z - dock.position.z),
+    )
+    .toBeGreaterThan(1);
+  expect((await position()).y).toBeGreaterThan(dock.position.y + 10);
+  const inFlight = await snapshot(page);
+  await assertSameCanvas(canvas);
   await pressUntil(page, "ArrowRight", () =>
     expect(page.getByText(/^Riktning: [1-9]/)).toBeVisible(),
   );
-  await pressUntil(page, "ArrowUp", () => expect(page.getByText(/^Rymdhöjd: [1-9]/)).toBeVisible());
+  await pressUntil(page, "ArrowUp", () => expect(page.getByText(/^Höjd: [1-9]/)).toBeVisible());
   await page.screenshot({ path: "test-results/v4-life-rocket.png" });
+  const stillFlying = await snapshot(page);
+  expect(stillFlying.story.worldPosition).toEqual(inFlight.story.worldPosition);
+  expect(stillFlying.map).toEqual(inFlight.map);
   await page.getByRole("button", { name: "Åk hem" }).click();
   await expect(page.getByRole("heading", { name: "Tryggt tillbaka" })).toBeVisible({
     timeout: 45_000,
   });
   await page.getByRole("button", { name: "Stig ur" }).click();
-  await expect(page.getByRole("heading", { name: "Redo för rymdäventyr!" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Redo för flygäventyr!" })).toHaveCount(0);
   await expect(page.getByText(/^Enter\/E: Stig ombord på Stjärnbärsraketen$/i)).toBeVisible();
   await expect
     .poll(async () => distance((await snapshot(page)).story.worldPosition!, dock.exitPosition))
     .toBeLessThan(0.5);
+  // Observe several walking persistence ticks: stale input must not walk off the dock.
+  await page.waitForTimeout(650);
   const after = await snapshot(page);
+  expect(distance(after.story.worldPosition!, dock.exitPosition)).toBeLessThan(0.5);
   expect(after.story.worldVehicle).toEqual(before.story.worldVehicle);
   expect(after.story.detective).toEqual(before.story.detective);
   expect(after.story.checkpoint.activeSceneId).toBe("overworld");
@@ -430,4 +459,69 @@ test.describe("generated mobile natural activity", () => {
     ).toBe(true);
     expect(errors).toEqual([]);
   });
+});
+
+test("walk into the real village farmhouse, switch automatic outfits and retain a manual wardrobe choice", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const { initial, bound, facilities } = await newGame(page);
+  const house = farmhouseForTarget(
+    facilities.activities.targets.find((target) => target.id === "squeaky-drawer"),
+  )!;
+  expect(house).toBeDefined();
+  const outside = farmhouseWorld(house, { x: 0, y: 0, z: 1.75 });
+  await distantWalkingCheckpoint(page, outside, bound);
+  const shell = page.locator(".world-canvas-shell");
+  await expect(shell).toHaveAttribute("data-farmhouse-ready", "true", { timeout: 45000 });
+  await expect(shell).toHaveAttribute("data-player-outfit", "work");
+  const dir = farmhouseWorld(house, { x: 0, y: 0, z: -1 });
+  const dx = dir.x - house.origin.x,
+    dz = dir.z - house.origin.z;
+  const forward = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? "d" : "a") : dz > 0 ? "s" : "w";
+  const backward = { w: "s", s: "w", a: "d", d: "a" }[forward];
+  const moveUntil = async (key: string, zone: "indoor" | "kitchen" | undefined) => {
+    for (let i = 0; i < 32; i++) {
+      await page.keyboard.down(key);
+      await page.waitForTimeout(100);
+      await page.keyboard.up(key);
+      await page.waitForTimeout(250);
+      const p = (await snapshot(page)).story.worldPosition!;
+      if (farmhouseZone(house, p) === zone) return p;
+    }
+    throw Error(
+      "Did not reach " +
+        (zone ?? "exterior") +
+        "; local " +
+        JSON.stringify(farmhouseLocal(house, (await snapshot(page)).story.worldPosition!)),
+    );
+  };
+  const entry = await moveUntil(forward, "indoor");
+  expect(farmhouseZone(house, entry)).toBe("indoor");
+  await expect(shell).toHaveAttribute("data-player-outfit", /^(indoor|pajamas)$/);
+  await page.screenshot({ path: "test-results/v4-farmhouse-lounge.png" });
+  const kitchen = await moveUntil(forward, "kitchen");
+  expect(farmhouseZone(house, kitchen)).toBe("kitchen");
+  await expect(shell).toHaveAttribute("data-player-outfit", "kitchen");
+  await page.screenshot({ path: "test-results/v4-farmhouse-kitchen.png" });
+  await moveUntil(backward, undefined);
+  await expect(shell).toHaveAttribute("data-player-outfit", "work");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Garderob" }).click();
+  await page.getByRole("button", { name: /Pyjamas/ }).click();
+  await expect(page.getByRole("button", { name: /Pyjamas/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect.poll(async () => (await snapshot(page)).story.wardrobeMode).toBe("pajamas");
+  await page.reload();
+  await page.getByRole("button", { name: /^Fortsätt/ }).click();
+  await ready(page);
+  await expect(shell).toHaveAttribute("data-player-outfit", "pajamas");
+  const final = await snapshot(page);
+  expect(final.link).toEqual(initial.link);
+  expect(final.story.detective).toEqual(initial.story.detective);
+  expect(errors).toEqual([]);
 });

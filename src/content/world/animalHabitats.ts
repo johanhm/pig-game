@@ -20,7 +20,10 @@ function pasture(
  * system. The original farm fences and crime scenes are reserved intact. These
  * are flat-land ecological areas, not new physical fences or water geometry.
  * The application validates against the actual loaded road/prop layout. */
-export const starterAnimalHabitats: readonly AnimalHabitat[] = [
+// These exact groups were included in the released V4 terrain digest. Retain
+// them only as that identity's authored baseline; runtime animal populations
+// may expand without changing the saved terrain or resource-claim namespace.
+export const v4TerrainAnimalHabitats: readonly AnimalHabitat[] = [
   pasture(
     "sol.east-pasture",
     "pasture",
@@ -125,3 +128,26 @@ export const starterAnimalHabitats: readonly AnimalHabitat[] = [
     ],
   ),
 ];
+
+const additionalFarmGroups: Readonly<Record<string, AnimalHabitat["groups"]>> = {
+  "sol.east-pasture": [{ species: "highland-cow", count: 3 }],
+  "sol.west-pasture": [
+    { species: "pig", count: 5 },
+    { species: "rabbit", count: 4 },
+  ],
+  "kva.south-fowl": [
+    { species: "hen", count: 4 },
+    { species: "pig", count: 3 },
+  ],
+  "gra.east-grazing": [{ species: "highland-cow", count: 2 }],
+  "gra.south-grazing": [
+    { species: "hen", count: 3 },
+    { species: "rabbit", count: 3 },
+  ],
+};
+export const starterAnimalHabitats: readonly AnimalHabitat[] = v4TerrainAnimalHabitats.map(
+  (habitat) => ({
+    ...habitat,
+    groups: [...habitat.groups, ...(additionalFarmGroups[habitat.id] ?? [])],
+  }),
+);

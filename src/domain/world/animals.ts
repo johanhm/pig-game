@@ -22,6 +22,11 @@ export const animalSpecies = [
   "squirrel",
   "magpie",
   "wild-boar",
+  "hen",
+  "rooster",
+  "highland-cow",
+  "pig",
+  "rabbit",
 ] as const;
 export type AnimalSpecies = (typeof animalSpecies)[number];
 export type AnimalHabitatKind = "pasture" | "farmyard" | "meadow" | "woodland" | "wetland";
@@ -60,6 +65,23 @@ export const animalSpeciesSpecs: Readonly<Record<AnimalSpecies, AnimalSpeciesSpe
   moose: { radius: 2, walkSpeed: 0.85, yieldSpeed: 1.55, alertDistance: 5.5, wanderRadius: 6 },
   squirrel: { radius: 0.65, walkSpeed: 0.85, yieldSpeed: 1.9, alertDistance: 3.6, wanderRadius: 4 },
   magpie: { radius: 0.5, walkSpeed: 0.5, yieldSpeed: 1.4, alertDistance: 3.2, wanderRadius: 4 },
+  "highland-cow": {
+    radius: 1.75,
+    walkSpeed: 0.59,
+    yieldSpeed: 1.1,
+    alertDistance: 1.6,
+    wanderRadius: 4.5,
+  },
+  rabbit: { radius: 0.56, walkSpeed: 0.63, yieldSpeed: 1.4, alertDistance: 1.8, wanderRadius: 3 },
+  pig: { radius: 1.1, walkSpeed: 0.72, yieldSpeed: 1.3, alertDistance: 1.8, wanderRadius: 4 },
+  rooster: {
+    radius: 0.91,
+    walkSpeed: 0.62,
+    yieldSpeed: 1.2,
+    alertDistance: 1.7,
+    wanderRadius: 2.8,
+  },
+  hen: { radius: 0.72, walkSpeed: 0.56, yieldSpeed: 1.15, alertDistance: 1.8, wanderRadius: 3 },
   "wild-boar": {
     radius: 1.25,
     walkSpeed: 0.95,

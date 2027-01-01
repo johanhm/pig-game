@@ -162,3 +162,18 @@ describe("Natural optional activity locations in canonical open world", () => {
     expect(input.z).toBeCloseTo(1);
   });
 });
+
+it("adds seasonal garden to reachable layout without modifying reservations or story bindings", () => {
+  const base = selectOpenWorldView(defaultGameState, start);
+  const usual = composeActivityWorld(base, base.worldScene, null);
+  const result = composeActivityWorld(base, base.worldScene, null, undefined, "spring");
+  const garden = result.activities.targets.find((t) => t.id === "seasonal-garden")!;
+  expect(garden.label).toBe("Vårsådd");
+  expect(result.activities.targets.length).toBe(usual.activities.targets.length + 1);
+  expect(result.worldView.placementReservedBounds).toEqual(usual.worldView.placementReservedBounds);
+  expect(result.scene.interactables).toBe(usual.scene.interactables);
+  expect(reachableNavigationIds(result.scene.navigationNodes, "ow-start").has(garden.nodeId)).toBe(
+    true,
+  );
+  expect(canStartWorldActivity(result.activities, garden.id, garden.approach)).toBe(true);
+});

@@ -1,3 +1,4 @@
+import { gardenComplete, gardenPlots, gardenSteps } from "../../domain/activities/garden";
 import type { KeyboardEvent } from "react";
 import {
   ballBoard,
@@ -22,6 +23,7 @@ export interface ActivityPanelProps {
     readonly action?: string;
     readonly performed?: string;
     readonly success?: string;
+    readonly steps?: readonly string[];
   };
   readonly onAction: (action: ActivityAction) => void;
 }
@@ -194,6 +196,47 @@ export function ActivityPanel({ view, onAction }: ActivityPanelProps) {
             ))}
           </div>
         </>
+      )}
+      {session.id === "seasonal-garden" && (
+        <section className="activity-garden" aria-label="Fyra odlingsbäddar">
+          <div className="activity-garden-plots">
+            {gardenPlots.map((plot) => {
+              const stage = session.plots[plot]!;
+              const done = stage === gardenSteps(session.season);
+              return (
+                <GameButton
+                  key={plot}
+                  type="button"
+                  className={`garden-plot garden-${session.season}`}
+                  disabled={done}
+                  onClick={() => onAction({ type: "tend", id: session.id, plot })}
+                >
+                  <span aria-hidden="true">
+                    {done
+                      ? "✓"
+                      : session.season === "spring"
+                        ? "🌱"
+                        : session.season === "summer"
+                          ? stage === 0
+                            ? "💧"
+                            : "🥕"
+                          : session.season === "autumn"
+                            ? stage === 0
+                              ? "🍎"
+                              : "🍂"
+                            : "❄️"}
+                  </span>
+                  <strong>Bädd {plot + 1}</strong> {done ? "Klar" : view.steps?.[stage]}
+                </GameButton>
+              );
+            })}
+          </div>
+          <p role="status">
+            {gardenComplete(session)
+              ? view.success
+              : `Färdiga bäddar: ${session.plots.filter((stage) => stage === gardenSteps(session.season)).length} av 4`}
+          </p>
+        </section>
       )}
       {"performed" in session && (
         <div className="activity-everyday">

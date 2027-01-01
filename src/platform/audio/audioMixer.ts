@@ -10,12 +10,17 @@ const MAX_VOICES = 12;
 const EFFECT_MIN_INTERVAL: Partial<Record<EffectId, number>> = {
   click: 0.06,
   talk: 0.22,
+  talkSunny: 0.4,
+  talkSoft: 0.4,
+  talkLow: 0.4,
   pigRustle: 0.3,
   pigReveal: 0.55,
   footstepGrass: 0.18,
   footstepGravel: 0.18,
   footstepWood: 0.18,
   reverseBeep: 0.3,
+  trainChuff: 0.22,
+  trainWhistle: 12,
   brakeSkid: 0.28,
   clueFound: 0.15,
   trackFound: 0.15,
@@ -118,7 +123,17 @@ export class AudioMixer {
     const source = this.context.createBufferSource();
     source.buffer = this.bufferFor(effect, variant);
     const trim = this.context.createGain();
-    trim.gain.value = FOOTSTEPS.has(effect) ? 0.56 : effect === "reverseBeep" ? 0.75 : 1;
+    trim.gain.value = FOOTSTEPS.has(effect)
+      ? 0.56
+      : effect.startsWith("animal")
+        ? 0.65
+        : effect === "reverseBeep"
+          ? 0.75
+          : effect === "trainChuff"
+            ? 0.58
+            : effect === "trainWhistle"
+              ? 0.44
+              : 1;
     source.connect(trim);
     trim.connect(this.effects);
     const voice = { source, trim, started: now, id: effect };

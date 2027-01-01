@@ -7,7 +7,7 @@ import {
   villageActivityTargets,
   villagePlayground,
 } from "../activities/worldLocations";
-import { starterAnimalHabitats } from "./animalHabitats";
+import { starterAnimalHabitats, v4TerrainAnimalHabitats } from "./animalHabitats";
 import { farmVehicleReservation, farmVehicleSite } from "./farmVehicleSite";
 import { rocketDock, rocketDockYaw } from "./rocketAsset";
 import { starterSiteTemplates } from "./siteTemplates";
@@ -25,14 +25,15 @@ const habitatRoles: Readonly<Record<string, StarterFacilityRole>> = {
  * is east of the hub regardless of whether a caller still uses the older flat
  * catalogue; this is pinned here as actual new-world content, not a relocation
  * after terrain generation. */
-export const mountainAnimalHabitats: readonly AnimalHabitat[] = starterAnimalHabitats.map((h) =>
-  h.id === "hub.north-meadow"
-    ? {
-        ...h,
-        bounds: { minX: 4, maxX: 22, minZ: -22, maxZ: -4 },
-      }
-    : h,
-);
+function mountainHabitats(habitats: readonly AnimalHabitat[]): readonly AnimalHabitat[] {
+  return habitats.map((h) =>
+    h.id === "hub.north-meadow" ? { ...h, bounds: { minX: 4, maxX: 22, minZ: -22, maxZ: -4 } } : h,
+  );
+}
+export const mountainAnimalHabitats = mountainHabitats(starterAnimalHabitats);
+/** V4 fingerprint input is frozen to the released site topology and original populations.
+ * Runtime animal additions do not alter graded footprints or invalidate old resource claims. */
+const v4MountainTerrainHabitats = mountainHabitats(v4TerrainAnimalHabitats);
 export function habitatSiteRole(habitat: AnimalHabitat): StarterFacilityRole {
   const role = habitatRoles[habitat.id.split(".")[0]];
   if (!role) throw Error(`Unknown habitat owner ${habitat.id}`);
@@ -83,7 +84,7 @@ export const mountainStarterSiteTemplates: readonly SiteTemplate[] = starterSite
         : role === "solglantan"
           ? [legacyLocalBounds(template, farmVehicleReservation), ...tractorPads]
           : [];
-    const habitats = mountainAnimalHabitats.filter((h) => habitatSiteRole(h) === role);
+    const habitats = v4MountainTerrainHabitats.filter((h) => habitatSiteRole(h) === role);
     const localFootprints = [
       ...template.localFootprints,
       ...facilities,

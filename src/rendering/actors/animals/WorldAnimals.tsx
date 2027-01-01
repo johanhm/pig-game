@@ -1,3 +1,5 @@
+import { nearbyAnimalCall } from "./animalCalls";
+import type { AnimalSpecies } from "../../../domain/world/animals";
 import { memo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Group } from "three";
@@ -46,12 +48,16 @@ export function WorldAnimals({
   getAvoidances,
   onPopulation,
   onPositions,
+  onCall,
+  callsPaused,
 }: {
   plan: AnimalPopulationPlan;
   getFocus: () => Vector3Like;
   getAvoidances: () => readonly AnimalAvoidance[];
   onPopulation?: (count: number, walking: number) => void;
   onPositions?: (views: readonly AnimalRenderView[]) => void;
+  onCall?: (species: AnimalSpecies) => void;
+  callsPaused?: () => boolean;
 }) {
   const simulation = useRef<ReturnType<typeof createAnimalPopulation> | null>(null);
   if (!simulation.current)
@@ -63,6 +69,8 @@ export function WorldAnimals({
     new Map(views.map((view) => [view.id, view.lod])),
   );
   const accumulator = useRef(0);
+  const callCooldown = useRef(2);
+  const lastSpecies = useRef<AnimalSpecies | null>(null);
   useFrame((_state, delta) => {
     accumulator.current += Math.min(0.5, Math.max(0, delta));
     if (accumulator.current < ANIMAL_STEP_SECONDS) return;
@@ -79,6 +87,17 @@ export function WorldAnimals({
     lods.current = new Map(nextViews.map((view) => [view.id, view.lod]));
     setViews(nextViews);
     onPositions?.(nextViews);
+    if (onCall && !callsPaused?.()) {
+      callCooldown.current -= ANIMAL_STEP_SECONDS;
+      if (callCooldown.current <= 0) {
+        const species = nearbyAnimalCall(nextViews, focus, lastSpecies.current);
+        if (species) {
+          onCall(species);
+          lastSpecies.current = species;
+          callCooldown.current = 6;
+        } else callCooldown.current = 1;
+      }
+    }
     onPopulation?.(nextViews.length, nextViews.filter((view) => view.walking).length);
   });
   return (

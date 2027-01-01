@@ -1,3 +1,7 @@
+import { farmhouseForTarget, farmhouseReady, farmhouseZone } from "../domain/world/farmhouse";
+import type { DayPhase } from "../domain/season";
+import type { Season } from "../domain/season";
+import { rocketSound } from "../domain/rocket/flightSound";
 import { MiningDriveHud } from "../ui/mining/MiningDriveHud";
 import { useMiningWorld } from "./useMiningWorld";
 import type { MiningRuntimeMode } from "../domain/world/miningRuntimePort";
@@ -13,6 +17,7 @@ import {
   NewAdventureMenu,
   PauseMenu,
   SettingsMenu,
+  WardrobeMenu,
   ControlsMenu,
   SaveStatusMenu,
   ConfirmationMenu,
@@ -46,9 +51,12 @@ import {
   boardRocket,
   advanceRocket,
   rocketExit,
+  FLIGHT_RADIUS,
+  rocketSceneryCell,
   type RocketFlight,
   type RocketAction,
 } from "../domain/rocket/flight";
+import { resolvePlayerOutfit } from "../domain/wardrobe";
 import type { Vector3Like } from "../domain/model";
 import { RocketControls, RocketInstruments, useRocketInput } from "../ui/RocketControls";
 import "../ui/rocket.css";
@@ -87,6 +95,7 @@ import {
   type ReactNode,
 } from "react";
 import { usePropManifest } from "../platform/usePropManifest";
+import { dialogueCue, animalCue } from "../platform/audio/vocalEffects";
 import { useGameAudio } from "../platform/audio/useGameAudio";
 import { isOverlayDebugSourceHidden, parseOverlayDebugParams } from "../rendering/overlayDebug";
 import { FinaleScreen } from "../ui/screens/FinaleScreen";
@@ -111,6 +120,7 @@ function getSoundtrack(screen: string): SoundtrackMood {
 }
 
 export default function App() {
+  const [season, setSeason] = useState<Season>("spring");
   const {
     state,
     dispatch,
@@ -127,7 +137,7 @@ export default function App() {
     retrySave,
   } = useGame();
   const [menu, setMenu] = useState<
-    "none" | "pause" | "settings" | "controls" | "saveStatus" | "replace" | "return"
+    "none" | "pause" | "settings" | "wardrobe" | "controls" | "saveStatus" | "replace" | "return"
   >("none");
   const [newAdventure, setNewAdventure] = useState(false);
   const [display, setDisplay] = useState(loadDisplayPreferences);
@@ -141,12 +151,28 @@ export default function App() {
     setContextLabel(label);
     setContextAlternatives(alternatives);
   }, []);
+  const [dayPhase, setDayPhase] = useState<DayPhase>("morning");
   const [webGlAvailable, setWebGlAvailable] = useState(true);
   const worldControls = useRef<WorldControlBridge | null>(null);
   const installControls = useCallback((controls: WorldControlBridge | null) => {
     worldControls.current = controls;
   }, []);
   const rootPaused = menu !== "none";
+  const [rocketFlight, setRocketFlight] = useState<RocketFlight | null>(null);
+  const rocketActive = !!rocketFlight;
+  const flightCell = rocketFlight ? rocketSceneryCell(rocketFlight.position) : null;
+  const flightCellX = flightCell?.x;
+  const flightCellZ = flightCell?.z;
+  // Planning is local to the aircraft's ground cell; never persist its pose as
+  // a walking discovery or use the airborne altitude for ground interaction.
+  const flightFocus = useMemo(() => {
+    if (!runtime || flightCellX === undefined || flightCellZ === undefined) return null;
+    return {
+      x: flightCellX,
+      y: runtime.world.authority.surfaceHeight(flightCellX, flightCellZ),
+      z: flightCellZ,
+    };
+  }, [runtime, flightCellX, flightCellZ]);
 
   const [miningFocus, setMiningFocus] = useState<Vector3Like | null>(null);
   const [miningModeHint, setMiningModeHint] = useState<MiningRuntimeMode>("none");
@@ -158,9 +184,9 @@ export default function App() {
       state,
       runtime?.world,
       terrainRead ?? undefined,
-      miningFocus ?? undefined,
+      flightFocus ?? miningFocus ?? undefined,
     );
-  }, [state, runtime, terrainRead, terrainRevision, miningFocus]);
+  }, [state, runtime, terrainRead, terrainRevision, miningFocus, flightFocus]);
   const propManifest = usePropManifest(state.screen !== "landing");
   const assets = useMemo(
     () => [...availableEnvironmentAssets, ...availableFarmVehicleAssets, ...propManifest.assets],
@@ -185,14 +211,15 @@ export default function App() {
     isLastReveal,
   } = view;
   const worldMap = useWorldMap({
-    world: generated,
+    // The map stays on its last accepted ground pose during flight.
+    world: rocketActive ? null : generated,
     worldKey: runtime ? worldMapKey(runtime.link.worldId, runtime.link.identity) : null,
     state,
     checkpoint: mapCheckpoint,
     updateCheckpoint: updateMapCheckpoint,
   });
   const farmSite = generated?.farmVehicle.site ?? availableFarmVehicleSite;
-  const focus = animalPopulationPlanFocus(miningFocus ?? state.worldPosition);
+  const focus = animalPopulationPlanFocus(flightFocus ?? miningFocus ?? state.worldPosition);
   const animalPlan = useMemo(
     () =>
       propManifest.assets.length
@@ -221,10 +248,8 @@ export default function App() {
       runtime,
     ],
   );
-  const [rocketFlight, setRocketFlight] = useState<RocketFlight | null>(null);
   const rocketInput = useRocketInput(rootPaused ? null : (rocketFlight?.phase ?? null));
   const rocketRead = useRef(rocketInput.read);
-  const rocketActive = !!rocketFlight;
   useEffect(() => {
     if (!rocketActive || rootPaused) return;
     let last = performance.now();
@@ -254,6 +279,13 @@ export default function App() {
     signalInteraction,
     setVehicleEngineState,
   } = useGameAudio(state.audioEnabled, soundtrack);
+  const hadRocketSound = useRef(false);
+  useEffect(() => {
+    if (rocketFlight || hadRocketSound.current) {
+      setVehicleEngineState(rocketSound(rocketFlight, rootPaused));
+      hadRocketSound.current = !!rocketFlight;
+    }
+  }, [rocketFlight, rootPaused, setVehicleEngineState]);
   const previousEvidence = useRef(state.detective.evidenceIds);
   useEffect(() => {
     const cue = evidenceDiscoveryCue(previousEvidence.current, state.detective.evidenceIds);
@@ -341,6 +373,7 @@ export default function App() {
     vehicle: state.worldVehicle,
     playable: ordinaryWorld && !farmRecoveryPending,
     layout: generated?.activities,
+    season,
     blocked:
       rootPaused ||
       mapOpen ||
@@ -352,6 +385,25 @@ export default function App() {
       farmOccupied ||
       miningModeHint !== "none",
   });
+  const farmhouseCandidate = farmhouseForTarget(
+    activities.runtime?.world.targets.find((target) => target.id === "squeaky-drawer"),
+  );
+  const farmhouse = farmhouseReady(farmhouseCandidate, terrainRead)
+    ? farmhouseCandidate
+    : undefined;
+  const room = farmhouseZone(
+    farmhouse,
+    state.worldPosition,
+    Boolean(state.worldVehicle?.occupied || farmOccupied || rocketActive),
+  );
+  const outfit = resolvePlayerOutfit(
+    state.selectedCharacterId,
+    state.wardrobeMode,
+    state.screen,
+    activities.runtime?.activeId,
+    dayPhase === "evening" || dayPhase === "night",
+    room,
+  );
   const miningExternallyPaused =
     rootPaused ||
     mapOpen ||
@@ -474,7 +526,10 @@ export default function App() {
     }
   }, [setVehicleEngineState, state.screen]);
 
-  function runAction(action: Parameters<typeof dispatch>[0], effect?: SoundEffect) {
+  function runAction(
+    action: Parameters<typeof dispatch>[0],
+    effect?: SoundEffect | ReturnType<typeof dialogueCue>,
+  ) {
     if (effect) {
       playEffect(effect);
     } else {
@@ -486,6 +541,7 @@ export default function App() {
   }
 
   function handleRestart() {
+    setRocketFlight(null);
     signalInteraction();
     returnToTitle();
   }
@@ -566,9 +622,28 @@ export default function App() {
         (state.screen !== "farm" && state.screen !== "overworld")
       )
         return;
-      if (runtime && (!terrainRead || !readyStandingSurface(terrainRead, dock.dock.position)))
+      if (
+        runtime &&
+        (!terrainRead ||
+          !readyStandingSurface(terrainRead, dock.dock.position) ||
+          !readyStandingSurface(terrainRead, dock.dock.exitPosition))
+      )
         return;
-      const flight = boardRocket(dock.dock, position);
+      // Conservatively clear the neighborhood's terrain before allowing horizontal flight.
+      let clearance = dock.dock.position.y + 24;
+      const authority = terrain.port?.authority;
+      if (authority) {
+        for (let x = -FLIGHT_RADIUS; x <= FLIGHT_RADIUS; x += 8)
+          for (let z = -FLIGHT_RADIUS; z <= FLIGHT_RADIUS; z += 8)
+            clearance = Math.max(
+              clearance,
+              authority.surfaceHeight(
+                Math.floor(dock.dock.position.x + x),
+                Math.floor(dock.dock.position.z + z),
+              ) + 24,
+            );
+      }
+      const flight = boardRocket(dock.dock, position, clearance);
       if (flight) {
         dispatch({ type: "moveInWorld", position });
         setRocketFlight(flight);
@@ -578,7 +653,9 @@ export default function App() {
     }
     const command = resolveWorldInteraction(state, view, interactable);
     if (command) {
-      playPassiveEffect(command.effect);
+      playPassiveEffect(
+        command.effect === "talk" ? dialogueCue(interactable.npcId) : command.effect,
+      );
       dispatch(command.action);
     }
   }
@@ -796,7 +873,7 @@ export default function App() {
                 npcId: state.lastDialogue.npcId,
                 interviewId,
               },
-              "talk",
+              dialogueCue(state.lastDialogue.npcId),
             );
         }}
       />
@@ -847,6 +924,7 @@ export default function App() {
       overlay = (
         <PauseMenu
           onResume={() => setMenu("none")}
+          onWardrobe={outfit ? () => setMenu("wardrobe") : undefined}
           onSettings={() => setMenu("settings")}
           onControls={() => setMenu("controls")}
           saveStatus={saveStatus}
@@ -858,6 +936,16 @@ export default function App() {
               handleRestart();
             }
           }}
+        />
+      );
+    if (menu === "wardrobe" && outfit)
+      overlay = (
+        <WardrobeMenu
+          characterId={state.selectedCharacterId}
+          mode={state.wardrobeMode}
+          outfit={outfit}
+          onChange={(mode) => dispatch({ type: "setWardrobeMode", mode })}
+          onBack={goBack}
         />
       );
     if (menu === "settings")
@@ -879,11 +967,14 @@ export default function App() {
           onBack={goBack}
           controls={[
             { keys: "WASD / pilar", action: "Gå eller kör" },
+            { keys: "Dra med mus eller finger / I J K L", action: "Rotera kameran när du går" },
             { keys: "Mellanslag", action: "Hoppa" },
             { keys: "E / Enter", action: "Interagera eller använd verktyg" },
             { keys: "F", action: "Förstoringsglas" },
             { keys: "R", action: "Tillbaka till säker plats" },
             { keys: "Skift", action: "Handbroms i Volvon" },
+            { keys: "X / Z", action: "Växla upp / ned i Volvon" },
+            { keys: "G", action: "Automatväxling i Volvon" },
             { keys: "Esc", action: "Paus / tillbaka" },
           ]}
         />
@@ -991,6 +1082,7 @@ export default function App() {
     avatarConfig &&
     playerPosition ? (
       <WorldViewport
+        onSeasonChange={setSeason}
         terrain={terrainPort}
         miningPort={mining.port}
         miningInputPaused={miningExternallyPaused}
@@ -1004,6 +1096,7 @@ export default function App() {
         scene={activities.scene}
         worldView={renderedWorld ?? activities.worldView}
         activityRuntime={activities.runtime}
+        farmhouse={farmhouse}
         tryStartNearestActivity={activities.tryStartNearest}
         isWorldControlsPaused={() => inputPaused.current()}
         farmVehicle={{
@@ -1036,11 +1129,19 @@ export default function App() {
               <RocketControls
                 phase={rocketFlight.phase}
                 input={rocketInput}
+                exitReady={
+                  !runtime ||
+                  (!!terrainRead &&
+                    readyStandingSurface(terrainRead, rocketFlight.dock.exitPosition))
+                }
                 onLaunch={() => sendRocket({ type: "launch" })}
                 onReturn={() => sendRocket({ type: "return" })}
                 onExit={() => {
                   const position = rocketExit(rocketFlight);
-                  if (position) {
+                  if (
+                    position &&
+                    (!runtime || (terrainRead && readyStandingSurface(terrainRead, position)))
+                  ) {
                     dispatch({ type: "moveInWorld", position });
                     setRocketFlight(null);
                     playEffect("travel");
@@ -1049,6 +1150,14 @@ export default function App() {
               />
             </>
           ) : null
+        }
+        atmospherePaused={
+          rootPaused ||
+          mapOpen ||
+          inventoryOpen ||
+          conversationOpen ||
+          notebookOpen ||
+          !!storyReveal
         }
         controlsPaused={
           rootPaused ||
@@ -1063,6 +1172,13 @@ export default function App() {
           mining.mode !== "none"
         }
         onUserGesture={signalInteraction}
+        onDayPhaseChange={setDayPhase}
+        onTrafficPassBy={() => playPassiveEffect("trafficPassBy")}
+        onTrainSound={playPassiveEffect}
+        onAnimalCall={(species) => {
+          const cue = animalCue(species);
+          if (cue) playPassiveEffect(cue);
+        }}
         onFootstep={(surface) =>
           playPassiveEffect(surface === "grass" ? "footstepGrass" : "footstepGravel")
         }
@@ -1071,7 +1187,7 @@ export default function App() {
           dispatch({ type: "moveInWorld", position, vehicle })
         }
         character={character}
-        avatarConfig={avatarConfig}
+        avatarConfig={outfit ? { ...avatarConfig, outfit } : avatarConfig}
         activeCase={activeCase}
         clueIds={activeProgress.clueIds}
         talkedNpcIds={activeProgress.talkedNpcIds}
@@ -1195,8 +1311,19 @@ export default function App() {
             !!state.worldVehicle?.occupied)
         }
       >
-        {terrain.status.ready ? mining.notice || terrain.message : "Laddar terräng…"} · Fynd:{" "}
-        {terrain.claims}
+        {terrain.status.ready ? (
+          <>
+            {mining.notice || terrain.message}
+            {terrain.tool && mining.mode === "none"
+              ? terrain.toolReady
+                ? " · Gul ruta: Gräv (E) eller tryck på marken."
+                : " · Gå närmare grävbar " + (terrain.tool === "shovel" ? "jord." : "sten.")
+              : ""}
+          </>
+        ) : (
+          "Laddar terräng…"
+        )}{" "}
+        · Fynd: {terrain.claims}
       </p>
       {saveError && <p role="alert">{saveError}</p>}
       {farmStorageError && <p>Traktorn kunde inte sparas.</p>}

@@ -14,6 +14,17 @@ export default tseslint.config(
       "test-results/**",
     ],
   },
+  {
+    files: ["public/assets/audio/volvo-engine-worklet.js"],
+    languageOptions: {
+      globals: {
+        AudioWorkletProcessor: "readonly",
+        sampleRate: "readonly",
+        registerProcessor: "readonly",
+        WebAssembly: "readonly",
+      },
+    },
+  },
   { linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: "error" } },
   js.configs.recommended,
   { rules: { "no-eval": "error", "no-implied-eval": "error", "no-new-func": "error" } },

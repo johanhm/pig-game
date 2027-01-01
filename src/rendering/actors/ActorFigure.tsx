@@ -1,3 +1,4 @@
+import type { PlayerOutfit } from "../../domain/model";
 import { useEffect, useMemo, useRef } from "react";
 import { createAvatarModel, getAvatarVisualStyle } from "./models/avatarModels";
 import { disposeModel, requireJoint } from "./models/geometry";
@@ -16,6 +17,7 @@ export function ActorFigure({
   foreheadStar = false,
   scale = 1,
   pose = "default",
+  outfit,
 }: {
   primaryColor: string;
   characterId?: string;
@@ -28,12 +30,14 @@ export function ActorFigure({
   foreheadStar?: boolean;
   scale?: number;
   pose?: "default" | "hug";
+  outfit?: PlayerOutfit;
 }) {
   const groupRef = useRef<THREE.Group>(null);
   const model = useMemo(
     () =>
       createAvatarModel(avatarStyle, primaryColor, secondaryColor, {
         ...getAvatarVisualStyle(characterId),
+        ...(outfit ? { outfit } : {}),
         ...(hairStyle === "hamnaLong"
           ? { hair: "long" }
           : hairStyle === "sweptLong"
@@ -42,7 +46,16 @@ export function ActorFigure({
         ...(eyeStyle === "rainbow" ? { rainbow: true } : {}),
         ...(foreheadStar ? { star: true } : {}),
       }),
-    [avatarStyle, primaryColor, secondaryColor, characterId, hairStyle, eyeStyle, foreheadStar],
+    [
+      avatarStyle,
+      primaryColor,
+      secondaryColor,
+      characterId,
+      hairStyle,
+      eyeStyle,
+      foreheadStar,
+      outfit,
+    ],
   );
   useEffect(() => () => disposeModel(model), [model]);
   const headRef = { current: requireJoint(model, "head") };

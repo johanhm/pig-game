@@ -168,6 +168,83 @@ describe("Original procedural models", () => {
   });
 });
 
+describe("Playable character orientation and rear silhouette", () => {
+  it("faces every playable animal along the world's positive Z direction", () => {
+    for (const kind of ["hen", "unicorn", "trex"] as const) {
+      const model = createAvatarModel(kind, "#f2dfda", "#f7a9bc");
+      model.updateMatrixWorld(true);
+      const head = requireJoint(model, "head").getWorldPosition(new THREE.Vector3());
+      const tail = requireJoint(model, "tail").getWorldPosition(new THREE.Vector3());
+      expect(head.z).toBeGreaterThan(tail.z);
+      disposeModel(model);
+    }
+  });
+  it("keeps the two named explorers' lively appearance and distinct sculpted hair", () => {
+    const [johan, jennie] = variants;
+    for (const [name, primary, secondary, style] of [johan, jennie]) {
+      const model = createAvatarModel("human", primary, secondary, style);
+      const mats = getModelMaterials(model);
+      expect(style.lively).toBe(true);
+      expect(style.hat).toBe("none");
+
+      expect(mats.find((mat) => mat.name === "iris")?.color.getHexString()).toBe(
+        name === "Johan" ? "79b6dc" : "639dcc",
+      );
+      expect(mats.find((mat) => mat.name === "hair")?.color.getHexString()).toBe(
+        name === "Johan" ? "aa784f" : "76503a",
+      );
+      if (name === "Johan") {
+        expect(style.shortBeard).toBe(true);
+        expect(style.hair).toBe("quiff");
+      } else {
+        expect(style.wavyHair).toBe(true);
+        expect(mats.some((mat) => mat.name === "hairHighlight")).toBe(true);
+      }
+      disposeModel(model);
+    }
+  });
+  it("provides work, indoor and ruffled kitchen outfits with the same animation joints", () => {
+    for (const [, primary, secondary, style] of variants.slice(0, 2)) {
+      const work = createAvatarModel("human", primary, secondary, { ...style, outfit: "work" });
+      for (const outfit of ["indoor", "kitchen", "pajamas"] as const) {
+        const model = createAvatarModel("human", primary, secondary, { ...style, outfit });
+        checkGeometry(model, 28, 14000);
+        for (const j of ["head", "leftArm", "rightArm", "leftLeg", "rightLeg"])
+          expect(requireJoint(model, j).position.toArray()).toEqual(
+            requireJoint(work, j).position.toArray(),
+          );
+        if (outfit === "kitchen")
+          expect(getModelMaterials(model).some((m) => m.color.getHexString() === "c94d48")).toBe(
+            true,
+          );
+        expect(new THREE.Box3().setFromObject(model).max.y).toBeCloseTo(
+          new THREE.Box3().setFromObject(work).max.y,
+        );
+        disposeModel(model);
+      }
+      disposeModel(work);
+    }
+  });
+  it("adds readable rear gear to all three human explorers without changing head or feet pivots", () => {
+    for (const [name, primary, secondary, style] of variants.slice(0, 3)) {
+      const base = createAvatarModel("human", primary, secondary, {
+        ...style,
+        wardrobe: undefined,
+      });
+      const equipped = createAvatarModel("human", primary, secondary, style);
+      const find = (model: THREE.Group) => new THREE.Box3().setFromObject(model);
+      expect(find(equipped).min.z, name).toBeLessThan(-0.4);
+      expect(find(equipped).min.y).toBeCloseTo(find(base).min.y);
+      for (const joint of ["head", "leftArm", "rightArm", "leftLeg", "rightLeg"])
+        expect(requireJoint(equipped, joint).position.toArray()).toEqual(
+          requireJoint(base, joint).position.toArray(),
+        );
+      disposeModel(base);
+      disposeModel(equipped);
+    }
+  });
+});
+
 describe("Character surface detail", () => {
   it("uses deterministic shared, immutable micro-relief without external texture loading", () => {
     const first = createAvatarModel("human", "#ab6442", "#302941");
@@ -226,4 +303,44 @@ describe("Character surface detail", () => {
     }
     expect(signatures.size).toBeGreaterThanOrEqual(14);
   });
+});
+
+it("keeps Jennie's clean chin softly lit and adds a distinct bounded spa outfit", () => {
+  const [, primary, secondary, style] = variants[1]!;
+  const normal = createAvatarModel("human", primary, secondary, style);
+  const spa = createAvatarModel("human", primary, secondary, { ...style, outfit: "spa" });
+  const johan = createAvatarModel("human", variants[0]![1], variants[0]![2], variants[0]![3]);
+  const getFace = (model: THREE.Group) =>
+    model.getObjectByName("cozy_head") as THREE.Mesh<
+      THREE.BufferGeometry,
+      THREE.MeshStandardMaterial
+    >;
+  const face = getFace(normal),
+    spaFace = getFace(spa),
+    beard = getFace(johan);
+  expect(face.receiveShadow).toBe(false);
+  expect(face.material.emissiveIntensity).toBeCloseTo(0.12);
+  expect(beard.receiveShadow).toBe(true);
+  expect(beard.material.emissive.getHex()).toBe(0);
+  const pos = face.geometry.getAttribute("position"),
+    tint = face.geometry.getAttribute("color");
+  const skin = new THREE.Color(style.skinColor);
+  for (let i = 0; i < pos.count; i++) {
+    if (pos.getY(i) < -0.18 && pos.getZ(i) > 0.06) {
+      expect(tint.getX(i)).toBeGreaterThanOrEqual(skin.r * 0.99);
+      expect(tint.getY(i)).toBeGreaterThanOrEqual(skin.g * 0.99);
+      expect(tint.getZ(i)).toBeGreaterThanOrEqual(skin.b * 0.99);
+    }
+  }
+  const spaMats = getModelMaterials(spa);
+  for (const name of ["spaCucumberRind", "spaCucumberFlesh", "spaCucumberSeed"]) {
+    expect(spaMats.some((m) => m.name === name)).toBe(true);
+    expect(getModelMaterials(normal).some((m) => m.name === name)).toBe(false);
+  }
+  expect(Array.from(spaFace.geometry.getAttribute("color").array)).not.toEqual(
+    Array.from(tint.array),
+  );
+  checkGeometry(spa, 32, 14000);
+  expect(requireJoint(spa, "head").position).toEqual(requireJoint(normal, "head").position);
+  for (const model of [normal, spa, johan]) disposeModel(model);
 });

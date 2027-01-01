@@ -1,10 +1,9 @@
 import { FallbackWorldActivities } from "./runtime/FallbackWorldActivities";
 import type { WorldViewportProps } from "./shared/viewportTypes";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { parseOverlayDebugParams } from "./overlayDebug";
 import { FallbackSceneView } from "./runtime/FallbackSceneView";
 import { Canvas } from "@react-three/fiber";
-import { RocketFlightScene } from "./runtime/RocketFlightView";
 import { SceneRenderer } from "./runtime/SceneRenderer";
 
 function supportsWebGL() {
@@ -33,6 +32,7 @@ export function WorldViewport(props: WorldViewportProps) {
     [],
   );
 
+  const atmosphereClock = useRef(0);
   const [webGLAvailable] = useState(supportsWebGL);
   const availability = props.onAvailability;
   useEffect(() => {
@@ -94,7 +94,12 @@ export function WorldViewport(props: WorldViewportProps) {
   }
 
   return (
-    <div className="world-canvas-shell" onPointerDownCapture={props.onUserGesture}>
+    <div
+      className="world-canvas-shell"
+      data-player-outfit={props.avatarConfig.outfit}
+      data-farmhouse-ready={props.farmhouse ? "true" : "false"}
+      onPointerDownCapture={props.onUserGesture}
+    >
       <span
         className="world-animal-summary"
         data-animal-count={population.count}
@@ -108,25 +113,27 @@ export function WorldViewport(props: WorldViewportProps) {
         gl={{ antialias: true, alpha: false, powerPreference: "high-performance" }}
         camera={{ position: [0, 9, 9], fov: 44, near: 0.1, far: props.terrain ? 240 : 180 }}
       >
-        {props.rocketFlight ? (
-          <RocketFlightScene flight={props.rocketFlight} />
-        ) : (
-          <SceneRenderer
-            key={props.scene.sceneId}
-            {...props}
-            onAnimalPopulation={(count, walking) =>
-              setPopulation((previous) =>
-                previous.count === count && previous.walking === walking
-                  ? previous
-                  : { count, walking },
-              )
-            }
-            overlayDebugConfig={overlayDebugConfig}
-          />
-        )}
+        <SceneRenderer
+          key={props.scene.sceneId}
+          {...props}
+          onAnimalPopulation={(count, walking) =>
+            setPopulation((previous) =>
+              previous.count === count && previous.walking === walking
+                ? previous
+                : { count, walking },
+            )
+          }
+          overlayDebugConfig={overlayDebugConfig}
+          atmosphereClock={atmosphereClock}
+        />
       </Canvas>
       {props.rocketFlight ? (
-        <div className="rocket-world-overlay" role="region" aria-label="Stjärnbärsraketen">
+        <div
+          className="rocket-world-overlay"
+          role="region"
+          aria-label="Stjärnbärsraketen"
+          data-world-flight-position={JSON.stringify(props.rocketFlight.position)}
+        >
           {props.rocketHud}
         </div>
       ) : null}

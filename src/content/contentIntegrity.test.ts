@@ -53,3 +53,10 @@ it("configures every playable character and case, with valid canonical hideouts,
     }
   }
 });
+it("preserves Swedish player-facing character names and stable IDs", () => {
+  expect(playerCharacters.find(({ id }) => id === "stella")).toMatchObject({
+    name: "Stella Stjärnhorn",
+    label: "Enhörning",
+  });
+  expect(playerCharacters.find(({ id }) => id === "ture")?.title).toContain("magkänsla");
+});

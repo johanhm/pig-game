@@ -6,6 +6,9 @@ import {
   rocketBoardNodeId,
   rocketDockYaw,
 } from "../content/world/rocketAsset";
+import { legacyAnimalHomesPlacement } from "../content/world/animalHomes";
+import { chickenYardPlacement } from "../content/world/chickenYard";
+import { starterAnimalHabitats } from "../content/world/animalHabitats";
 import type {
   GameState,
   NavigationNode,
@@ -175,7 +178,9 @@ export function selectOpenWorldView(
   for (const old of oldWindow.interactables) {
     if (old.interactionType === "vehicle") {
       interactables.push(
-        state.worldVehicle ? { ...old, position: state.worldVehicle.position } : old,
+        state.worldVehicle && !state.worldVehicle.vehicleId
+          ? { ...old, position: state.worldVehicle.position }
+          : old,
       );
       interactionBindings.push({
         interactableId: old.id,
@@ -321,7 +326,7 @@ export function selectOpenWorldView(
   }
   // Guard against authored-content drift. In the future move heavy authoring
   // validation to the offline catalog compiler, leaving only lightweight guards.
-  if (state.worldVehicle) {
+  if (state.worldVehicle && !state.worldVehicle.vehicleId) {
     const car = navigation.get("ow-volvo");
     if (car) {
       // Relink the parked vehicle to the nearest actual node; no stale spawn target.
@@ -364,7 +369,7 @@ export function selectOpenWorldView(
       })),
     ),
     vehicleActors: oldWindow.vehicleActors?.map((vehicle) =>
-      state.worldVehicle
+      state.worldVehicle && !state.worldVehicle.vehicleId
         ? {
             ...vehicle,
             position: state.worldVehicle.position,
@@ -383,7 +388,11 @@ export function selectOpenWorldView(
     reservedBounds,
     placementReservedBounds,
     interactionBindings,
-    placements: placementsForStage(activeStageId),
+    placements: [
+      ...placementsForStage(activeStageId),
+      ...chickenYardPlacement(starterAnimalHabitats),
+      ...legacyAnimalHomesPlacement(starterAnimalHabitats),
+    ],
     evidenceTargets: worldEvidenceTargets,
     worldPosition,
     currentRegionId,

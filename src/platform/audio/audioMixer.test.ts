@@ -152,4 +152,20 @@ describe("audio mixer", () => {
     context.currentTime = 0.2;
     expect(mixer.play("footstepWood")).toBe(true);
   });
+  it("uses quiet, rate-limited train effects and cancels them immediately on mute", () => {
+    const context = new FakeContext();
+    const mixer = context.adapter();
+    context.state = "running";
+    expect(mixer.play("trainChuff")).toBe(true);
+    expect(context.gains[context.gains.length - 1]?.gain.value).toBeLessThan(0.7);
+    context.currentTime = 0.1;
+    expect(mixer.play("trainChuff")).toBe(false);
+    expect(mixer.play("trainWhistle")).toBe(true);
+    expect(context.gains[context.gains.length - 1]?.gain.value).toBeLessThan(0.5);
+    context.currentTime = 2;
+    expect(mixer.play("trainWhistle")).toBe(false);
+    mixer.setMuted(true);
+    expect(context.live()).toHaveLength(0);
+    expect(mixer.play("trainChuff")).toBe(false);
+  });
 });

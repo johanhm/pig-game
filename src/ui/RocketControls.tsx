@@ -18,9 +18,9 @@ const keyDirection = (key: string): Direction | undefined =>
     }) as Record<string, Direction | undefined>
   )[key.toLowerCase()];
 export const phaseLabel: Record<RocketPhase, string> = {
-  aboard: "Redo för rymdäventyr!",
+  aboard: "Redo för flygäventyr!",
   launch: "Rakt upp bland molnen!",
-  orbit: "Runt vår lilla planet",
+  orbit: "Ovanför gården",
   return: "Tillbaka till gården",
   landed: "Tryggt tillbaka",
 };
@@ -90,12 +90,14 @@ export function RocketControls({
   onLaunch,
   onReturn,
   onExit,
+  exitReady = true,
 }: {
   phase: RocketPhase;
   input: ReturnType<typeof useRocketInput>;
   onLaunch: () => void;
   onReturn: () => void;
   onExit: () => void;
+  exitReady?: boolean;
 }) {
   const grounded = phase === "aboard" || phase === "landed";
   const directions: readonly ModeDirection[] = [
@@ -113,8 +115,8 @@ export function RocketControls({
         </h2>
         <p>
           {phase === "orbit"
-            ? "Styr med piltangenterna, WASD eller knapparna. Du kan alltid åka hem."
-            : "Stjärngodis och fantasi! Ingen fara, raketen hittar hem."}
+            ? "Flyg runt gården! Vänster/höger svänger, upp/ned ändrar höjden. Vänd vid områdets kant. Åk hem landar vid starten."
+            : "Utforska samma gård från luften. Raketen hittar alltid hem."}
         </p>
         {(phase === "launch" || phase === "return") && (
           <p role="status">
@@ -128,9 +130,10 @@ export function RocketControls({
           <GameButton variant="primary" icon="rocket.launch" onClick={onLaunch}>
             Starta!
           </GameButton>
-          <GameButton icon="hud.context.exit" onClick={onExit}>
+          <GameButton icon="hud.context.exit" onClick={onExit} disabled={!exitReady}>
             Stig ur
           </GameButton>
+          {!exitReady && <p role="status">Väntar på säker mark vid landningen…</p>}
         </div>
       )}
       {phase === "orbit" && (
@@ -182,11 +185,11 @@ export function RocketInstruments({ flight }: { flight: RocketFlight }) {
       </span>
       <span className="rocket-metric">
         <GameIcon name="rocket.phase" size={18} />
-        Omlopp: {Math.round((flight.orbitAngle * 180) / Math.PI)}°
+        Kurs: {Math.round((flight.orbitAngle * 180) / Math.PI)}°
       </span>
       <span className="rocket-metric">
         <GameIcon name="miner.depth" size={18} />
-        Rymdhöjd: {Math.round(flight.orbitHeight * 100)}
+        Höjd: {Math.round(flight.orbitHeight * 100)}
       </span>
       <small>Spelvärden</small>
     </GamePanel>

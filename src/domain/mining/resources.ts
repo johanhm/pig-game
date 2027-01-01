@@ -1,5 +1,6 @@
 import { isCellCoord, MAX_EDIT_CELLS, TerrainMaterial, type CellCoord } from "../terrain";
 import { distanceSquared, validPosition, voxelReader, miningAuthority } from "./occupancy";
+import type { VoxelRead } from "./occupancy";
 import type {
   MiningAccess,
   MiningPosition,
@@ -14,6 +15,18 @@ export function protectedCell(world: MiningWorld, access: MiningAccess, cell: Ce
   return (
     (access.protectedCell?.(cell) ?? false) ||
     (access.protectedCellIds?.has(miningAuthority(world).claimId(cell)) ?? false)
+  );
+}
+export function playerSupportCell(cell: CellCoord, feet: MiningPosition | null): boolean {
+  // Hand ray starts inside the player's own body, so that actor is excluded
+  // from ray occlusion; independently protect the actual floor beneath feet.
+  if (!feet) return false;
+  return (
+    cell[1] === Math.floor(feet[1] - 0.06) &&
+    cell[0] + 1 > feet[0] - 0.28 &&
+    cell[0] < feet[0] + 0.28 &&
+    cell[2] + 1 > feet[2] - 0.28 &&
+    cell[2] < feet[2] + 0.28
   );
 }
 function unchanged(world: MiningWorld, status: MiningResult["status"]): MiningResult {
@@ -67,20 +80,19 @@ export function removeCells(
     grants,
   };
 }
-export function applyHandTool(
-  world: MiningWorld,
-  access: MiningAccess,
+export function handToolStatus(
+  read: (cell: CellCoord) => VoxelRead,
+  isProtected: (cell: CellCoord) => boolean,
   origin: MiningPosition,
   target: CellCoord,
   tool: MiningTool,
-): MiningResult {
+): MiningStatus {
   if (
     !validPosition(origin) ||
     !isCellCoord(target) ||
     distanceSquared(origin, [target[0] + 0.5, target[1] + 0.5, target[2] + 0.5]) > HAND_REACH ** 2
   )
-    return unchanged(world, "out-of-reach");
-  const read = voxelReader(world, access);
+    return "out-of-reach";
   const center: MiningPosition = [target[0] + 0.5, target[1] + 0.5, target[2] + 0.5];
   // Grid traversal visits all nonzero-length intersected ray cells. Tied axis
   // crossings advance together so merely grazing a voxel edge isn't a blocker.
@@ -98,12 +110,12 @@ export function applyHandTool(
   );
   const increment = delta.map((d) => (d === 0 ? Infinity : 1 / Math.abs(d)));
   for (let crossed = 0; current.some((v, axis) => v !== target[axis]); crossed++) {
-    if (crossed > 3 * HAND_REACH + 3) return unchanged(world, "blocked");
+    if (crossed > 3 * HAND_REACH + 3) return "blocked";
     const value = read(current);
-    if (value === "unready") return unchanged(world, "waiting-chunks");
-    if (value !== TerrainMaterial.Air) return unchanged(world, "blocked");
+    if (value === "unready") return "waiting-chunks";
+    if (value !== TerrainMaterial.Air) return "blocked";
     const t = Math.min(...next);
-    if (t > 1) return unchanged(world, "blocked");
+    if (t > 1) return "blocked";
     for (let axis = 0; axis < 3; axis++)
       if (next[axis] === t) {
         current[axis] += direction[axis];
@@ -111,20 +123,32 @@ export function applyHandTool(
       }
   }
   const material = read(target);
-  if (material === "unready") return unchanged(world, "waiting-chunks");
-  if (
-    material === "outside" ||
-    material === TerrainMaterial.Bedrock ||
-    protectedCell(world, access, target)
-  )
-    return unchanged(world, "blocked");
-  if (material === TerrainMaterial.Air) return unchanged(world, "already-removed");
+  if (material === "unready") return "waiting-chunks";
+  if (material === "outside" || material === TerrainMaterial.Bedrock || isProtected(target))
+    return "blocked";
+  if (material === TerrainMaterial.Air) return "already-removed";
   const valid =
     tool === "shovel"
       ? material === TerrainMaterial.Soil || material === TerrainMaterial.Grass
       : tool === "pickaxe" &&
         (material === TerrainMaterial.Stone || material === TerrainMaterial.Gem);
-  return valid ? removeCells(world, access, [target]) : unchanged(world, "wrong-tool");
+  return valid ? "removed" : "wrong-tool";
+}
+export function applyHandTool(
+  world: MiningWorld,
+  access: MiningAccess,
+  origin: MiningPosition,
+  target: CellCoord,
+  tool: MiningTool,
+): MiningResult {
+  const status = handToolStatus(
+    voxelReader(world, access),
+    (cell) => protectedCell(world, access, cell),
+    origin,
+    target,
+    tool,
+  );
+  return status === "removed" ? removeCells(world, access, [target]) : unchanged(world, status);
 }
 /** The application resolves this descriptor from the authoritative object registry,
  * never from a caller-selected mesh. Its tombstone and grant commit together. */

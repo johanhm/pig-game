@@ -2,6 +2,7 @@ import type { VehicleActorConfig } from "../../domain/model";
 import type { VehicleActorState } from "../shared/vehicleState";
 import { createPortal, type ThreeEvent, useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
+import { createClassicRoadModel } from "./models/classicRoadModels";
 import { createVolvoModel } from "./models/heroModels";
 import { disposeModel, getModelMaterials, requireJoint } from "./models/geometry";
 import * as THREE from "three";
@@ -21,8 +22,11 @@ export function Volvo240({
 }) {
   const rootRef = useRef<THREE.Group>(null);
   const model = useMemo(
-    () => createVolvoModel(vehicle.bodyColor, vehicle.trimColor),
-    [vehicle.bodyColor, vehicle.trimColor],
+    () =>
+      vehicle.model === "volvo240"
+        ? createVolvoModel(vehicle.bodyColor, vehicle.trimColor)
+        : createClassicRoadModel(vehicle.model, vehicle.bodyColor, vehicle.trimColor),
+    [vehicle.model, vehicle.bodyColor, vehicle.trimColor],
   );
   useEffect(() => () => disposeModel(model), [model]);
   const shellRef = { current: requireJoint(model, "shell") };
@@ -146,7 +150,7 @@ export function Volvo240({
       <primitive object={model} dispose={null} />
       {occupied
         ? createPortal(
-            <group position={[0, 1.05, 0.18]}>
+            <group position={vehicle.model === "scania-v8" ? [0, 1.6, 1] : [0, 1.05, 0.18]}>
               <mesh castShadow>
                 <capsuleGeometry args={[0.16, 0.34, 4, 10]} />
                 <meshStandardMaterial color={driverColor} />

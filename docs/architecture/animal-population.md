@@ -1,6 +1,6 @@
 # Passive animal population
 
-The existing 15 Nordic animal rigs are visual assets, not simulation state. This
+The 19 Nordic animal rigs are visual assets, not simulation state. This
 work adds independent deterministic animal actors whose position, active state
 and behavior belong to the simulation. No extra permanent world placement,
 legacy-scene duplicate, navigation node, story clue or save entry is created.
@@ -8,11 +8,14 @@ legacy-scene duplicate, navigation node, story clue or save entry is created.
 ## Ownership and behavior
 
 - `src/content/world/animalHabitats.ts` defines the 11 authored starter habitat
-  patches beside (not inside) original farm compounds. Cows, horses, sheep and
-  goats graze; domestic cats, dogs, ducks and geese roam appropriate flat farm
+  patches beside (not inside) original farm compounds. Cows, Highland cattle, horses, sheep and
+  goats graze; domestic rabbits, pigs, cats, dogs, hens, ducks and geese roam appropriate flat farm
   ground; hares, deer, foxes, moose, squirrels, magpies and boars occupy nearby
-  meadow and wooded-edge patches. These are ecological zones, not newly modeled
-  fences, ponds or buildings. Existing rendered scenery and clues are preserved.
+  meadow and wooded-edge patches. Domestic habitats now receive open-gate paddocks and
+  appropriate original wooden shelters (cattle hall, horse stable, pigsty, rabbit hutch,
+  sheep/goat shelter, kennel, cat nook, and fowl housing). These runtime-only placements
+  reuse the already graded habitat and their authored wall/rail colliders; the terrain
+  fingerprint, wildlife areas, existing scenery and clues are preserved.
 - `src/domain/world/animals.ts` owns stable seeded home IDs and deterministic
   initial positions, passive idle/wander/yield behavior, conservative
   rig-envelope discs, swept static/actor separation, fixed-step timing, LOD

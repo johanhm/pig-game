@@ -1,3 +1,4 @@
+import { farmhouseBlocksStep } from "../../domain/world/farmhouse";
 import { farmFootprint } from "../../domain/farmActivity/worldSession";
 import { animalSpeciesSpecs, type AnimalRenderView } from "../../domain/world/animals";
 import type { MiningObstacleVolume } from "../../domain/world/miningRuntimePort";
@@ -14,7 +15,7 @@ import {
 } from "../../domain/world/volvoSurface";
 import { placementColliderFootprints, boundsContains } from "../../domain/world/spatial";
 import { TerrainWorldLayer, TerrainWorldRenderController } from "./TerrainWorldLayer";
-import { aimedCell } from "./TerrainExcavationScene";
+import { aimedCell, validDigTarget, TerrainAimCache } from "./terrainAiming";
 import {
   advanceTerrainAvatar,
   createTerrainAvatar,
@@ -22,12 +23,23 @@ import {
   recallTerrainAvatar,
   terrainCellFromFace,
 } from "../../domain/world/terrainCollision";
-import { terrainVisualAtmosphere } from "../scenery/terrain/terrainVisualAtmosphere";
+import { WorldAtmosphere } from "../scenery/WorldAtmosphere";
+import type { MutableRefObject } from "react";
 import { CHUNK_SIZE, TerrainMaterial, type CellCoord } from "../../domain/terrain";
 import type { CoordinateTuple } from "../../domain/world/types";
 import { WorldActivities } from "./WorldActivities";
+import { ScenicSteamRailway } from "./ScenicSteamRailway";
+import { RoadTraffic } from "./RoadTraffic";
 import { FarmVehicleLayer } from "./FarmVehicleLayer";
+import {
+  attachWalkingCameraInput,
+  initialWalkingCameraOrbit,
+  rotateWalkingCamera,
+  rotateWalkingVector,
+  walkingCameraOffset,
+} from "../simulation/walkingCamera";
 import { advanceFootsteps, initialFootstepState } from "../simulation/footsteps";
+import { initialVolvoGearbox, shiftVolvoGear } from "../../domain/volvoGear";
 import { stepVehicle } from "../simulation/vehicleDynamics";
 import type { WorldViewportProps } from "../shared/viewportTypes";
 import { isOverlayDebugSourceHidden, type OverlayDebugConfig } from "../overlayDebug";
@@ -68,7 +80,7 @@ import {
   findNearestNodeId,
   findShortestPath,
 } from "../../domain/navigation";
-import { useFrame, type ThreeEvent } from "@react-three/fiber";
+import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { DockedRocket } from "../actors/rocket/DockedRocket";
 import { WorldAnimals } from "../actors/animals/WorldAnimals";
 import { Volvo240 } from "../actors/Volvo240";
@@ -98,10 +110,19 @@ export function SceneRenderer({
   assets,
   animalPlan,
   activityRuntime,
+  farmhouse,
   tryStartNearestActivity,
   farmVehicle,
+  rocketFlight,
   onAnimalPopulation,
+  onAnimalCall,
+  onTrafficPassBy,
+  onTrainSound,
   controlsPaused,
+  atmospherePaused,
+  onSeasonChange,
+  onDayPhaseChange,
+  atmosphereClock,
   isWorldControlsPaused,
   onUserGesture,
   onFootstep,
@@ -127,6 +148,7 @@ export function SceneRenderer({
   overlayDebugConfig,
 }: WorldViewportProps & {
   overlayDebugConfig: OverlayDebugConfig;
+  atmosphereClock: MutableRefObject<number>;
 }) {
   const playerGroupRef = useRef<THREE.Group>(null);
   const currentPositionRef = useRef(vec3(playerPosition));
@@ -154,14 +176,16 @@ export function SceneRenderer({
   const terrainLastTick = useRef(-1),
     terrainLastEmit = useRef(-1);
   const terrainHeading = useRef<CoordinateTuple>([0, 0, -1]);
-  const terrainFace = useRef<CellCoord | null>(null);
   const terrainAim = useRef<THREE.Mesh>(null);
   const terrainTarget = useRef<CellCoord | null>(null);
+  const terrainAimCache = useRef(new TerrainAimCache());
   const terrainGroundTarget = useRef<THREE.Vector3 | null>(null);
   const terrainRecall = useRef(false);
-  const terrainSun = useRef<THREE.DirectionalLight>(null);
   const cameraInitialized = useRef(false);
-  const atmosphere = terrainVisualAtmosphere({ visibleRadius: 185, mobile: true });
+  const walkingOrbit = useRef(initialWalkingCameraOrbit);
+  const lastWalkingRotation = useRef(0);
+  const canvas = useThree((state) => state.gl.domElement);
+  const walkingOrbitEnabled = useRef(false);
 
   const movementTargetRef = useRef<THREE.Vector3 | null>(null);
   const pendingInteractionRef = useRef<WorldInteractable | null>(null);
@@ -216,8 +240,12 @@ export function SceneRenderer({
       },
       groundY: t.position[1],
     }));
-    return [...props, ...trees];
-  }, [assets, worldView.placements, worldView.plannedTerrain?.trees]);
+    return [
+      ...props,
+      ...trees,
+      ...(farmhouse ? [{ bounds: farmhouse.bounds, groundY: farmhouse.origin.y }] : []),
+    ];
+  }, [assets, worldView.placements, worldView.plannedTerrain?.trees, farmhouse]);
   function vehicleGroundPose(vehicle: VehicleActorState): VolvoGroundPose {
     return {
       position: toVectorLike(vehicle.position),
@@ -247,7 +275,11 @@ export function SceneRenderer({
   const vehicleStatesRef = useRef<Record<string, VehicleActorState>>(
     createVehicleStateMap(scene.vehicleActors),
   );
-  const initialVehicleId = worldVehicle?.occupied ? (scene.vehicleActors?.[0]?.id ?? null) : null;
+  const initialVehicleId = worldVehicle?.occupied
+    ? (worldVehicle.vehicleId ?? scene.vehicleActors?.[0]?.id ?? null)
+    : null;
+  const [volvoTelemetry, setVolvoTelemetry] = useState({ gear: 1, rpm: 900, automatic: true });
+  const lastVolvoHud = useRef(-Infinity);
   const [activeVehicleId, setActiveVehicleId] = useState<string | null>(initialVehicleId);
   const [tulipCuddleActive, setTulipCuddleActive] = useState(false);
   const activeVehicleIdRef = useRef<string | null>(initialVehicleId);
@@ -280,6 +312,37 @@ export function SceneRenderer({
     if (miningPort?.mode !== "drill" || miningInputPaused)
       miningKeys.current = { up: false, down: false, left: false, right: false };
   }, [miningPort?.mode, miningInputPaused]);
+  const rocketOccupied = !!rocketFlight;
+  const previousRocketOccupied = useRef(rocketOccupied);
+  useLayoutEffect(() => {
+    if (previousRocketOccupied.current !== rocketOccupied) {
+      // A ground command must never reappear after the flight input lease.
+      terrainGroundTarget.current = null;
+      movementTargetRef.current = null;
+      pendingInteractionRef.current = null;
+      setWaypoints([]);
+      keyStateRef.current = { up: false, down: false, left: false, right: false, handbrake: false };
+      interactionRequestedRef.current = false;
+      jumpRequestedRef.current = false;
+      contextCycleRequested.current = false;
+      jumpHeightRef.current = 0;
+      jumpVelocityRef.current = 0;
+      setIsKeyboardMoving(false);
+    }
+    if (previousRocketOccupied.current && !rocketOccupied) {
+      currentPositionRef.current.copy(vec3(playerPosition));
+      terrainAvatar.current = createTerrainAvatar([
+        playerPosition.x,
+        playerPosition.y,
+        playerPosition.z,
+      ]);
+      lastPersistedPositionRef.current = playerPosition;
+      lastPersistedAtRef.current = 0;
+      movementTargetRef.current = null;
+      pendingInteractionRef.current = null;
+    }
+    previousRocketOccupied.current = rocketOccupied;
+  }, [rocketOccupied, playerPosition]);
   const previousFarmOccupied = useRef(farmOccupied);
   useLayoutEffect(() => {
     if (previousFarmOccupied.current && !farmOccupied) {
@@ -474,6 +537,15 @@ export function SceneRenderer({
     jumpRequestedRef.current = true;
   }
 
+  function shiftGear(command: -1 | 1 | "automatic") {
+    const id = activeVehicleIdRef.current;
+    const current = id ? vehicleStatesRef.current[id] : undefined;
+    if (!current || worldControlsPaused()) return;
+    current.gearbox = shiftVolvoGear(current.gearbox ?? initialVolvoGearbox, command);
+    setVolvoTelemetry({ ...current.gearbox, rpm: current.rpm ?? 900 });
+    onUserGesture?.();
+  }
+
   function enterVehicle(vehicle: VehicleActorConfig) {
     const vehicleState = vehicleStatesRef.current[vehicle.id];
     if (!vehicleState) {
@@ -488,6 +560,7 @@ export function SceneRenderer({
           vehicleState.position.y,
           terrainObstacles,
           (cell) => !!miningPort?.walkBlockedCell(cell, vehicle.id),
+          vehicle.clearanceHeight,
         );
       if (!ground) return;
       applyVehicleGround(vehicleState, ground);
@@ -504,15 +577,20 @@ export function SceneRenderer({
     currentPositionRef.current.copy(vehicleState.position);
     lastPersistedPositionRef.current = toVectorLike(vehicleState.position);
     vehicleCameraYawRef.current = vehicleState.rotationY;
+    vehicleState.gearbox = initialVolvoGearbox;
+    vehicleState.rpm = 900;
+    setVolvoTelemetry({ ...initialVolvoGearbox, rpm: 900 });
     syncActiveVehicleId(vehicle.id);
     setIsKeyboardMoving(false);
     onWorldVehicleChange(toVectorLike(vehicleState.position), {
       position: toVectorLike(vehicleState.position),
       rotationY: vehicleState.rotationY,
       occupied: true,
+      ...fleetVehicleId(vehicle.id),
     });
     vehicleAudioChangeRef.current?.({
       active: true,
+      engineProfile: vehicle.engineProfile,
       speedNormalized: 0,
       throttleAmount: 0.12,
       slipAmount: 0,
@@ -573,6 +651,7 @@ export function SceneRenderer({
       position: toVectorLike(vehicleState.position),
       rotationY: vehicleState.rotationY,
       occupied: false,
+      ...fleetVehicleId(vehicle.id),
     });
     vehicleAudioChangeRef.current?.(inactiveVehicleEngineState);
   }
@@ -686,8 +765,31 @@ export function SceneRenderer({
     };
   }, []);
 
+  useLayoutEffect(() => {
+    walkingOrbitEnabled.current =
+      scene.kind !== "reveal" &&
+      !worldControlsPaused() &&
+      !activeVehicleIdRef.current &&
+      !farmOccupied &&
+      !miningOccupied &&
+      !activityRuntime?.activeId &&
+      !magnifierEnabled;
+  });
+  useEffect(
+    () =>
+      attachWalkingCameraInput(
+        canvas,
+        () => walkingOrbitEnabled.current,
+        (yaw, tilt) => {
+          walkingOrbit.current = rotateWalkingCamera(walkingOrbit.current, yaw, tilt);
+        },
+      ),
+    [canvas],
+  );
+
   const inputHandlersRef = useRef({
     requestJump,
+    shiftGear,
     setDirectionalControl,
     syncFootMovementState,
     onVehicleHorn,
@@ -703,6 +805,7 @@ export function SceneRenderer({
   useLayoutEffect(() => {
     inputHandlersRef.current = {
       requestJump,
+      shiftGear,
       setDirectionalControl,
       syncFootMovementState,
       onVehicleHorn,
@@ -809,6 +912,16 @@ export function SceneRenderer({
         !event.repeat
       )
         inputHandlersRef.current.onUserGesture?.();
+      if (walkingOrbitEnabled.current && ["i", "j", "k", "l"].includes(key)) {
+        event.preventDefault();
+        walkingOrbit.current = rotateWalkingCamera(
+          walkingOrbit.current,
+          key === "j" ? 0.12 : key === "l" ? -0.12 : 0,
+          key === "i" ? 0.08 : key === "k" ? -0.08 : 0,
+        );
+        return;
+      }
+
       if (key === "arrowup" || key === "w") {
         event.preventDefault();
         inputHandlersRef.current.setDirectionalControl("up", true);
@@ -840,6 +953,12 @@ export function SceneRenderer({
       if (key === "shift") {
         event.preventDefault();
         inputHandlersRef.current.setDirectionalControl("handbrake", true);
+        return;
+      }
+
+      if (activeVehicleIdRef.current && !event.repeat && ["x", "z", "g"].includes(key)) {
+        event.preventDefault();
+        inputHandlersRef.current.shiftGear(key === "x" ? 1 : key === "z" ? -1 : "automatic");
         return;
       }
 
@@ -1008,7 +1127,7 @@ export function SceneRenderer({
     queueMovement(targetNodeId);
   }
 
-  function handleTerrainPointer(event: ThreeEvent<PointerEvent>) {
+  function handleTerrainPointer(event: ThreeEvent<MouseEvent>) {
     if (!terrainController || !terrain || activeVehicleIdRef.current) return;
     if (miningPort?.mode === "build-aim" && event.face) {
       event.stopPropagation();
@@ -1028,16 +1147,28 @@ export function SceneRenderer({
     event.stopPropagation();
     if (terrain.tool && event.face) {
       const target = terrainCellFromFace(event.point.toArray(), event.face.normal.toArray());
-      if (target && typeof terrainController.read(target) === "number") {
-        terrainFace.current = target;
-        const p = currentPositionRef.current;
+      if (
+        target &&
+        validDigTarget(
+          terrainController.read,
+          terrainAvatar.current.feet,
+          target,
+          terrain.authority,
+          terrain.protectedCellIds,
+          terrain.tool,
+          miningPort?.handTargetAccess(terrainController.readyRevisions),
+        )
+      ) {
+        terrainAimCache.current.clear();
+        const feet = terrainAvatar.current.feet;
         terrain.onDig(
-          [p.x, p.y + 1.08, p.z],
+          [feet[0], feet[1] + 1.08, feet[2]],
           target,
           terrain.tool,
           terrainController.readyRevisions,
         );
-      }
+      } else
+        terrain.onToolNotice("Välj en grävbar ruta i närheten: spade för jord, hacka för sten.");
       return;
     }
     const target = event.point.toArray();
@@ -1066,8 +1197,8 @@ export function SceneRenderer({
     if (x || z) {
       const d = Math.hypot(x, z);
       terrainHeading.current = [x / d, 0, z / d];
-      terrainFace.current = null;
     }
+    const before = terrainAvatar.current;
     const moved = advanceTerrainAvatar(
       (cell) => {
         const raw = terrainController.read(cell);
@@ -1080,7 +1211,9 @@ export function SceneRenderer({
       delta,
     );
     jumpRequestedRef.current = false;
-    terrainAvatar.current = moved.avatar;
+    const from = { x: before.feet[0], y: before.feet[1], z: before.feet[2] };
+    const to = { x: moved.avatar.feet[0], y: moved.avatar.feet[1], z: moved.avatar.feet[2] };
+    terrainAvatar.current = farmhouseBlocksStep(farmhouse, from, to) ? before : moved.avatar;
     if (terrainRecall.current) {
       terrainRecall.current = false;
       const recalled = recallTerrainAvatar(terrainController.read, terrainAvatar.current);
@@ -1100,7 +1233,17 @@ export function SceneRenderer({
       const feet: CoordinateTuple = [p.x, p.y, p.z];
       if (clock.elapsedTime - terrainLastTick.current >= 0.1) {
         terrainLastTick.current = clock.elapsedTime;
-        const focus = miningPort?.focusOverride ?? feet;
+        const flightGround = rocketFlight
+          ? ([
+              rocketFlight.position.x,
+              terrain.authority.surfaceHeight(
+                Math.floor(rocketFlight.position.x),
+                Math.floor(rocketFlight.position.z),
+              ),
+              rocketFlight.position.z,
+            ] as const)
+          : null;
+        const focus = flightGround ?? miningPort?.focusOverride ?? feet;
         terrain.onNeedChunks(terrainController.requiredKeys(focus));
         terrainController.update(focus, terrain.subset, terrain.dirtyChunks, {
           complete: terrain.editedColumnsComplete,
@@ -1164,7 +1307,7 @@ export function SceneRenderer({
             toVectorLike(vehicle.position),
             VOLVO_HALF_WIDTH * c + VOLVO_HALF_LENGTH * s,
             VOLVO_HALF_LENGTH * c + VOLVO_HALF_WIDTH * s,
-            VOLVO_CLEARANCE_HEIGHT,
+            vehicleById.get(id)?.clearanceHeight ?? VOLVO_CLEARANCE_HEIGHT,
             "vehicle",
           );
         }
@@ -1209,6 +1352,7 @@ export function SceneRenderer({
               terrainObstacles,
               (cell) =>
                 !!miningPort?.walkBlockedCell(cell, activeVehicleIdRef.current ?? undefined),
+              vehicleById.get(activeVehicleIdRef.current ?? "")?.clearanceHeight,
             )
           : false;
         if (occupiedVehicle ? vehicleSupported : stand === "safe")
@@ -1226,29 +1370,24 @@ export function SceneRenderer({
           terrainController.status.drawable,
         );
       }
-      if (terrainSun.current) {
-        terrainSun.current.position.set(
-          p.x + atmosphere.sun.offset[0],
-          p.y + atmosphere.sun.offset[1],
-          p.z + atmosphere.sun.offset[2],
-        );
-        terrainSun.current.target.position.copy(p);
-        terrainSun.current.target.updateMatrixWorld();
-      }
     }
     if (terrain && terrainController) {
       const feet = terrainAvatar.current.feet;
+      const tool = terrain.tool;
       const target =
-        terrain.tool && !activeVehicleIdRef.current && !worldControlsPaused()
-          ? aimedCell(
-              terrainController.read,
-              feet,
-              terrainHeading.current,
-              terrain.authority,
-              terrain.protectedCellIds,
-              terrain.tool,
+        tool && !activeVehicleIdRef.current && !worldControlsPaused()
+          ? terrainAimCache.current.get(clock.elapsedTime, tool, () =>
+              aimedCell(
+                terrainController.read,
+                feet,
+                terrainHeading.current,
+                terrain.authority,
+                terrain.protectedCellIds,
+                tool,
+                miningPort?.handTargetAccess(terrainController.readyRevisions),
+              ),
             )
-          : null;
+          : terrainAimCache.current.clear();
       terrainTarget.current = target;
       terrain.onToolTarget(!!target);
       if (terrainAim.current) {
@@ -1330,10 +1469,15 @@ export function SceneRenderer({
         onRevealReady();
       }
     } else if (!worldControlsPaused()) {
-      const keyboardVector = new THREE.Vector3(
-        (keyStateRef.current.right ? 1 : 0) - (keyStateRef.current.left ? 1 : 0),
-        0,
-        (keyStateRef.current.down ? 1 : 0) - (keyStateRef.current.up ? 1 : 0),
+      const keyboardVector = vec3(
+        rotateWalkingVector(
+          {
+            x: Number(keyStateRef.current.right) - Number(keyStateRef.current.left),
+            y: 0,
+            z: Number(keyStateRef.current.down) - Number(keyStateRef.current.up),
+          },
+          walkingOrbit.current.yaw,
+        ),
       );
       const hasKeyboardInput = keyboardVector.lengthSq() > 0;
 
@@ -1367,13 +1511,22 @@ export function SceneRenderer({
                 vehicleGroundPose(vehicleState),
                 terrainObstacles,
                 (cell) => !!miningPort?.walkBlockedCell(cell, vehicle.id),
+                vehicle.clearanceHeight,
               );
             if (ground) applyVehicleGround(vehicleState, ground);
             else {
               Object.assign(vehicleState, beforeState);
               vehicleState.velocity.set(0, 0, 0);
               vehicleState.speed = 0;
-              engineState = { ...inactiveVehicleEngineState, active: true, brakeAmount: 1 };
+              vehicleState.rpm = 900;
+              engineState = {
+                ...inactiveVehicleEngineState,
+                active: true,
+                engineProfile: vehicle.engineProfile,
+                brakeAmount: 1,
+                gear: vehicleState.gearbox?.gear ?? 1,
+                rpm: 900,
+              };
             }
           }
           currentPositionRef.current.copy(vehicleState.position);
@@ -1385,6 +1538,21 @@ export function SceneRenderer({
             exitVehicle(vehicle);
           } else {
             vehicleAudioChangeRef.current?.(engineState);
+            if (clock.elapsedTime - lastVolvoHud.current > 0.14) {
+              lastVolvoHud.current = clock.elapsedTime;
+              const telemetry = {
+                gear: vehicleState.gearbox?.gear ?? 1,
+                automatic: vehicleState.gearbox?.automatic ?? true,
+                rpm: Math.round((vehicleState.rpm ?? 900) / 50) * 50,
+              };
+              setVolvoTelemetry((old) =>
+                old.gear === telemetry.gear &&
+                old.automatic === telemetry.automatic &&
+                old.rpm === telemetry.rpm
+                  ? old
+                  : telemetry,
+              );
+            }
 
             const currentPosition = toVectorLike(vehicleState.position);
             const movedSincePersist =
@@ -1396,6 +1564,7 @@ export function SceneRenderer({
                 position: currentPosition,
                 rotationY: vehicleState.rotationY,
                 occupied: true,
+                ...fleetVehicleId(vehicle.id),
               });
               lastPersistedPositionRef.current = currentPosition;
               lastPersistedAtRef.current = clock.elapsedTime;
@@ -1477,7 +1646,15 @@ export function SceneRenderer({
           heading.clone().sub(currentPositionRef.current).setY(0),
           Math.min(1, delta * 10),
         );
-      } else if (terrain) moveTerrain(0, 0, delta);
+      } else {
+        if (terrain) moveTerrain(0, 0, delta);
+        if (lastWalkingRotation.current !== walkingOrbit.current.revision) {
+          const direction = rotateWalkingVector({ x: 0, y: 0, z: -1 }, walkingOrbit.current.yaw);
+          faceGroupUpright(playerGroupRef.current, vec3(direction), 1);
+          terrainHeading.current = [direction.x, 0, direction.z];
+        }
+      }
+      lastWalkingRotation.current = walkingOrbit.current.revision;
 
       const currentFeet = toVectorLike(currentPositionRef.current);
       const reachable = activeVehicleIdRef.current
@@ -1520,17 +1697,30 @@ export function SceneRenderer({
 
         if (terrain?.tool && terrainController && !activeVehicleIdRef.current) {
           const feet = terrainAvatar.current.feet;
+          const selected = terrainTarget.current;
+          const access = miningPort?.handTargetAccess(terrainController.readyRevisions);
           const target =
-            terrainFace.current ??
-            terrainTarget.current ??
-            aimedCell(
+            selected &&
+            validDigTarget(
               terrainController.read,
               feet,
-              terrainHeading.current,
+              selected,
               terrain.authority,
               terrain.protectedCellIds,
               terrain.tool,
-            );
+              access,
+            )
+              ? selected
+              : aimedCell(
+                  terrainController.read,
+                  feet,
+                  terrainHeading.current,
+                  terrain.authority,
+                  terrain.protectedCellIds,
+                  terrain.tool,
+                  access,
+                );
+          terrainAimCache.current.clear();
           if (target)
             terrain.onDig(
               [feet[0], feet[1] + 1.08, feet[2]],
@@ -1539,7 +1729,6 @@ export function SceneRenderer({
               terrainController.readyRevisions,
             );
           else terrain.onToolNotice("Ingen grävbar yta inom räckhåll.");
-          terrainFace.current = null;
         } else if (nearby) {
           const positionSnapshot = toVectorLike(currentPositionRef.current);
           onPlayerPositionChange(scene.sceneId, positionSnapshot);
@@ -1581,6 +1770,7 @@ export function SceneRenderer({
     if (
       terrain &&
       terrainController &&
+      !rocketFlight &&
       onAcceptedMapPose &&
       clock.elapsedTime - lastMapPoseAt.current >= 0.3
     ) {
@@ -1659,7 +1849,11 @@ export function SceneRenderer({
       currentPositionRef.current.z,
     );
     playerGroupRef.current.visible =
-      !activeVehicleIdRef.current && !farmOccupied && !miningOccupied && !tulipCuddleActive;
+      !rocketFlight &&
+      !activeVehicleIdRef.current &&
+      !farmOccupied &&
+      !miningOccupied &&
+      !tulipCuddleActive;
 
     const activeVehicleState = activeVehicleIdRef.current
       ? vehicleStatesRef.current[activeVehicleIdRef.current]
@@ -1713,10 +1907,14 @@ export function SceneRenderer({
         )
       : farmOccupied
         ? applyYawToOffset({ x: 0, y: 6.1, z: 10.4 }, farmYawRef.current + Math.PI)
-        : new THREE.Vector3(
-            0,
-            (terrain && !magnifierEnabled ? 6.8 : scene.camera.height) * zoomFactor,
-            (terrain && !magnifierEnabled ? 12.5 : scene.camera.distance) * zoomFactor,
+        : vec3(
+            walkingCameraOffset(
+              (terrain && !magnifierEnabled ? 6.8 : scene.camera.height) * zoomFactor,
+              (terrain && !magnifierEnabled ? 12.5 : scene.camera.distance) * zoomFactor,
+              activityCameraTarget || magnifierFocusPoint
+                ? initialWalkingCameraOrbit
+                : walkingOrbit.current,
+            ),
           );
     const followTargetOffset = scene.camera.targetOffset ?? {
       x: 0,
@@ -1724,7 +1922,14 @@ export function SceneRenderer({
       z: -Math.max(4.8, scene.camera.distance * 0.72),
     };
 
-    if (scene.kind !== "reveal") {
+    if (rocketFlight) {
+      const target = vec3(rocketFlight.position);
+      camera.position.lerp(
+        target.clone().add(new THREE.Vector3(12, 14, 14)),
+        Math.min(1, delta * 8),
+      );
+      camera.lookAt(target.clone().add(new THREE.Vector3(0, -5, 0)));
+    } else if (scene.kind !== "reveal") {
       if (terrain && !cameraInitialized.current) {
         camera.position.copy(vec3(safeCameraTarget).add(cameraOffset));
         cameraInitialized.current = true;
@@ -1752,10 +1957,17 @@ export function SceneRenderer({
       } else {
         const lookTarget = magnifierFocusPoint
           ? new THREE.Vector3(magnifierFocusPoint.x, magnifierFocusPoint.y, magnifierFocusPoint.z)
-          : new THREE.Vector3(
-              safeCameraTarget.x + followTargetOffset.x,
-              safeCameraTarget.y + (terrain && !magnifierEnabled ? 1.65 : followTargetOffset.y),
-              safeCameraTarget.z + (terrain && !magnifierEnabled ? -9 : followTargetOffset.z),
+          : vec3(safeCameraTarget).add(
+              vec3(
+                rotateWalkingVector(
+                  {
+                    x: followTargetOffset.x,
+                    y: terrain && !magnifierEnabled ? 1.65 : followTargetOffset.y,
+                    z: terrain && !magnifierEnabled ? -9 : followTargetOffset.z,
+                  },
+                  walkingOrbit.current.yaw,
+                ),
+              ),
             );
         camera.lookAt(lookTarget);
       }
@@ -1838,37 +2050,41 @@ export function SceneRenderer({
 
   return (
     <>
-      <color
-        attach="background"
-        args={[terrain ? atmosphere.sky : getSceneBaseColors(scene).sky]}
-      />
-      {terrain && (
-        <fog attach="fog" args={[atmosphere.fog.color, atmosphere.fog.near, atmosphere.fog.far]} />
+      {terrain ? (
+        <WorldAtmosphere
+          clock={atmosphereClock}
+          paused={!!atmospherePaused || scene.kind === "reveal"}
+          onSeasonChange={onSeasonChange}
+          onDayPhaseChange={onDayPhaseChange}
+          onTerrainSeason={(season) => terrainController?.setSeasonVisual(season)}
+          getFocus={() => rocketFlight?.position ?? toVectorLike(currentPositionRef.current)}
+        />
+      ) : (
+        <>
+          <color attach="background" args={[getSceneBaseColors(scene).sky]} />
+          <hemisphereLight
+            intensity={scene.kind === "reveal" ? 0.22 : 0.38}
+            color={scene.kind === "reveal" ? "#dbe5ff" : "#fff5d8"}
+            groundColor={getSceneBaseColors(scene).ground}
+          />
+          <ambientLight intensity={scene.ambientIntensity * 0.76} />
+          <directionalLight
+            castShadow
+            intensity={scene.sunIntensity}
+            shadow-camera-left={-42}
+            shadow-camera-right={42}
+            shadow-camera-top={42}
+            shadow-camera-bottom={-42}
+            position={[scene.sunPosition.x, scene.sunPosition.y, scene.sunPosition.z]}
+            shadow-mapSize-width={1536}
+            shadow-mapSize-height={1536}
+            shadow-bias={-0.0004}
+          />
+        </>
       )}
-      <hemisphereLight
-        intensity={
-          terrain ? atmosphere.hemisphere.intensity : scene.kind === "reveal" ? 0.22 : 0.38
-        }
-        color={scene.kind === "reveal" ? "#dbe5ff" : "#fff5d8"}
-        groundColor={getSceneBaseColors(scene).ground}
-      />
-      <ambientLight intensity={scene.ambientIntensity * 0.76} />
-      <directionalLight
-        ref={terrainSun}
-        castShadow
-        intensity={terrain ? atmosphere.sun.intensity : scene.sunIntensity}
-        shadow-camera-left={-atmosphere.sun.shadowHalfSpan}
-        shadow-camera-right={atmosphere.sun.shadowHalfSpan}
-        shadow-camera-top={atmosphere.sun.shadowHalfSpan}
-        shadow-camera-bottom={-atmosphere.sun.shadowHalfSpan}
-        position={[scene.sunPosition.x, scene.sunPosition.y, scene.sunPosition.z]}
-        shadow-mapSize-width={1536}
-        shadow-mapSize-height={1536}
-        shadow-bias={-0.0004}
-      />
       {terrain ? (
         terrainController && (
-          <TerrainWorldLayer controller={terrainController} onPointerDown={handleTerrainPointer} />
+          <TerrainWorldLayer controller={terrainController} onClick={handleTerrainPointer} />
         )
       ) : (
         <GroundPlane
@@ -1906,7 +2122,11 @@ export function SceneRenderer({
         assets={assets}
         discoveredInteractableIds={discoveredInteractableIds}
         magnifierEnabled={magnifierEnabled}
-        focusPosition={scene.cutscene?.focusEnd ?? toVectorLike(currentPositionRef.current)}
+        focusPosition={
+          rocketFlight?.position ??
+          scene.cutscene?.focusEnd ??
+          toVectorLike(currentPositionRef.current)
+        }
         focusedInteractableId={focusedInteractableId}
         nearbyInteractableId={nearbyInteractableId}
         hideStaticLabels={hideStaticLabels}
@@ -1916,6 +2136,27 @@ export function SceneRenderer({
           queueMovement(interactable.navigationNodeId, interactable)
         }
       />
+      {worldView.plannedTerrain?.scenicRailway && (
+        <ScenicSteamRailway
+          railway={worldView.plannedTerrain.scenicRailway}
+          getFocus={() => rocketFlight?.position ?? toVectorLike(currentPositionRef.current)}
+          paused={() => controlsPaused || !!isWorldControlsPaused?.() || !!rocketFlight}
+          coverage={terrainController?.visualCoverage}
+          editedColumns={terrain?.editedColumns}
+          editedColumnsComplete={terrain?.editedColumnsComplete}
+          onSound={onTrainSound}
+        />
+      )}
+      {worldView.plannedTerrain && (
+        <RoadTraffic
+          view={worldView}
+          getFocus={() => rocketFlight?.position ?? toVectorLike(currentPositionRef.current)}
+          paused={() => controlsPaused || !!isWorldControlsPaused?.() || !!rocketFlight}
+          onPassBy={onTrafficPassBy}
+          read={terrainController?.read}
+          coverage={terrainController?.visualCoverage}
+        />
+      )}
       <OnkiActorEntity
         key={scene.cutscene?.id ?? worldView.currentRegionId ?? "road"}
         scene={scene}
@@ -1924,7 +2165,14 @@ export function SceneRenderer({
         onOnkiObservation={onOnkiObservation}
         onOnkiSoundCue={onOnkiSoundCue}
       />
-      {worldView.rocketDock ? (
+      {rocketFlight ? (
+        <DockedRocket
+          position={rocketFlight.position}
+          yaw={rocketFlight.orbitAngle}
+          onInteract={() => undefined}
+          airborne={rocketFlight.phase === "orbit" || rocketFlight.phase === "return"}
+        />
+      ) : worldView.rocketDock ? (
         <DockedRocket
           position={worldView.rocketDock.dock.position}
           yaw={worldView.rocketDock.yaw}
@@ -1939,6 +2187,7 @@ export function SceneRenderer({
       {activityRuntime ? (
         <WorldActivities
           {...activityRuntime}
+          farmhouse={farmhouse}
           getPlayerPosition={() => ({
             ...toVectorLike(currentPositionRef.current),
             y: currentPositionRef.current.y + jumpHeightRef.current,
@@ -1971,13 +2220,23 @@ export function SceneRenderer({
         <WorldAnimals
           plan={animalPlan}
           getFocus={() =>
-            miningPort?.focusOverride
+            rocketFlight
               ? {
-                  x: miningPort.focusOverride[0],
-                  y: miningPort.focusOverride[1],
-                  z: miningPort.focusOverride[2],
+                  x: rocketFlight.position.x,
+                  y:
+                    terrain?.authority.surfaceHeight(
+                      Math.floor(rocketFlight.position.x),
+                      Math.floor(rocketFlight.position.z),
+                    ) ?? rocketFlight.position.y,
+                  z: rocketFlight.position.z,
                 }
-              : toVectorLike(currentPositionRef.current)
+              : miningPort?.focusOverride
+                ? {
+                    x: miningPort.focusOverride[0],
+                    y: miningPort.focusOverride[1],
+                    z: miningPort.focusOverride[2],
+                  }
+                : toVectorLike(currentPositionRef.current)
           }
           getAvoidances={() => [
             { position: toVectorLike(currentPositionRef.current), radius: 0.6 },
@@ -1987,6 +2246,8 @@ export function SceneRenderer({
             })),
           ]}
           onPopulation={onAnimalPopulation}
+          onCall={onAnimalCall}
+          callsPaused={() => controlsPaused || !!isWorldControlsPaused?.()}
           onPositions={(views) => {
             animalPositions.current = views;
           }}
@@ -2016,6 +2277,8 @@ export function SceneRenderer({
               onHorn: onVehicleHorn,
               onExit: () => exitVehicle(activeVehicle),
               speed: vehicleStatesRef.current[activeVehicle.id]?.speed,
+              ...volvoTelemetry,
+              onShift: shiftGear,
             })
           ) : (
             <div className="vehicle-hud">
@@ -2106,6 +2369,7 @@ export function SceneRenderer({
           secondaryColor={avatarConfig.secondaryColor}
           isWalking={waypoints.length > 0 || isKeyboardMoving}
           avatarStyle={character.avatarStyle}
+          outfit={avatarConfig.outfit}
           jumpAmountRef={jumpHeightRef}
           hairStyle={
             character.id === "hamna"
@@ -2124,4 +2388,10 @@ export function SceneRenderer({
       </group>
     </>
   );
+}
+
+function fleetVehicleId(id: string): { vehicleId?: import("../../domain/model").RoadFleetId } {
+  return id === "ow-volvo-amazon" || id === "ow-cadillac-eldorado" || id === "ow-scania-v8"
+    ? { vehicleId: id }
+    : {};
 }

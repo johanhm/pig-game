@@ -12,6 +12,7 @@ import type { ProceduralWorldRuntime } from "./proceduralWorldRuntime";
 import {
   DRILL_SUPPORT_HEIGHT,
   drillSweptCells,
+  playerSupportCell,
   type DrillInput,
   type MiningTool,
 } from "../domain/mining";
@@ -130,18 +131,6 @@ function playerVolume(feet: CoordinateTuple): MiningObstacleVolume {
     min: [feet[0] - 0.28, feet[1], feet[2] - 0.28],
     max: [feet[0] + 0.28, feet[1] + 1.48, feet[2] + 0.28],
   };
-}
-function playerSupportCell(cell: CellCoord, feet: CoordinateTuple | null): boolean {
-  // Hand ray starts inside the player's own body, so that actor is excluded
-  // from ray occlusion; independently protect the actual floor beneath feet.
-  if (!feet) return false;
-  return (
-    cell[1] === Math.floor(feet[1] - 0.06) &&
-    cell[0] + 1 > feet[0] - 0.28 &&
-    cell[0] < feet[0] + 0.28 &&
-    cell[2] + 1 > feet[2] - 0.28 &&
-    cell[2] < feet[2] + 0.28
-  );
 }
 function sameView(a: MiningControllerView, b: MiningControllerView) {
   return (
@@ -666,6 +655,7 @@ export function useMiningWorld(options: MiningWorldOptions) {
           preview,
           ownsInput,
           walkBlockedCell,
+          handTargetAccess: (ready) => controller.handTargetAccess(ready),
           onFrame,
           onBoard,
           onTerrainTarget,

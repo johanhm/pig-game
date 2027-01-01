@@ -7,6 +7,7 @@ import type { WorldInteractable } from "../../domain/model";
 import { Tree } from "./Nature";
 import type { TerrainVisualCoverage } from "./terrain/visualTerrainCoverage";
 import { surfaceCellGrounded, toWorldPoint } from "./terrain/visualSceneryGround";
+import { trafficRoads, trafficSurface } from "../shared/roadTraffic";
 import { Barn } from "./Buildings";
 
 function roadPositions(cells: PlannedTerrainData["roadCells"]): Float32Array {
@@ -84,6 +85,41 @@ export function PlannedTerrainScenery({
         : [],
     [terrain, coverage, coverageVersion],
   );
+  const markings = useMemo(() => {
+    const plan = trafficRoads(worldView.roadNavigationNodes, terrain?.roadCells ?? []);
+    const vertices: number[] = [];
+    if (!coverage) return new Float32Array();
+    for (const road of plan.roads) {
+      // Small center dashes on existing road tops, not a second fake road plane.
+      for (let d = 1; d < road.span; d += 3) {
+        const x = road.a.x + road.ux * d,
+          z = road.a.z + road.uz * d;
+        const y = trafficSurface(plan.heights, x, z);
+        if (y === undefined || !coverage.supports([x, y, z], coverageVersion)) continue;
+        const points = [
+          [-0.33, -0.065],
+          [-0.33, 0.065],
+          [0.33, 0.065],
+          [-0.33, -0.065],
+          [0.33, 0.065],
+          [0.33, -0.065],
+        ].map(
+          ([f, s]) =>
+            [x + road.ux * f + road.uz * s, y + 0.03, z + road.uz * f - road.ux * s] as const,
+        );
+        if (
+          !points.every(
+            ([x, , z]) =>
+              trafficSurface(plan.heights, x, z) === y &&
+              coverage.supports([x, y, z], coverageVersion),
+          )
+        )
+          continue;
+        for (const p of points) vertices.push(...p);
+      }
+    }
+    return new Float32Array(vertices);
+  }, [worldView.roadNavigationNodes, terrain, coverage, coverageVersion]);
   if (!terrain || !coverage) return null;
   const hubSupported = [
     [0, 0, 0],
@@ -98,6 +134,14 @@ export function PlannedTerrainScenery({
   return (
     <group name="planned-mountain-world-scenery">
       <GradedRoadSurface cells={roadCells} />
+      {markings.length > 0 && (
+        <mesh name="main-road-centre-dashes">
+          <bufferGeometry>
+            <bufferAttribute attach="attributes-position" args={[markings, 3]} />
+          </bufferGeometry>
+          <meshBasicMaterial color="#f4e4ae" side={2} />
+        </mesh>
+      )}
       {hubSupported ? (
         <group
           position={[terrain.hubOrigin.x, terrain.hubOrigin.y, terrain.hubOrigin.z]}

@@ -33,7 +33,7 @@ export const playerCharacters: PlayerCharacter[] = [
       " \\______/ ",
     ],
     sprite: [" /\\ ", "/[]\\", " || "],
-    accent: "#b85c38",
+    accent: "#435d64",
     finaleLine:
       "Johan nickar som om han anat allt hela tiden, trots att tre toalettpaniker säger annat.",
   },
@@ -48,7 +48,7 @@ export const playerCharacters: PlayerCharacter[] = [
       "Jennie driver gården som ett projekt, ett väderkaos och en folkpark samtidigt. Hon litar på struktur, misstänksamhet och rejäla stövlar.",
     portrait: ["  .--.    ", " / __ \\   ", "| |  | |  ", "| |__| |  ", "|  __  |  ", " '--'--'  "],
     sprite: [" /##\\", "|_()|", " /  \\"],
-    accent: "#8399b2",
+    accent: "#bd8275",
     finaleLine:
       "Jennie skriver mentalt en processförbättring för framtida grisförsvinnanden innan hon ens hunnit borsta av stövlarna.",
   },
@@ -93,11 +93,11 @@ export const playerCharacters: PlayerCharacter[] = [
     id: "stella",
     dialogueVoiceId: "hamna",
     avatarStyle: "unicorn",
-    label: "Enhorning",
-    name: "Stella Stjarnhorn",
-    title: "Enhorning med glittergalopp och spaningshorn",
+    label: "Enhörning",
+    name: "Stella Stjärnhorn",
+    title: "Enhörning med glittergalopp och spaningshorn",
     intro:
-      "Stella Stjarnhorn laser glittriga spar med samma sjalvklarhet som andra laser vagskyltar. Hon stormar in med regnbagsman, lugn blick och ett horn som verkar peka ut mysterier av sig sjalvt.",
+      "Stella Stjärnhorn läser glittriga spår med samma självklarhet som andra läser vägskyltar. Hon stormar in med regnbågsman, lugn blick och ett horn som verkar peka ut mysterier av sig självt.",
     portrait: [
       "   /\\_/\\\\ ",
       "  ( o.o )",
@@ -109,7 +109,7 @@ export const playerCharacters: PlayerCharacter[] = [
     sprite: [" /^\\\\ ", "(**)>", " / \\\\ "],
     accent: "#3aaeb5",
     finaleLine:
-      "Stella Stjarnhorn skakar manen, later hornet glimma till och ser ut som om hela utredningen mest varit en elegant uppvarmningsgalopp.",
+      "Stella Stjärnhorn skakar manen, låter hornet glimma till och ser ut som om hela utredningen mest varit en elegant uppvärmningsgalopp.",
   },
   {
     id: "ture",
@@ -117,14 +117,14 @@ export const playerCharacters: PlayerCharacter[] = [
     avatarStyle: "trex",
     label: "T-rex",
     name: "Ture Rex",
-    title: "T-rex med korta armar och enorm magkansla",
+    title: "T-rex med korta armar och enorm magkänsla",
     intro:
-      "Ture Rex tar stora steg, laser marken i ett enda blicksvep och bryr sig inte det minsta om att armarna ar korta nar resten av honom ar ren spansorkestyrka.",
+      "Ture Rex tar stora steg, läser marken i ett enda blicksvep och bryr sig inte det minsta om att armarna är korta när resten av honom är ren spaningsstyrka.",
     portrait: ["   __     ", "  / _)_   ", " / / / )  ", "( (_/ /   ", " \\___/    ", "  /_/     "],
     sprite: [" /^^ ", "(oo)", " /_> "],
     accent: "#6f9644",
     finaleLine:
-      "Ture Rex stampar till nojt i marken, visar upp sitt tandiga leende och beter sig som om det varit fullkomligt rimligt att losa allt pa ren dinosauriemagkansla.",
+      "Ture Rex stampar till nöjt i marken, visar upp sitt tandiga leende och beter sig som om det varit fullkomligt rimligt att lösa allt på ren dinosauriemagkänsla.",
   },
 ];
 

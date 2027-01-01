@@ -1,3 +1,6 @@
+import type { TrainSoundCue } from "./trainSound";
+import type { FarmhouseLayout } from "../../domain/world/farmhouse";
+import type { DayPhase, Season } from "../../domain/season";
 import type { MiningRuntimePort } from "../../domain/world/miningRuntimePort";
 import type { TerrainReader } from "../../domain/world/terrainCollision";
 import type { MapVisitObservation } from "../../domain/world/mapDiscovery";
@@ -6,7 +9,7 @@ import type { ActivityRuntimeProps } from "../../domain/activities/world";
 import type { FarmVehicleLayerPort } from "../../domain/farmActivity/worldSession";
 import type { ReactNode } from "react";
 import type { RocketFlight } from "../../domain/rocket/flight";
-import type { AnimalPopulationPlan } from "../../domain/world/animals";
+import type { AnimalPopulationPlan, AnimalSpecies } from "../../domain/world/animals";
 import type {
   FarmCase,
   OnkiObservation,
@@ -45,6 +48,10 @@ export interface WorldViewportProps {
     onHorn?: () => void;
     onExit: () => void;
     speed?: number;
+    gear?: number;
+    rpm?: number;
+    automatic?: boolean;
+    onShift?: (command: -1 | 1 | "automatic") => void;
   }) => ReactNode;
   onContextPrompt?: (label: string | null, hasAlternatives?: boolean) => void;
   canReachInteraction?: (
@@ -64,6 +71,7 @@ export interface WorldViewportProps {
   assets: readonly AssetManifestEntry[];
   animalPlan: AnimalPopulationPlan | null;
   activityRuntime?: ActivityRuntimeProps | null;
+  farmhouse?: FarmhouseLayout;
   tryStartNearestActivity?: (position: Vector3Like, occupied: boolean) => boolean;
   farmVehicle?: Omit<
     FarmVehicleLayerPort,
@@ -71,8 +79,14 @@ export interface WorldViewportProps {
   >;
   rocketFlight?: RocketFlight | null;
   rocketHud?: ReactNode;
+  onTrafficPassBy?: () => void;
+  onTrainSound?: (cue: TrainSoundCue) => void;
+  onAnimalCall?: (species: AnimalSpecies) => void;
   onAnimalPopulation?: (count: number, walking: number) => void;
   controlsPaused: boolean;
+  atmospherePaused?: boolean;
+  onSeasonChange?: (season: Season) => void;
+  onDayPhaseChange?: (phase: DayPhase) => void;
   /** Synchronous App-root ownership, independent of deferred Canvas prop commits. */
   isWorldControlsPaused?: () => boolean;
   onUserGesture?: () => void;

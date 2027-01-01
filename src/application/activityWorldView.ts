@@ -1,3 +1,5 @@
+import type { Season } from "../domain/season";
+import { gardenTarget } from "../content/activities/gardenLocation";
 import type {
   WorldLevelConfig,
   WorldVehiclePose,
@@ -46,6 +48,7 @@ export function composeActivityWorld(
   scene: WorldLevelConfig,
   vehicle: WorldVehiclePose | null,
   layout: GeneratedActivityLayout = authoredActivityLayout,
+  season?: Season,
 ): ComposedActivityWorld {
   if (worldView.plannedTerrain && layout === authoredActivityLayout)
     throw Error("Generated activity layout required");
@@ -61,7 +64,8 @@ export function composeActivityWorld(
   // The upstream selector may already reserve these exact activity footprints
   // before procedural generation. An unrelated overlapping authored reserve
   // disables only the optional activity; it must never interrupt the story.
-  const targets = layout.targets.filter(
+  const garden = season ? gardenTarget(layout.targets, season) : null;
+  const targets = [...layout.targets, ...(garden ? [garden] : [])].filter(
     (target) =>
       !target.reserved ||
       (!worldView.reservedBounds.some((b) => boundsOverlap(b, target.reserved!)) &&

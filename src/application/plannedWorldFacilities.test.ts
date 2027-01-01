@@ -1,3 +1,4 @@
+import { gardenTarget } from "../content/activities/gardenLocation";
 import { describe, it, expect } from "vitest";
 import { mountainStarterSiteTemplates } from "../content/world/mountainSiteTemplates";
 import { buildStarterSitePlan } from "../domain/world/sitePlanning";
@@ -42,6 +43,11 @@ describe("generated facility coordinates and independently pinned grade columns"
       for (const target of layout.activities.targets)
         if (target.reserved) checkPad(target.reserved, target.position.y);
       for (const h of layout.habitats) checkPad(h.bounds, h.groundY);
+      const garden = gardenTarget(layout.activities.targets, "winter")!;
+      const p = garden.position;
+      checkPad({ minX: p.x - 0.65, maxX: p.x + 0.65, minZ: p.z - 0.65, maxZ: p.z + 0.65 }, p.y);
+      const a = garden.approach;
+      checkPad({ minX: a.x - 0.2, maxX: a.x + 0.2, minZ: a.z - 0.2, maxZ: a.z + 0.2 }, a.y);
       checkPad(layout.farmVehicle.reservation, sol.record.position[1]);
       checkPad(layout.mining.drill.bounds, hub.record.position[1]);
       checkPad(layout.mining.construction.bounds, hub.record.position[1]);

@@ -1,13 +1,20 @@
 /** Original, deterministic, sampled sound design; no downloaded recordings.
  * No browser API, filesystem, network or audio output. Audio adapter owns buffers/playback.
  */
+import { VOCAL_EFFECTS, renderVocal, vocalDurations, type VocalEffect } from "./vocalEffects";
 export const EFFECTS = [
+  ...VOCAL_EFFECTS,
+  "animalPig",
+  "animalBoar",
   "click",
   "success",
   "error",
   "talk",
   "travel",
   "engine",
+  "trafficPassBy",
+  "trainChuff",
+  "trainWhistle",
   "horn",
   "shadowRustle",
   "pigRustle",
@@ -81,12 +88,18 @@ function hashWord(word: string, seed: number) {
   return hash;
 }
 const durations: Record<EffectId, number> = {
+  ...vocalDurations,
+  animalPig: 0.8,
+  animalBoar: 0.68,
   click: 0.12,
   success: 0.75,
   error: 0.3,
   talk: 0.47,
   travel: 0.46,
   engine: 0.65,
+  trafficPassBy: 1.45,
+  trainChuff: 0.38,
+  trainWhistle: 1.05,
   horn: 0.44,
   shadowRustle: 0.63,
   pigRustle: 0.62,
@@ -102,12 +115,20 @@ const durations: Record<EffectId, number> = {
   reverseBeep: 0.21,
 };
 const peaks: Record<EffectId, number> = {
+  ...(Object.fromEntries(
+    VOCAL_EFFECTS.map((id) => [id, id.startsWith("talk") ? 0.39 : 0.54]),
+  ) as Record<VocalEffect, number>),
+  animalPig: 0.52,
+  animalBoar: 0.48,
   click: 0.35,
   success: 0.62,
   error: 0.46,
   talk: 0.38,
   travel: 0.5,
   engine: 0.65,
+  trafficPassBy: 0.35,
+  trainChuff: 0.36,
+  trainWhistle: 0.45,
   horn: 0.65,
   shadowRustle: 0.42,
   pigRustle: 0.64,
@@ -164,6 +185,8 @@ function motor(t: number, hz: number, n: NoiseSample) {
 }
 function effectAt(id: EffectId, t: number, n: NoiseSample, variation: number) {
   const pitch = 1 + 0.055 * variation;
+  if ((VOCAL_EFFECTS as readonly string[]).includes(id))
+    return renderVocal(id as VocalEffect, t, n, variation);
   switch (id) {
     case "click":
       return (
@@ -196,6 +219,41 @@ function effectAt(id: EffectId, t: number, n: NoiseSample, variation: number) {
     }
     case "engine":
       return pulse(t, 0, 0.64, 0.025) * motor(t, 22 + 30 * t, n) * (0.5 + 0.5 * curve(t / 0.24));
+    case "trafficPassBy": {
+      const swell = pulse(t, 0, 1.44, 0.55);
+      const cycles = pitch * (43 * t - 8 * t * t);
+      return (
+        swell *
+        (0.46 * osc(cycles) +
+          0.28 * osc(2 * cycles) +
+          0.17 * osc(4 * cycles) +
+          0.36 * n.low +
+          0.23 * n.mid)
+      );
+    }
+    case "trainChuff": {
+      // A sharp steam exhaust pulse with a low piston thump, airy pressure
+      // release and a tiny connecting-rod tick. No rhythm track or recordings.
+      const blast = pulse(t, 0, 0.31, 0.012) * decay(t, 8);
+      const pressure = n.low * 0.68 + n.mid * 0.42 + n.grain * 0.22;
+      const piston = osc(pitch * (69 * t - 48 * t * t)) * 0.48 * decay(t, 16);
+      const rod = pulse(t, 0.07, 0.08, 0.004) * (osc(1260 * pitch * t) + n.grain) * 0.17;
+      return blast * (pressure + piston) + rod;
+    }
+    case "trainWhistle": {
+      // One gently rising/falling, hollow steam whistle; its closely coupled
+      // pipe resonances and breath noise are original sound design, not music.
+      const envelope = pulse(t, 0, 1.02, 0.12);
+      const phase = pitch * (378 * t + 10 * t * t) + 0.65 * osc(4.5 * t);
+      return (
+        envelope *
+        (0.57 * osc(phase) +
+          0.25 * osc(2.015 * phase + 0.08) +
+          0.16 * osc(3.008 * phase) +
+          n.mid * 0.1 +
+          n.grain * 0.06)
+      );
+    }
     case "horn":
       return (
         pulse(t, 0, 0.42, 0.026) *
@@ -209,6 +267,17 @@ function effectAt(id: EffectId, t: number, n: NoiseSample, variation: number) {
         pulse(t, 0, 0.62, 0.08) *
         (n.mid * 0.55 + n.grain * 0.29 + n.low * 0.45) *
         (0.45 + 0.22 * osc(23 * t) + 0.2 * osc(43 * t))
+      );
+    case "animalPig":
+      return (
+        0.75 * pigGrunt(t, 0.3, 75 * pitch, n, variation) +
+        0.52 * pigGrunt(t - 0.36, 0.39, 88 * pitch, n, variation)
+      );
+    case "animalBoar":
+      return (
+        0.8 * pigGrunt(t, 0.38, 63 * pitch, n, variation) +
+        0.57 * pigGrunt(t - 0.31, 0.31, 61 * pitch, n, variation) +
+        0.18 * n.low * pulse(t, 0, 0.64, 0.04)
       );
     case "pigRustle":
       return (
@@ -275,6 +344,8 @@ function effectAt(id: EffectId, t: number, n: NoiseSample, variation: number) {
       );
     case "reverseBeep":
       return pulse(t, 0, 0.2, 0.01) * (0.8 * osc(950 * pitch * t) + 0.15 * osc(1900 * pitch * t));
+    default:
+      return 0;
   }
 }
 function normalize(data: Float32Array, targetPeak: number): Float32Array {

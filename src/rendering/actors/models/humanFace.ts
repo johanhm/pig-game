@@ -3,6 +3,7 @@ import { type AvatarPalette, type AvatarStyle, type HatStyle } from "./avatarSty
 import { material, sphere, part, curve, type Vec3 } from "./geometry";
 import { ellipticLoft, taperedCurve, type EllipticRing } from "./sculptGeometry";
 import { surfaceMaterial } from "./characterSurface";
+import { cozyExplorerFace } from "./cozyExplorerFace";
 
 function faceProfile(style: AvatarStyle): EllipticRing[] {
   const jaw =
@@ -555,6 +556,10 @@ function cap(head: T.Group, m: AvatarPalette, type: HatStyle, style: AvatarStyle
   );
 }
 export function humanFace(head: T.Group, m: AvatarPalette, style: AvatarStyle) {
+  if (style.lively) {
+    cozyExplorerFace(head, m, style);
+    return;
+  }
   sculptedHair(head, m, style);
   facialFeatures(head, m, style);
   cap(head, m, style.hat ?? "none", style);

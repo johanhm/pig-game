@@ -256,3 +256,28 @@ it("records autonomous glimpses without replacing intentional evidence feedback"
   expect(glimpse.observedOnkiMomentsByCase.solglantan).toContain("sol-hay-sighting");
   expect(glimpse.detective).toEqual(feedback.detective);
 });
+
+it("keeps the original and additional parked road cars distinct through a switch and reload", () => {
+  const state = start();
+  const first = { position: { x: 4, y: 0, z: 5 }, rotationY: 0.1, occupied: false };
+  const parked = gameReducer(state, {
+    type: "moveInWorld",
+    position: first.position,
+    vehicle: first,
+  });
+  const next = {
+    vehicleId: "ow-volvo-amazon" as const,
+    position: { x: 8, y: 0, z: 7 },
+    rotationY: 0.2,
+    occupied: true,
+  };
+  const switched = gameReducer(parked, {
+    type: "moveInWorld",
+    position: next.position,
+    vehicle: next,
+  });
+  const restored = createInitialState(toSaveData(switched));
+  expect(restored.worldVehicle).toEqual(next);
+  expect(restored.worldVehicles?.["ow-volvo"]).toEqual(first);
+  expect(restored.worldVehicles?.["ow-volvo-amazon"]?.position).toEqual(next.position);
+});

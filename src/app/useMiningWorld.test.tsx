@@ -331,3 +331,35 @@ it("releases stale synchronous input lease on world identity teardown", async ()
   expect(h.result.current.port).toBeNull();
   expect(f.onControlOwner.mock.calls.flat()).toEqual(["drill", "none"]);
 });
+
+it("exposes the hand obstacle projection without including the player's own body", async () => {
+  const f = await setup(),
+    h = renderHook(() => useMiningWorld(f.options));
+  const cell = lane.handTarget;
+  const volume = {
+    entityId: "moving-animal",
+    kind: "actor" as const,
+    min: [...cell] as [number, number, number],
+    max: cell.map((n) => n + 1) as [number, number, number],
+  };
+  await act(async () =>
+    h.result.current.port?.onFrame({
+      dt: 0.1,
+      feet: standoff,
+      readyRevisions: f.ready(),
+      input: null,
+      dynamicObstacles: [volume],
+    }),
+  );
+  expect(h.result.current.port?.handTargetAccess(f.ready())?.blockedCell(cell)).toBe(true);
+  await act(async () =>
+    h.result.current.port?.onFrame({
+      dt: 0.1,
+      feet: standoff,
+      readyRevisions: f.ready(),
+      input: null,
+      dynamicObstacles: [{ ...volume, entityId: "player" }],
+    }),
+  );
+  expect(h.result.current.port?.handTargetAccess(f.ready())?.blockedCell(cell)).toBe(false);
+});

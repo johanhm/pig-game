@@ -33,7 +33,12 @@ export function AnimalBody({
     for (const node of rig) {
       const group = groups.current.get(node.name);
       if (!group) continue;
-      group.rotation.x = node.stride * (walking ? 0.27 * Math.sin(t * 7) : 0);
+      group.rotation.x =
+        node.name === "head" && (id === "hen" || id === "rooster")
+          ? walking
+            ? 0.09 * Math.sin(t * 8)
+            : 1.05 * Math.pow(Math.max(0, Math.sin(t * 1.4)), 8)
+          : node.stride * (walking ? 0.27 * Math.sin(t * 7) : 0);
       group.rotation.y = node.name === "tail" ? 0.16 * Math.sin(t * (walking ? 6 : 1.6)) : 0;
       group.rotation.z = node.name.startsWith("wing-")
         ? (node.name.endsWith("right") ? 1 : -1) * 0.025 * Math.sin(t * 1.7)

@@ -58,3 +58,32 @@ test("bad sample rate, variant and duration fail without large allocations", () 
   for (const duration of [NaN, 0, 60])
     assert.throws(() => renderAmbience("field", 22050, duration), RangeError);
 });
+
+test("character and farm cues are distinct and available in the effect bank", async () => {
+  const { animalCue, dialogueCue } = await import("./vocalEffects");
+  const cues = [
+    "cow",
+    "highland-cow",
+    "sheep",
+    "goat",
+    "dog",
+    "cat",
+    "hen",
+    "rooster",
+    "horse",
+    "duck",
+    "goose",
+    "magpie",
+    "pig",
+    "wild-boar",
+  ].map(animalCue);
+  assert.equal(new Set(cues).size, cues.length);
+  assert(cues.every((cue) => cue !== null && EFFECTS.includes(cue)));
+  assert.equal(animalCue("hare"), null);
+  assert.equal(
+    new Set(
+      ["marta", "rune", "kim", "berta", "stig", "lollo", "ulla", "per", "signe"].map(dialogueCue),
+    ).size,
+    3,
+  );
+});

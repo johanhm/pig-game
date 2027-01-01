@@ -3,6 +3,9 @@ import { resolve } from "node:path";
 import { campaign } from "../story/campaign";
 import { worldLevels } from "../worldContent";
 import { authoredRegions } from "./regionLayout";
+import { legacyAnimalHomesPlacement } from "./animalHomes";
+import { chickenYardPlacement } from "./chickenYard";
+import { starterAnimalHabitats } from "./animalHabitats";
 import { environmentAssets } from "./environmentAssets";
 import {
   evidenceInteractionId,
@@ -135,7 +138,11 @@ describe("Authored placement catalog from real assets and campaign", () => {
   });
   it("changes only stage bindings/markers and never duplicates or moves persistent evidence props", () => {
     const baseline = selectOpenWorldView(defaultGameState, hub);
-    expect(baseline.placements).toEqual(staticWorldPlacements);
+    const yard = [
+      ...chickenYardPlacement(starterAnimalHabitats),
+      ...legacyAnimalHomesPlacement(starterAnimalHabitats),
+    ];
+    expect(baseline.placements).toEqual([...staticWorldPlacements, ...yard]);
     expect(baseline.worldScene.interactables.some((i) => i.id.startsWith("evidence."))).toBe(false);
     for (const stage of ["pig-why", "gold", "tulip"]) {
       const view = selectOpenWorldView(defaultGameState, hub, null, stage);
@@ -146,7 +153,7 @@ describe("Authored placement catalog from real assets and campaign", () => {
         validatePlacements(placed, assetEntries, authoredRegions, nodes, interactions),
       ).toEqual([]);
       expect(new Set(view.placements.map((p) => p.entityId)).size).toBe(view.placements.length);
-      for (const base of staticWorldPlacements) {
+      for (const base of [...staticWorldPlacements, ...yard]) {
         const p = view.placements.find((p) => p.entityId === base.entityId)!;
         expect(p.pose).toEqual(base.pose);
         expect(p.assetId).toBe(base.assetId);
@@ -229,7 +236,7 @@ describe("Authored placement catalog from real assets and campaign", () => {
         for (const [from, to] of edgePairs(view.roadNavigationNodes))
           expect(
             segmentIntersectsBounds(from.position, to.position, a.box, 2),
-            `${a.p.entityId} in road ${from.id} -> ${to.id}`,
+            `${a.p.entityId} in road ${from.id} ${JSON.stringify(from.position)} -> ${to.id} ${JSON.stringify(to.position)} box ${JSON.stringify(a.box)}`,
           ).toBe(false);
         for (const [from, to] of edgePairs(view.worldScene.navigationNodes))
           expect(

@@ -1,3 +1,4 @@
+import type { Season } from "../../domain/season";
 import type { ActivityId } from "../../domain/activities";
 
 export interface ActivityText {
@@ -10,6 +11,10 @@ export interface ActivityText {
 
 /** World placement IDs may use these activity keys directly or bind multiple props to one kind. */
 export const activityText: Readonly<Record<ActivityId, ActivityText>> = {
+  "seasonal-garden": {
+    title: "Säsongsträdgården",
+    instruction: "Ta hand om de fyra odlingsbäddarna.",
+  },
   fika: {
     title: "Fikakorgen",
     instruction: "Det finns en bulle på fatet. Ta en fikapaus!",
@@ -42,5 +47,34 @@ export const activityText: Readonly<Record<ActivityId, ActivityText>> = {
     title: "Den lilla leksaksgrinden",
     instruction: "Vrid de tre klossarna så att pilarna pekar som på skylten.",
     success: "Klick! Leksaksgrinden är öppen.",
+  },
+};
+
+export const gardenText: Readonly<
+  Record<Season, { title: string; instruction: string; steps: readonly string[]; success: string }>
+> = {
+  spring: {
+    title: "Vårsådd",
+    instruction: "Så frön i varje bädd. Se små gröna skott titta fram!",
+    steps: ["Så frön"],
+    success: "Alla fyra bäddar är sådda!",
+  },
+  summer: {
+    title: "Sommarens grönsaker",
+    instruction: "Vattna varje bädd och skörda sedan de mogna grönsakerna.",
+    steps: ["Vattna", "Skörda"],
+    success: "Sommarens skörd är i korgen!",
+  },
+  autumn: {
+    title: "Höstens skörd",
+    instruction: "Plocka upp äpplena och kratta sedan bort löven i varje bädd.",
+    steps: ["Plocka äpplen", "Kratta löv"],
+    success: "Äpplen och löv är samlade inför vintern!",
+  },
+  winter: {
+    title: "Vinterstädning",
+    instruction: "Skotta bort snön från varje odlingsbädd.",
+    steps: ["Skotta snö"],
+    success: "Trädgården är skottad och klar!",
   },
 };

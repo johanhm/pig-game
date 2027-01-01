@@ -31,6 +31,12 @@ The check verifies:
 
 A successful result is stronger than an HTTP response or presence of a canvas: a blank application can have valid MIME, a correct stamp and hashed bundles, yet still fail the game-start interaction. A release must not be reported working until this check succeeds. On persistent failure, retain the previous deployment/commit status in reporting and investigate; do not lower or remove verification and do not reconfigure Pages source without user direction.
 
+## Parallel browser release gate
+
+The build matrix creates each production base exactly once and publishes its complete file inventory as `production.sha256`. All six independent Chromium shards for each base download the corresponding exact artifact and compare that inventory before and after executing their full share of the tests. The Pages build also uploads its untouched deployment artifact; the deployment job waits for static verification, both builds, and **every** browser shard. Uploading the artifact does not authorize or initiate deployment.
+
+This preserves the original two complete suites while avoiding the former serial wall time (approximately 16 minutes for root and 15 minutes for Pages in run 53013197157). The target is under 15 minutes, not a measured guarantee until the revised workflow runs on GitHub Actions. A timeout or failed shard prevents deployment rather than skipping coverage.
+
 ## Local proof and tests
 
 Run `node --test scripts/verification/pages-smoke.test.mjs` and the normal lint/format checks. For an exact local Pages build, stamp its actual HEAD, `vite preview --base /pig-game/ --host 127.0.0.1 --port 4199 --strictPort`, and `check --url http://127.0.0.1:4199/pig-game/ --sha <exact HEAD>`. The script honors existing `PLAYWRIGHT_CHROMIUM_EXECUTABLE` for local browser installations; it never disables TLS verification.

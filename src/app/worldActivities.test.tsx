@@ -133,3 +133,31 @@ describe("independent optional activity controller", () => {
     expect(activityStorageKey(null)).toBeNull();
   });
 });
+
+test("garden task starts only nearby, preserves progress when leaving and resets with season without changing puzzle saves", () => {
+  const { result, rerender } = renderHook((props) => useWorldActivities(props), {
+    initialProps: { ...args, season: "summer" as import("../domain/season").Season },
+  });
+  const garden = result.current.runtime!.world.targets.find((t) => t.id === "seasonal-garden")!;
+  expect(garden.label).toBe("Sommarens grönsaker");
+  act(() =>
+    expect(result.current.runtime!.onStart(garden.id, { x: 0, y: 0, z: 0 }, false)).toBe(false),
+  );
+  act(() => expect(result.current.tryStartNearest(garden.approach, false)).toBe(true));
+  expect(result.current.board?.session.id).toBe("seasonal-garden");
+  act(() => result.current.onBoardAction({ type: "tend", id: "seasonal-garden", plot: 0 }));
+  expect(result.current.runtime?.garden?.plots[0]).toBe(1);
+  act(() => result.current.exit());
+  expect(result.current.runtime?.garden?.plots[0]).toBe(1);
+  act(() => expect(result.current.tryStartNearest(garden.approach, false)).toBe(true));
+  expect(result.current.board?.session).toEqual(result.current.runtime?.garden);
+  act(() => result.current.exit());
+  rerender({ ...args, season: "winter" });
+  expect(result.current.runtime?.garden?.plots).toEqual([0, 0, 0, 0]);
+  expect(result.current.runtime?.world.targets.find((t) => t.id === garden.id)?.label).toBe(
+    "Vinterstädning",
+  );
+  rerender({ ...args, season: "summer" });
+  expect(result.current.runtime?.garden?.plots).toEqual([0, 0, 0, 0]);
+  expect(loadActivityProgress(identity).completed).toEqual([]);
+});

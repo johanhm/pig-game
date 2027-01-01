@@ -1,0 +1,64 @@
+{
+  "sourceCommit": "1acc391",
+  "cell": [0, 51, 220],
+  "persisted": {
+    "header": {
+      "schemaVersion": 1,
+      "worldId": "legacy-mountain-farm",
+      "spec": {
+        "seed": 20894,
+        "generatorVersion": 4,
+        "rawGeneratorVersion": 3,
+        "siteBaseVersion": 2,
+        "sitePlanFingerprint": "sitebase.v2.67d27880a60b0ab8"
+      },
+      "revision": 1,
+      "terrainRevision": 1,
+      "sites": [
+        {
+          "roleId": "granbacka",
+          "templateId": "farm.granbacka.v2",
+          "position": [104, 1, -26],
+          "yaw": 4.71238898038469
+        },
+        {
+          "roleId": "hub",
+          "templateId": "village.hub.v2",
+          "position": [-52, 4, -52],
+          "yaw": 1.5707963267948966
+        },
+        {
+          "roleId": "kvallsviken",
+          "templateId": "farm.kvallsviken.v2",
+          "position": [-234, 12, -78],
+          "yaw": 3.141592653589793
+        },
+        {
+          "roleId": "solglantan",
+          "templateId": "farm.solglantan.v2",
+          "position": [-52, 11, -182],
+          "yaw": 4.71238898038469
+        },
+        {
+          "roleId": "tulpanfarmen",
+          "templateId": "farm.tulpanfarmen.v2",
+          "position": [104, 19, -182],
+          "yaw": 4.71238898038469
+        }
+      ]
+    },
+    "terrain": {
+      "revision": 1,
+      "chunks": {
+        "0,3,13": {
+          "revision": 1,
+          "cells": {
+            "3120": 0
+          }
+        }
+      }
+    },
+    "objects": [],
+    "resourceClaims": ["voxel.v4.20894.sitebase.v2.67d27880a60b0ab8.0,51,220"]
+  }
+}

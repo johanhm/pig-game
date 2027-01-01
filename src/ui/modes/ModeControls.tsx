@@ -135,12 +135,20 @@ export function VehicleModeHud({
   onHorn,
   onExit,
   speed,
+  gear,
+  rpm,
+  automatic,
+  onShift,
 }: {
   label: string;
   setControl: (direction: DirectionalControl, active: boolean) => void;
   onHorn?: () => void;
   onExit: () => void;
   speed?: number;
+  gear?: number;
+  rpm?: number;
+  automatic?: boolean;
+  onShift?: (command: -1 | 1 | "automatic") => void;
 }) {
   const held = useRef(new Map<DirectionalControl, Set<number | string>>());
   const applyRef = useRef(setControl);
@@ -182,8 +190,13 @@ export function VehicleModeHud({
             {Math.round(Math.abs(speed) * 3.6)} km/h
           </output>
         ) : null}
+        {gear !== undefined && rpm !== undefined && (
+          <output className="game-mode-readout" aria-label="Växel och varvtal">
+            {automatic ? "Auto" : "Manuell"} · Växel {gear} · {rpm} rpm
+          </output>
+        )}
         <small className="game-mode-help">
-          WASD / pilar · Shift broms · H tuta · Enter kliv ur
+          WASD / pilar · Shift broms · H tuta · X/Z växla · G auto · Enter kliv ur
         </small>
       </ModeStatus>
       <DirectionPad
@@ -218,6 +231,19 @@ export function VehicleModeHud({
         }}
       />
       <div className="game-mode-actions">
+        {onShift && (
+          <>
+            <GameButton aria-label="Växla ned" onClick={() => onShift(-1)}>
+              V−
+            </GameButton>
+            <GameButton aria-label="Växla upp" onClick={() => onShift(1)}>
+              V+
+            </GameButton>
+            <GameButton active={automatic} onClick={() => onShift("automatic")}>
+              Auto
+            </GameButton>
+          </>
+        )}
         {onHorn ? (
           <GameButton icon="vehicle.horn" onClick={onHorn}>
             Tuta

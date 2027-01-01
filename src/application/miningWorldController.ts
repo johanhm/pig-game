@@ -49,6 +49,7 @@ import { avatarStandStatus, type TerrainReader } from "../domain/world/terrainCo
 import type { TerrainIdentity } from "../domain/world/terrainAuthority";
 import type { WorldObjectDelta, WorldSnapshot } from "../domain/world/persistence";
 import type { WorldBounds } from "../domain/model";
+import type { MiningHandTargetAccess } from "../domain/world/miningRuntimePort";
 import type { CoordinateTuple } from "../domain/world/types";
 import {
   TerrainWorldSession,
@@ -469,6 +470,18 @@ export class MiningWorldController {
       ? scanNearby(context.world, this.access(context, "drill"), this.drill.position)
       : null;
     return this.scanner;
+  }
+  handTargetAccess(ready: Ready): MiningHandTargetAccess | null {
+    if (this.busy || this.drill.occupied) return null;
+    const context = this.context(ready);
+    return context
+      ? {
+          blockedCell: (cell) => context.blocked(cell, "hand"),
+          protectedCell: (cell) =>
+            context.protectedIds.has(this.session.authority.claimId(cell)) ||
+            this.protectedSupport(cell, "hand"),
+        }
+      : null;
   }
   async dig(
     origin: CoordinateTuple,

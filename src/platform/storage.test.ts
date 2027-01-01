@@ -254,3 +254,44 @@ it("reads the actual v2 storage key, migrates to v3 and preserves the original s
   expect(window.localStorage.getItem(LEGACY_STORAGE_KEY)).toBe(raw);
   expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY)!).version).toBe(3);
 });
+
+it("round-trips an additive wardrobe selection without altering identity, progress or terrain data", async () => {
+  const { gameReducer } = await import("../application/progression");
+  const { decodeSaveData } = await import("./storage");
+  const original = gameReducer(defaultGameState, {
+    type: "startGame",
+    characterId: "jennie",
+    gameIdentity: createGameIdentity(),
+  });
+  const changed = gameReducer(original, { type: "setWardrobeMode", mode: "pajamas" });
+  expect(changed).toEqual({ ...original, wardrobeMode: "pajamas" });
+  const data = toSaveData(changed);
+  const loaded = decodeSaveData(data);
+  expect(loaded?.wardrobeMode).toBe("pajamas");
+  expect(createInitialState(loaded).wardrobeMode).toBe("pajamas");
+  const { wardrobeMode: _removed, ...legacy } = data;
+  expect(_removed).toBe("pajamas");
+  expect(createInitialState(decodeSaveData(legacy)).wardrobeMode).toBe("auto");
+  expect(decodeSaveData({ ...data, wardrobeMode: "broken" })?.wardrobeMode).toBe("auto");
+  const animal = gameReducer(defaultGameState, { type: "startGame", characterId: "stella" });
+  expect(gameReducer(animal, { type: "setWardrobeMode", mode: "pajamas" })).toBe(animal);
+});
+
+it("preserves Jennie's manual spa outfit on reload and rejects it for other avatars", async () => {
+  const { gameReducer } = await import("../application/progression");
+  const { decodeSaveData } = await import("./storage");
+  const original = gameReducer(defaultGameState, {
+    type: "startGame",
+    characterId: "jennie",
+    gameIdentity: createGameIdentity(),
+  });
+  const changed = gameReducer(original, { type: "setWardrobeMode", mode: "spa" });
+  expect(changed).toEqual({ ...original, wardrobeMode: "spa" });
+  const data = toSaveData(changed);
+  expect(createInitialState(decodeSaveData(data)).wardrobeMode).toBe("spa");
+  const johan = gameReducer(defaultGameState, { type: "startGame", characterId: "johan" });
+  expect(gameReducer(johan, { type: "setWardrobeMode", mode: "spa" })).toBe(johan);
+  expect(decodeSaveData({ ...data, selectedCharacterId: "johan" })?.wardrobeMode).toBe("auto");
+  expect(createInitialState({ ...data, selectedCharacterId: "stella" }).wardrobeMode).toBe("auto");
+  expect(gameReducer(changed, { type: "setWardrobeMode", mode: "auto" })).toEqual(original);
+});

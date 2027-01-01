@@ -67,6 +67,7 @@ export function solveVolvoGround(
   referenceY: number,
   obstacles: readonly VolvoGroundObstacle[] = [],
   blockedCell?: (cell: CellCoord) => boolean,
+  clearanceHeight = VOLVO_CLEARANCE_HEIGHT,
 ): VolvoGroundPose | null {
   if (
     ![pose.position.x, pose.position.y, pose.position.z, pose.yaw, referenceY].every(
@@ -124,9 +125,7 @@ export function solveVolvoGround(
   // Check conservative cabin/headroom at every footprint against real voxels.
   for (const p of points) {
     const actual = transform(pose, p.x, p.z);
-    const roof = Math.ceil(
-      y + Math.tan(-pitch) * p.z + Math.tan(roll) * p.x + VOLVO_CLEARANCE_HEIGHT,
-    );
+    const roof = Math.ceil(y + Math.tan(-pitch) * p.z + Math.tan(roll) * p.x + clearanceHeight);
     const x = Math.floor(actual.x),
       z = Math.floor(actual.z);
     for (let h = p.y; h < roof; h++) {
@@ -142,6 +141,7 @@ export function sweepVolvoGround(
   to: { position: Vector3Like; yaw: number },
   obstacles: readonly VolvoGroundObstacle[] = [],
   blockedCell?: (cell: CellCoord) => boolean,
+  clearanceHeight = VOLVO_CLEARANCE_HEIGHT,
 ): VolvoGroundPose | null {
   const dx = to.position.x - from.position.x,
     dz = to.position.z - from.position.z,
@@ -164,6 +164,7 @@ export function sweepVolvoGround(
       result.position.y,
       obstacles,
       blockedCell,
+      clearanceHeight,
     );
     if (!accepted) return null;
     result = accepted;

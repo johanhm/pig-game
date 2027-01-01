@@ -20,3 +20,29 @@ it("nominal terrain chassis footprint contains the complete original Volvo model
     disposeModel(model);
   }
 });
+
+import { createClassicRoadModel } from "./classicRoadModels";
+for (const [id, height] of [
+  ["volvo-amazon", VOLVO_CLEARANCE_HEIGHT],
+  ["cadillac-eldorado", VOLVO_CLEARANCE_HEIGHT],
+  ["scania-v8", 2.85],
+] as const) {
+  it(`${id} fits the declared arcade terrain footprint and clearance`, () => {
+    const model = createClassicRoadModel(id, "#888888", "#bbbbbb");
+    try {
+      model.updateMatrixWorld(true);
+      const bounds = new Box3().setFromObject(model);
+      expect(bounds.min.x).toBeGreaterThanOrEqual(-VOLVO_HALF_WIDTH);
+      expect(bounds.max.x).toBeLessThanOrEqual(VOLVO_HALF_WIDTH);
+      expect(bounds.min.z).toBeGreaterThanOrEqual(-VOLVO_HALF_LENGTH);
+      expect(bounds.max.z).toBeLessThanOrEqual(VOLVO_HALF_LENGTH);
+      expect(bounds.max.y + 0.08).toBeLessThanOrEqual(height);
+      for (let i = 0; i < 4; i++) {
+        expect(model.getObjectByName(`wheelSteer_${i}`)).toBeDefined();
+        expect(model.getObjectByName(`wheelSpin_${i}`)).toBeDefined();
+      }
+    } finally {
+      disposeModel(model);
+    }
+  });
+}

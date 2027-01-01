@@ -82,6 +82,9 @@ it.each([12345, 20894])(
       expect(calls.length).toBeGreaterThan(0);
     }
   },
+  // Deterministic check constructs all authored terrain for each seed; allow
+  // slower shared CI CPUs without reducing the actual coverage.
+  15_000,
 );
 
 it("does not lay a flat road quad over a coarse slope with only center support", () => {

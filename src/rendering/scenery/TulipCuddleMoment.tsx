@@ -196,6 +196,7 @@ export function TulipCuddleMoment({
           secondaryColor={avatarConfig.secondaryColor}
           isWalking={false}
           avatarStyle={character.avatarStyle}
+          outfit={avatarConfig.outfit}
           hairStyle={
             character.id === "hamna"
               ? "hamnaLong"

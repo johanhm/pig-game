@@ -8,10 +8,12 @@ export function DockedRocket({
   position,
   yaw,
   onInteract,
+  airborne = false,
 }: {
   position: Vector3Like;
   yaw: number;
   onInteract: () => void;
+  airborne?: boolean;
 }) {
   const model = useMemo(createRocketModel, []);
   useEffect(() => () => disposeModel(model), [model]);
@@ -24,7 +26,9 @@ export function DockedRocket({
         onInteract();
       }}
     >
-      <primitive object={model} dispose={null} />
+      <group rotation={[airborne ? Math.PI * 0.28 : 0, 0, 0]}>
+        <primitive object={model} dispose={null} />
+      </group>
     </group>
   );
 }

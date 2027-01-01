@@ -184,3 +184,42 @@ test("browser proof requires matching native V4 seed, selected character, genera
   ])
     assert.throws(() => assertV4World(bad), /native V4/);
 });
+
+test("CI runs both production bases independently and gates deployment on all verification", async () => {
+  const workflow = await fs.readFile(
+    new URL("../../.github/workflows/ci.yml", import.meta.url),
+    "utf8",
+  );
+  // Check active workflow lines only: commented-out steps must never count as a gate.
+  const active = workflow
+    .split("\n")
+    .filter((line) => !line.trimStart().startsWith("#"))
+    .join("\n");
+  const build = active.split("\n  build:\n")[1]?.split("\n  browser:\n")[0];
+  const browser = active.split("\n  browser:\n")[1]?.split("\n  deploy:\n")[0];
+  const deploy = active.split("\n  deploy:\n")[1]?.split("\n  smoke:\n")[0];
+  assert.ok(build, "separate build matrix job");
+  assert.ok(browser, "separate browser matrix job");
+  assert.ok(deploy, "separate deployment job");
+  assert.match(build, /- target: root\s+base: \/\s/);
+  assert.match(build, /- target: pages\s+base: \/pig-game\/\s/);
+  assert.match(build, /vite build --base "\$BASE" --emptyOutDir/);
+  assert.match(build, /stamp --dist dist/);
+  assert.ok(build.indexOf("stamp --dist dist") < build.indexOf("> production.sha256"));
+  assert.match(build, /uses: actions\/upload-pages-artifact@v3\s+if: matrix\.target == 'pages'/);
+  assert.match(browser, /needs: build/);
+  assert.match(browser, /target: \[root, pages\]/);
+  assert.match(browser, /shard: \[1, 2, 3, 4, 5, 6\]/);
+  assert.match(browser, /uses: actions\/download-artifact@v4/);
+  assert.match(
+    browser,
+    /playwright test --config "\$PLAYWRIGHT_CONFIG" --fully-parallel --workers=1 --shard="\$SHARD"/,
+  );
+  assert.match(browser, /cmp production\.sha256 "\$\{RUNNER_TEMP\}\/pig-game-before\.sha256"/);
+  assert.match(browser, /cmp production\.sha256 "\$\{RUNNER_TEMP\}\/pig-game-after\.sha256"/);
+  assert.ok(browser.indexOf('pig-game-before.sha256"') < browser.indexOf("playwright test"));
+  assert.ok(browser.indexOf("playwright test") < browser.lastIndexOf("pig-game-after.sha256"));
+  assert.match(deploy, /needs: \[verify, build, browser\]/);
+  assert.doesNotMatch(deploy, /always\(\)|continue-on-error/);
+  assert.doesNotMatch(browser, /continue-on-error/);
+});
