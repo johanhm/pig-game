@@ -73,7 +73,7 @@ export function createFootbathCompanion() {
     const ripple = part(
       group,
       "soft_water_ripple",
-      new T.TorusGeometry(r, 0.007, 4, 16),
+      new T.TorusGeometry(r, 0.007, 4, 12),
       wave,
       [x, 0.254, z],
       [1, 1, 1],
