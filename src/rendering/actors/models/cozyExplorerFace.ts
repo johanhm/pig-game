@@ -364,8 +364,12 @@ function hairSculpt(
       let z = fit > 0 ? T.MathUtils.lerp(outerZ, surfaceZ(x, y, outerZ) + 0.006, fit) : outerZ;
       // Keep side locks which overlap the facial silhouette in front of it;
       // otherwise the old surface could clip through as bright white flecks.
-      if (long && front > 0.06 && t > 0.48 && y < 0.18) {
-        z = Math.max(z, surfaceZ(x, y, z - 0.012) + 0.012);
+      if (
+        long &&
+        (braided ? front > 0.02 && t > 0.35 && y < 0.22 : front > 0.06 && t > 0.48 && y < 0.18)
+      ) {
+        const margin = braided ? 0.027 : 0.012;
+        z = Math.max(z, surfaceZ(x, y, z - margin) + margin);
       }
       // Tuck Johan's crown hair under the cloth cap, not through its sides.
       // Below the hat line the natural hair remains visible.
@@ -422,8 +426,29 @@ function hairSculpt(
     hairTie.name = "plaitPaleTie";
     hairTie.color.set("#d9c6a9");
     for (const sign of [-1, 1] as const) {
+      // Gather the side hair into each plait below the ear, rather than
+      // leaving the narrow braid hanging separately from its crown.
+      part(
+        head,
+        `plait_root_${sign}`,
+        taperedCurve(
+          [
+            [sign * 0.252, -0.07, -0.04],
+            [sign * 0.263, -0.135, -0.034],
+            [sign * 0.254, -0.205, -0.02],
+          ],
+          [
+            { width: 0.039, depth: 0.032 },
+            { width: 0.045, depth: 0.037 },
+            { width: 0.038, depth: 0.03 },
+          ],
+          4,
+          4,
+        ),
+        m.hair,
+      );
       for (const [strand, path] of threeStrandPlait(spine, sign).entries()) {
-        const geometry = taperedCurve(path.points, path.sections, 48, 4);
+        const geometry = taperedCurve(path.points, path.sections, 47, 4);
         const position = geometry.getAttribute("position");
         const fibers: number[] = [];
         for (let i = 0; i < position.count; i++) {
