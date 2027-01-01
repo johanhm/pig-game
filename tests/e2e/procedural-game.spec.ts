@@ -369,8 +369,8 @@ test("real generated Volvo boards, sweeps actual terrain, exits on safe ground a
     await page.keyboard.up(key);
   }
   // The actual live HUD appears before the periodic pose checkpoint. Wait
-  // for the same accepted safe bumper position to become durable, rather
-  // than reading the preceding frame or permitting a larger reach radius.
+  // for the safe standing position to become durable. The new home spawn
+  // approaches the side of the car, not necessarily its longest bumper.
   await expect
     .poll(
       async () => {
@@ -381,7 +381,18 @@ test("real generated Volvo boards, sweeps actual terrain, exits on safe ground a
     )
     .toBeLessThanOrEqual(3.2);
   const atDoor = (await snapshot(page)).story.worldPosition!;
-  expect(Math.hypot(atDoor.x - car.position.x, atDoor.z - car.position.z)).toBeGreaterThan(2.75);
+  // The center-distance lower bound assumed a longitudinal approach. Check
+  // the actual oriented vehicle envelope and the avatar's 0.28 m radius
+  // instead, so standing beside a door is valid but intersecting the body is not.
+  const doorDx = atDoor.x - car.position.x,
+    doorDz = atDoor.z - car.position.z,
+    doorCos = Math.cos(car.rotationY),
+    doorSin = Math.sin(car.rotationY),
+    doorX = doorDx * doorCos - doorDz * doorSin,
+    doorZ = doorDx * doorSin + doorDz * doorCos;
+  expect(
+    Math.max(Math.abs(doorX) - VOLVO_HALF_WIDTH, Math.abs(doorZ) - VOLVO_HALF_LENGTH),
+  ).toBeGreaterThanOrEqual(0.28 - 0.01);
   await page.keyboard.press("e");
   await expect
     .poll(async () => (await snapshot(page)).story.worldVehicle?.occupied, { timeout: 30000 })

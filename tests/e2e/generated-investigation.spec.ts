@@ -195,6 +195,7 @@ class WalkingBlocked extends Error {
   }
 }
 async function pointWalk(page: Page, target: Vector3Like, tolerance = 0.7) {
+  const stalled = { x: 0, z: 0 };
   for (let attempt = 0; attempt < 35; attempt++) {
     const p = (await snapshot(page)).story.worldPosition!;
     if (horizontal(p, target) <= tolerance) return;
@@ -204,7 +205,7 @@ async function pointWalk(page: Page, target: Vector3Like, tolerance = 0.7) {
     // diagonal pulses that can cut the certified narrow corridor. A minor
     // off-axis residual is corrected first if it exceeds the 0.22m clearance
     // between a centred 0.28m-radius avatar and a cell edge.
-    const axis =
+    let axis: "x" | "z" =
       Math.min(Math.abs(dx), Math.abs(dz)) > 0.22 && Math.max(Math.abs(dx), Math.abs(dz)) > 0.65
         ? Math.abs(dx) < Math.abs(dz)
           ? "x"
@@ -212,6 +213,15 @@ async function pointWalk(page: Page, target: Vector3Like, tolerance = 0.7) {
         : Math.abs(dx) >= Math.abs(dz)
           ? "x"
           : "z";
+    // A blocked short lateral correction must not keep selecting the same
+    // cell edge forever. Try the other part of the actual cardinal route;
+    // if both directions stall, allow the existing safe obstacle reroute.
+    if (stalled[axis] >= 2) {
+      const other = axis === "x" ? "z" : "x";
+      if (stalled[other] >= 2 || Math.abs(target[other] - p[other]) <= 0.08)
+        throw new WalkingBlocked(p, axis, Math.sign(target[axis] - p[axis]));
+      axis = other;
+    }
     const residual = target[axis] - p[axis],
       sign = Math.sign(residual);
     const key = axis === "x" ? (sign > 0 ? "d" : "a") : sign > 0 ? "s" : "w";
@@ -261,6 +271,11 @@ async function pointWalk(page: Page, target: Vector3Like, tolerance = 0.7) {
     // all attempts in a single persistence interval.
     await page.waitForTimeout(300);
     await waitForRenderedFrame(page);
+    const settled = (await snapshot(page)).story.worldPosition!;
+    if (sign * (settled[axis] - p[axis]) > 0.08) {
+      stalled.x = 0;
+      stalled.z = 0;
+    } else stalled[axis]++;
   }
   throw Error(
     `Actual walking iteration budget exhausted aiming ${JSON.stringify(target)} from ${JSON.stringify((await snapshot(page)).story.worldPosition)}`,
