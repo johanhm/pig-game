@@ -1,6 +1,8 @@
 import { expect, test } from "vitest";
 import {
   farmhouseForTarget,
+  farmhouseBed,
+  farmhouseBedApproach,
   farmhouseBlocksStep,
   farmhouseZone,
   farmhouseReady,
@@ -71,3 +73,50 @@ test("90-degree rotated village placement preserves threshold, kitchen and colli
     true,
   );
 });
+
+test("the wider home is supported by existing grade across seeds, preserves kitchen and bed approach", async () => {
+  const [{ buildStarterSitePlan }, { flatTerrainFootprintSupported }, { boundsOverlap }] =
+    await Promise.all([import("./sitePlanning"), import("./facilitySurface"), import("./spatial")]);
+  for (const seed of [0, 1, 12345, 20894, 0xffffffff]) {
+    const plan = buildStarterSitePlan({ seed, generatorVersion: 3 }, mountainStarterSiteTemplates);
+    const layout = materializePlannedFacilities(plan);
+    const drawer = layout.activities.targets.find((t) => t.id === "squeaky-drawer")!;
+    const house = farmhouseForTarget(drawer)!;
+    const grades = new Map(plan.gradeColumns.map((c) => [`${c.x},${c.z}`, c.targetY]));
+    const read = (cell: import("../terrain").CellCoord) => {
+      const y = grades.get(`${cell[0]},${cell[2]}`);
+      return y === undefined
+        ? ("unready" as const)
+        : cell[1] < y
+          ? TerrainMaterial.Grass
+          : TerrainMaterial.Air;
+    };
+    expect(flatTerrainFootprintSupported(read, house.bounds, house.origin.y, 3)).toBe(true);
+    for (const t of layout.activities.targets)
+      if (t.id !== drawer.id && t.reserved)
+        expect(boundsOverlap(t.reserved, house.bounds)).toBe(false);
+    const p = (x: number, z: number) => farmhouseWorld(house, { x, y: 0, z });
+    const route = [
+      p(0, 1.7),
+      p(0, 1),
+      p(0, 0.2),
+      p(0, -0.16),
+      farmhouseWorld(house, farmhouseBedApproach),
+    ];
+    for (let i = 1; i < route.length; i++) {
+      const a = route[i - 1],
+        b = route[i];
+      for (let step = 1; step <= 20; step++) {
+        const point = (t: number) => ({
+          x: a.x + (b.x - a.x) * t,
+          y: a.y,
+          z: a.z + (b.z - a.z) * t,
+        });
+        expect(farmhouseBlocksStep(house, point((step - 1) / 20), point(step / 20))).toBe(false);
+      }
+    }
+    const approach = route[route.length - 1]!;
+    expect(farmhouseZone(house, approach)).toBe("indoor");
+    expect(farmhouseBlocksStep(house, approach, p(farmhouseBed.x, farmhouseBed.z))).toBe(true);
+  }
+}, 120000);

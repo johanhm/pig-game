@@ -1,3 +1,4 @@
+import type { ActivityId } from "../../domain/activities";
 import type { Vector3Like, WorldBounds } from "../../domain/model";
 import {
   giantPlaygroundId,
@@ -21,7 +22,7 @@ export const activityWalkway = [
   { id: "activity-path.south", position: at(17, 19.5), anchorId: "activity-path.middle" },
 ] as const;
 function station(
-  id: Exclude<WorldActivityTarget["id"], typeof giantPlaygroundId>,
+  id: ActivityId,
   x: number,
   z: number,
   ax: number,

@@ -423,7 +423,35 @@ it("gives only Johan a work baseball cap, and removes it in every indoor outfit"
     expect(requireJoint(model, "head").getObjectByName("close_cropped_hair") !== undefined).toBe(
       outfit !== "work",
     );
+    if (outfit !== "work") {
+      const locks = requireJoint(model, "head").getObjectByName(
+        "shortHairSweptLocks_batch",
+      ) as THREE.Mesh;
+      expect(locks).toBeDefined();
+      locks.geometry.computeBoundingBox();
+      const bounds = locks.geometry.boundingBox!;
+      expect(bounds.max.x).toBeGreaterThan(0.29);
+      // A low swept fringe reaches across the forehead but not the eyes.
+      expect(bounds.max.y).toBeLessThan(0.38);
+      expect(bounds.max.z).toBeGreaterThan(0.2);
+    }
     if (outfit === "work") {
+      const cap = requireJoint(model, "head").getObjectByName("workCapVisor_batch") as THREE.Mesh;
+      cap.geometry.computeBoundingBox();
+      expect(cap.geometry.boundingBox!.max.z).toBeGreaterThan(0.58);
+      const billColor = cap.geometry.getAttribute("color");
+      const colorSet = new Set<string>();
+      for (let i = 0; i < billColor.count; i++)
+        colorSet.add(
+          [billColor.getX(i), billColor.getY(i), billColor.getZ(i)]
+            .map((v) => v.toFixed(5))
+            .join(","),
+        );
+      expect(colorSet.size).toBe(2); // dark underside and matching upper bill
+      const crown = requireJoint(model, "head").getObjectByName(
+        "workCapCanvas_batch",
+      ) as THREE.Mesh;
+      expect(crown.geometry.getAttribute("color")).toBeDefined();
       const straps = model.getObjectByName("workSuspenders_batch") as THREE.Mesh;
       straps.geometry.computeBoundingBox();
       expect(straps.geometry.boundingBox!.min.z).toBeLessThan(-0.19);

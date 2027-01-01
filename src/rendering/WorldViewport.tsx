@@ -32,7 +32,8 @@ export function WorldViewport(props: WorldViewportProps) {
     [],
   );
 
-  const atmosphereClock = useRef(0);
+  const fallbackClock = useRef(0);
+  const atmosphereClock = props.worldClock ?? fallbackClock;
   const [webGLAvailable] = useState(supportsWebGL);
   const availability = props.onAvailability;
   useEffect(() => {
@@ -97,6 +98,8 @@ export function WorldViewport(props: WorldViewportProps) {
     <div
       className="world-canvas-shell"
       data-player-outfit={props.avatarConfig.outfit}
+      data-pet-companion={props.petCompanion?.species}
+      data-pet-name={props.petCompanion?.name}
       data-farmhouse-ready={props.farmhouse ? "true" : "false"}
       onPointerDownCapture={props.onUserGesture}
     >

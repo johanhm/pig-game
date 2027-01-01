@@ -4,7 +4,7 @@ import type { PlannedTerrainScenery } from "../../domain/world/types";
 export const TRAFFIC_CAP = 6;
 export const TRAFFIC_LANE_OFFSET = 0.95;
 const END_MARGIN = 3;
-const SPEED = 4;
+const SPEED = 2.4;
 const key = (x: number, z: number) => `${Math.floor(x)},${Math.floor(z)}`;
 
 export type TrafficRoad = {

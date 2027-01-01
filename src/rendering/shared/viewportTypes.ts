@@ -1,3 +1,4 @@
+import type { PetCompanion } from "../../domain/petCompanion";
 import type { TrainSoundCue } from "./trainSound";
 import type { FarmhouseLayout } from "../../domain/world/farmhouse";
 import type { DayPhase, Season } from "../../domain/season";
@@ -7,7 +8,7 @@ import type { MapVisitObservation } from "../../domain/world/mapDiscovery";
 import type { GameTerrainPort } from "../../domain/world/gameTerrainPort";
 import type { ActivityRuntimeProps } from "../../domain/activities/world";
 import type { FarmVehicleLayerPort } from "../../domain/farmActivity/worldSession";
-import type { ReactNode } from "react";
+import type { MutableRefObject, ReactNode } from "react";
 import type { RocketFlight } from "../../domain/rocket/flight";
 import type { AnimalPopulationPlan, AnimalSpecies } from "../../domain/world/animals";
 import type {
@@ -31,6 +32,7 @@ export interface WorldControlBridge {
   readonly jump: () => void;
   readonly interact: () => void;
   readonly nextTarget: () => void;
+  readonly getPlayerPosition?: () => Vector3Like;
 }
 export interface WorldViewportProps {
   worldView: OpenWorldRenderView;
@@ -70,6 +72,7 @@ export interface WorldViewportProps {
   }) => void;
   assets: readonly AssetManifestEntry[];
   animalPlan: AnimalPopulationPlan | null;
+  petCompanion?: PetCompanion;
   activityRuntime?: ActivityRuntimeProps | null;
   farmhouse?: FarmhouseLayout;
   tryStartNearestActivity?: (position: Vector3Like, occupied: boolean) => boolean;
@@ -87,11 +90,15 @@ export interface WorldViewportProps {
   atmospherePaused?: boolean;
   onSeasonChange?: (season: Season) => void;
   onDayPhaseChange?: (phase: DayPhase) => void;
+  onGameDayChange?: (day: number) => void;
+  worldClock?: MutableRefObject<number>;
+  onClockCheckpoint?: (seconds: number) => void;
   /** Synchronous App-root ownership, independent of deferred Canvas prop commits. */
   isWorldControlsPaused?: () => boolean;
   onUserGesture?: () => void;
   onFootstep?: (surface: "grass" | "gravel") => void;
   worldVehicle: WorldVehiclePose | null;
+  onTrafficOccupiedChange?: (occupied: boolean) => void;
   onWorldVehicleChange: (position: Vector3Like, vehicle: WorldVehiclePose) => void;
   scene: WorldLevelConfig;
   character: PlayerCharacter;

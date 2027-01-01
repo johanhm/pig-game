@@ -8,6 +8,7 @@ import {
   homeFarmLocationName,
   homeFarmMapSites,
   homePastureMapId,
+  homeOrchardMapId,
 } from "./homeFarm";
 import {
   type MapDiscovery,
@@ -130,6 +131,7 @@ function visibleSites(
       site.kind === "hub" ||
       site.id === homeFarmMapId ||
       site.id === homePastureMapId ||
+      site.id === homeOrchardMapId ||
       visited ||
       publicQuest
     )

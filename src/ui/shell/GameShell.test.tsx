@@ -154,3 +154,20 @@ test("wardrobe is reachable from pause and supports keyboard and touch selection
   );
   expect(screen.queryByRole("button", { name: /Spakläder/ })).not.toBeInTheDocument();
 });
+
+test("farm diary is available from the pause menu when an adventure has one", async () => {
+  const open = vi.fn();
+  const actions = {
+    onResume: vi.fn(),
+    onSettings: vi.fn(),
+    onControls: vi.fn(),
+    onReturn: vi.fn(),
+    onSaveStatus: vi.fn(),
+    saveStatus: "saved" as const,
+  };
+  const { rerender } = render(<PauseMenu {...actions} />);
+  expect(screen.queryByRole("button", { name: "Gårdsdagbok" })).not.toBeInTheDocument();
+  rerender(<PauseMenu {...actions} onFarmDiary={open} />);
+  await userEvent.click(screen.getByRole("button", { name: "Gårdsdagbok" }));
+  expect(open).toHaveBeenCalledOnce();
+});

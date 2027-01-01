@@ -36,10 +36,10 @@ function view() {
   return composeActivityWorld(world, world.worldScene, null);
 }
 describe("Natural optional activity locations in canonical open world", () => {
-  it("all nine use reachable walking nodes without adding story interactions or road nodes", () => {
+  it("all eleven use reachable walking nodes without adding story interactions or road nodes", () => {
     const base = selectOpenWorldView(defaultGameState, start),
       result = composeActivityWorld(base, base.worldScene, null);
-    expect(result.activities.targets).toHaveLength(9);
+    expect(result.activities.targets).toHaveLength(11);
     expect(result.worldView.worldScene.interactables).toBe(base.worldScene.interactables);
     expect(result.worldView.interactionBindings).toBe(base.interactionBindings);
     expect(result.worldView.roadNavigationNodes).toBe(base.roadNavigationNodes);
@@ -121,8 +121,11 @@ describe("Natural optional activity locations in canonical open world", () => {
       ],
     };
     const result = composeActivityWorld(withRocket, withRocket.worldScene, null);
-    expect(result.activities.targets).toHaveLength(9);
-    expect(result.worldView.placementReservedBounds).toEqual(withRocket.placementReservedBounds);
+    expect(result.activities.targets).toHaveLength(11);
+    expect(result.worldView.placementReservedBounds).toEqual([
+      ...withRocket.placementReservedBounds,
+      result.activities.targets.find((t) => t.id === "woodshop")!.reserved,
+    ]);
     const giant = result.activities.targets.find((t) => t.id === giantPlaygroundId)!;
     expect(boundsOverlap(giant.reserved!, rocketReserve)).toBe(false);
     expect(boundsContains(giant.reserved!, dock)).toBe(false);
@@ -163,14 +166,22 @@ describe("Natural optional activity locations in canonical open world", () => {
   });
 });
 
-it("adds seasonal garden to reachable layout without modifying reservations or story bindings", () => {
+it("adds vegetable garden and reachable adult orchard without modifying story bindings or frozen site inputs", () => {
   const base = selectOpenWorldView(defaultGameState, start);
   const usual = composeActivityWorld(base, base.worldScene, null);
   const result = composeActivityWorld(base, base.worldScene, null, undefined, "spring");
   const garden = result.activities.targets.find((t) => t.id === "seasonal-garden")!;
   expect(garden.label).toBe("Vårsådd");
-  expect(result.activities.targets.length).toBe(usual.activities.targets.length + 1);
-  expect(result.worldView.placementReservedBounds).toEqual(usual.worldView.placementReservedBounds);
+  const orchard = result.activities.targets.find((t) => t.id === "orchard-apple")!;
+  expect(result.activities.targets.length).toBe(usual.activities.targets.length + 2);
+  expect(result.worldView.placementReservedBounds).toEqual([
+    ...usual.worldView.placementReservedBounds,
+    orchard.reserved,
+  ]);
+  expect(canStartWorldActivity(result.activities, orchard.id, orchard.approach)).toBe(true);
+  expect(reachableNavigationIds(result.scene.navigationNodes, "ow-start").has(orchard.nodeId)).toBe(
+    true,
+  );
   expect(result.scene.interactables).toBe(usual.scene.interactables);
   expect(reachableNavigationIds(result.scene.navigationNodes, "ow-start").has(garden.nodeId)).toBe(
     true,

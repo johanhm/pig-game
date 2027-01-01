@@ -1,3 +1,4 @@
+import type { OrchardPickMode } from "../../domain/activities/orchardPicking";
 import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from "react";
 import type { ActivityAction } from "../../domain/activities";
 import type { PlaygroundHud } from "../../domain/activities/world";
@@ -142,6 +143,8 @@ export function WorldActivityOverlay({
   board,
   hud,
   playgroundActive,
+  orchardActive = false,
+  orchardMode = "high",
   storageError,
   onBoardAction,
   onExit,
@@ -151,6 +154,8 @@ export function WorldActivityOverlay({
   board: ActivityPanelProps["view"] | null;
   hud: PlaygroundHud | null;
   playgroundActive: boolean;
+  orchardActive?: boolean;
+  orchardMode?: OrchardPickMode;
   storageError: boolean;
   onBoardAction: (a: ActivityAction) => void;
   onExit: () => void;
@@ -159,6 +164,27 @@ export function WorldActivityOverlay({
 }) {
   if (board)
     return <ActivityDialog view={board} onAction={onBoardAction} storageError={storageError} />;
+  if (orchardActive)
+    return (
+      <section className="game-mode-layer" aria-label="Plockar äpplen">
+        <ModeStatus title="Plockar äpplen" icon="activity.count" motif="hedgehog">
+          {orchardMode === "johan-help" ? (
+            <p role="status">
+              <strong>Johan:</strong> Absolut, mitt hjärtas fröjd och eviga längtan. Det fixar jag!
+            </p>
+          ) : (
+            <p role="status">
+              {orchardMode === "low"
+                ? "Plockar från den låga grenen. Ingen stege behövs."
+                : "Klättrar upp, plockar och lägger äpplet i korgen."}
+            </p>
+          )}
+          <GameButton style={{ pointerEvents: "auto" }} onClick={onExit}>
+            Avbryt plockning
+          </GameButton>
+        </ModeStatus>
+      </section>
+    );
   if (playgroundActive)
     return (
       <PlaygroundControls hud={hud} onExit={onExit} onReset={onReset} onTouchInput={onTouchInput} />

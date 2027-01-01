@@ -1,3 +1,15 @@
+import { orchardAppleId } from "../domain/activities/orchard";
+import {
+  appleHarvestReady,
+  orchardPickMode,
+  type OrchardPickMode,
+} from "../domain/activities/orchardPicking";
+import {
+  isHomeSideQuest,
+  sideQuestHubId,
+  type HomeQuestContext,
+} from "../domain/activities/sideQuestHub";
+import { isProposalRole, type ProposalRole } from "../domain/activities/proposal";
 import {
   useCallback,
   useEffect,
@@ -7,7 +19,8 @@ import {
   useRef,
   useState,
 } from "react";
-import type { Season } from "../domain/season";
+import { mushroomId, mushroomPatch } from "../domain/activities/mushrooms";
+import type { DayPhase, Season } from "../domain/season";
 import { gardenId, openGarden, type GardenSession } from "../domain/activities/garden";
 import type { Vector3Like, WorldLevelConfig, WorldVehiclePose } from "../domain/model";
 import type { OpenWorldRenderView } from "../domain/world/types";
@@ -22,6 +35,7 @@ import {
   canStartWorldActivity,
   findNearbyWorldActivity,
   giantPlaygroundId,
+  workshopId,
   vehicleBlocksActivity,
   type ActivityRuntimeProps,
   type PlaygroundHud,
@@ -45,13 +59,23 @@ interface ControllerState {
   readonly board: ActivityState;
   readonly garden: GardenSession | null;
   readonly playground: boolean;
+  readonly orchardPicking: boolean;
+  readonly orchardMode?: OrchardPickMode;
   readonly resetVersion: number;
   readonly hud: PlaygroundHud | null;
   readonly touchInput: PlaygroundInput;
 }
 type Command =
-  | { type: "start"; id: WorldActivityId; season: Season }
+  | {
+      type: "start";
+      id: WorldActivityId;
+      season: Season;
+      phase: DayPhase;
+      orchardMode?: OrchardPickMode;
+    }
+  | { type: "start-side-quest"; role: ProposalRole; context: HomeQuestContext }
   | { type: "season"; season: Season }
+  | { type: "finish-orchard"; run: number }
   | { type: "close" }
   | { type: "board"; action: ActivityAction }
   | { type: "reset-playground" }
@@ -65,6 +89,7 @@ function initial(gameIdentity: string | null, progress: ActivityProgress): Contr
     board: createActivityState(progress),
     garden: progress.garden ?? null,
     playground: false,
+    orchardPicking: false,
     resetVersion: 0,
     hud: null,
     touchInput: { x: 0, z: 0 },
@@ -72,15 +97,54 @@ function initial(gameIdentity: string | null, progress: ActivityProgress): Contr
 }
 function reduce(state: ControllerState, command: Command): ControllerState {
   switch (command.type) {
-    case "start":
+    case "start-side-quest":
       if (state.playground || state.board.active) return state;
+      return {
+        ...state,
+        board: reduceActivity(state.board, {
+          type: "enter",
+          id: sideQuestHubId,
+          proposalRole: command.role,
+          proposalHere: command.context.here,
+          atKitchen: command.context.atKitchen,
+          atOrchard: command.context.atOrchard,
+        }),
+      };
+    case "start":
+      if (
+        state.playground ||
+        state.orchardPicking ||
+        state.board.active ||
+        command.id === workshopId
+      )
+        return state;
+      if (command.id === orchardAppleId) {
+        const garden = openGarden(command.season, state.garden);
+        return appleHarvestReady(garden)
+          ? {
+              ...state,
+              garden,
+              orchardPicking: true,
+              orchardMode: command.orchardMode ?? "high",
+              resetVersion: state.resetVersion + 1,
+            }
+          : state;
+      }
       if (command.id === gardenId) {
         const garden = openGarden(command.season, state.garden);
         return { ...state, garden, board: { ...state.board, active: garden } };
       }
       return command.id === giantPlaygroundId
         ? { ...state, playground: true, hud: null, touchInput: { x: 0, z: 0 } }
-        : { ...state, board: reduceActivity(state.board, { type: "enter", id: command.id }) };
+        : {
+            ...state,
+            board: reduceActivity(state.board, {
+              type: "enter",
+              id: command.id,
+              phase: command.phase,
+              season: command.season,
+            }),
+          };
     case "season": {
       if (state.garden?.season === command.season) return state;
       const garden = openGarden(command.season, state.garden);
@@ -89,11 +153,31 @@ function reduce(state: ControllerState, command: Command): ControllerState {
         garden,
         board: {
           ...state.board,
-          active: state.board.active?.id === gardenId ? garden : state.board.active,
+          active:
+            state.board.active?.id === gardenId
+              ? garden
+              : state.board.active?.id === mushroomId && command.season !== "autumn"
+                ? null
+                : state.board.active,
           progress: state.board.progress.garden
             ? { ...state.board.progress, garden }
             : state.board.progress,
         },
+      };
+    }
+    case "finish-orchard": {
+      if (!state.orchardPicking || command.run !== state.resetVersion) return state;
+      if (!appleHarvestReady(state.garden)) return { ...state, orchardPicking: false };
+      const active = state.garden!;
+      const tended = reduceActivity(
+        { ...state.board, active },
+        { type: "tend", id: gardenId, plot: 0 },
+      );
+      return {
+        ...state,
+        orchardPicking: false,
+        garden: tended.progress.garden ?? active,
+        board: { ...tended, active: null },
       };
     }
     case "close":
@@ -103,7 +187,7 @@ function reduce(state: ControllerState, command: Command): ControllerState {
         garden: state.garden,
       };
     case "board": {
-      if (state.playground) return state;
+      if (state.playground && command.action.type !== "next-care-day") return state;
       const board = reduceActivity(state.board, command.action);
       return {
         ...state,
@@ -141,6 +225,13 @@ export interface UseWorldActivitiesArgs {
   readonly blocked: boolean;
   readonly layout?: GeneratedActivityLayout;
   readonly season?: Season;
+  readonly day?: number;
+  readonly dayPhase?: DayPhase;
+  readonly animateOrchard?: boolean;
+  readonly orchardCharacterId?: string;
+  readonly onWorkshop?: () => boolean;
+  readonly sideQuestRole?: unknown;
+  readonly sideQuestContext?: HomeQuestContext | null;
 }
 /** Local app controller; Completed puzzle IDs and garden chores/harvest persist; occupied boards and ball pose do not. */
 export function useWorldActivities({
@@ -152,6 +243,13 @@ export function useWorldActivities({
   blocked,
   layout,
   season,
+  day,
+  dayPhase = "morning",
+  onWorkshop,
+  animateOrchard = false,
+  orchardCharacterId,
+  sideQuestRole,
+  sideQuestContext,
 }: UseWorldActivitiesArgs) {
   const [state, dispatch] = useReducer(reduce, undefined, () =>
     initial(gameIdentity, loadActivityProgress(gameIdentity)),
@@ -160,6 +258,7 @@ export function useWorldActivities({
   // React DOM and R3F reconcile in separate roots. The synchronous lease is
   // authoritative even while the other root still displays an older mode.
   const inputOwner = useRef<WorldActivityId | null>(null);
+  const orchardRun = useRef(-1);
   const ownsInput = useCallback(() => inputOwner.current !== null, []);
   const isInputOwner = useCallback((id: WorldActivityId) => inputOwner.current === id, []);
   const previousProgress = useRef({ identity: state.gameIdentity, progress: state.board.progress });
@@ -180,6 +279,14 @@ export function useWorldActivities({
   useEffect(() => {
     if (season) dispatch({ type: "season", season });
   }, [season, state.gameIdentity]);
+  useEffect(() => {
+    if (synchronized && day !== undefined)
+      dispatch({ type: "board", action: { type: "next-care-day", day } });
+  }, [day, synchronized, state.gameIdentity]);
+  const mushroomView = useMemo(
+    () => mushroomPatch(state.board.progress.care?.day ?? 1, state.board.progress.mushrooms),
+    [state.board.progress.care?.day, state.board.progress.mushrooms],
+  );
   const gardenView = useMemo(
     () => (season ? openGarden(season, state.garden) : undefined),
     [season, state.garden],
@@ -189,7 +296,11 @@ export function useWorldActivities({
       worldView && scene ? composeActivityWorld(worldView, scene, vehicle, layout, season) : null,
     [worldView, scene, vehicle, layout, season],
   );
-  const selected = state.playground ? giantPlaygroundId : (state.board.active?.id ?? null);
+  const selected = state.orchardPicking
+    ? orchardAppleId
+    : state.playground
+      ? giantPlaygroundId
+      : (state.board.active?.id ?? null);
   const selectedTarget = selected
     ? composed?.activities.targets.find((t) => t.id === selected)
     : undefined;
@@ -199,17 +310,32 @@ export function useWorldActivities({
     playable &&
     !blocked &&
     !vehicle?.occupied;
-  const selectedAllowed =
-    !!selectedTarget && !!composed && !vehicleBlocksActivity(composed.activities, selectedTarget);
+  const selectedAllowed = isHomeSideQuest(selected)
+    ? !!sideQuestContext && isProposalRole(sideQuestRole)
+    : !!selectedTarget && !!composed && !vehicleBlocksActivity(composed.activities, selectedTarget);
   const activeId = allowed && selectedAllowed ? selected : null;
   useLayoutEffect(() => {
     inputOwner.current = activeId;
-  }, [activeId]);
+    orchardRun.current = activeId === orchardAppleId ? state.resetVersion : -1;
+  }, [activeId, state.resetVersion]);
   useEffect(() => {
     if (synchronized && selected && (!allowed || !selectedAllowed)) dispatch({ type: "close" });
   }, [synchronized, selected, allowed, selectedAllowed]);
+  const openSideQuests = useCallback(() => {
+    if (
+      !allowed ||
+      activeId ||
+      inputOwner.current !== null ||
+      !sideQuestContext ||
+      !isProposalRole(sideQuestRole)
+    )
+      return false;
+    inputOwner.current = sideQuestHubId;
+    dispatch({ type: "start-side-quest", role: sideQuestRole, context: sideQuestContext });
+    return true;
+  }, [allowed, activeId, sideQuestContext, sideQuestRole]);
   const tryStart = useCallback(
-    (id: WorldActivityId, position: Vector3Like, occupied: boolean) => {
+    (id: WorldActivityId, position: Vector3Like, occupied: boolean, asksJohan = false) => {
       if (
         !allowed ||
         activeId ||
@@ -218,11 +344,36 @@ export function useWorldActivities({
         !canStartWorldActivity(composed.activities, id, position, occupied)
       )
         return false;
-      inputOwner.current = id;
-      dispatch({ type: "start", id, season: season ?? "spring" });
+      // Workshop directly hands off to the existing authoritative build tool,
+      // not a second board/session or construction implementation.
+      if (id === workshopId) return onWorkshop?.() ?? false;
+      // Human avatars climb physically; all other orchard visits and species
+      // retain the same accessible garden panel without granting extra stock.
+      const actual =
+        id === orchardAppleId && (!animateOrchard || !appleHarvestReady(gardenView))
+          ? gardenId
+          : id;
+      inputOwner.current = actual;
+      dispatch({
+        type: "start",
+        id: actual,
+        season: season ?? "spring",
+        phase: dayPhase,
+        orchardMode: orchardPickMode(orchardCharacterId, asksJohan),
+      });
       return true;
     },
-    [allowed, activeId, composed, season],
+    [
+      allowed,
+      activeId,
+      composed,
+      season,
+      dayPhase,
+      onWorkshop,
+      animateOrchard,
+      gardenView,
+      orchardCharacterId,
+    ],
   );
   const tryStartNearest = useCallback(
     (position: Vector3Like, occupied: boolean) => {
@@ -244,6 +395,11 @@ export function useWorldActivities({
       if (action.type === "leave" && inputOwner.current === action.id) inputOwner.current = null;
       dispatch({ type: "board", action });
     }, []);
+  const completeOrchard = useCallback((run: number) => {
+    if (inputOwner.current !== orchardAppleId || orchardRun.current !== run) return;
+    inputOwner.current = null;
+    dispatch({ type: "finish-orchard", run });
+  }, []);
   const resetOptionalProgress = useCallback(() => {
     inputOwner.current = null;
     const cleared = clearActivityProgress(gameIdentity);
@@ -255,7 +411,12 @@ export function useWorldActivities({
         world: composed.activities,
         garden: gardenView,
         pantry: state.board.progress.pantry,
+        care: state.board.progress.care,
+        mushrooms: mushroomView,
+        sharedTreePlanted: state.board.progress.sharedTree?.stage === 3,
         activeId,
+        orchardMode: state.orchardMode,
+        orchardCanHelp: orchardCharacterId === "jennie",
         discoveryEnabled: allowed && !activeId,
         resetVersion: state.resetVersion,
         touchInput: state.touchInput,
@@ -264,6 +425,7 @@ export function useWorldActivities({
         onExit: exit,
         onReset: reset,
         onHud,
+        onOrchardComplete: completeOrchard,
       }
     : null;
   const board = activeId && activeId !== giantPlaygroundId ? getActivityView(state.board) : null;
@@ -272,6 +434,8 @@ export function useWorldActivities({
       board={board}
       hud={state.hud}
       playgroundActive={activeId === giantPlaygroundId}
+      orchardActive={activeId === orchardAppleId}
+      orchardMode={state.orchardMode}
       storageError={storageError}
       onBoardAction={onBoardAction}
       onExit={exit}
@@ -284,9 +448,11 @@ export function useWorldActivities({
     scene: composed?.scene ?? scene,
     runtime,
     tryStartNearest,
+    openSideQuests,
     ownsInput,
     controlsPaused: activeId !== null,
     board,
+    progress: synchronized ? state.board.progress : createActivityState().progress,
     onBoardAction,
     exit,
     storageError,

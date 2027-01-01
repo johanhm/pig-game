@@ -44,6 +44,7 @@ function cellIntersectsVehicle(
   cx: number,
   cz: number,
   pose: { position: Vector3Like; yaw: number },
+  footprintScale: number,
 ) {
   const x = cx + 0.5 - pose.position.x,
     z = cz + 0.5 - pose.position.z,
@@ -51,10 +52,12 @@ function cellIntersectsVehicle(
     s = Math.sin(pose.yaw),
     r = 0.5 * (Math.abs(c) + Math.abs(s));
   return (
-    Math.abs(x * c - z * s) <= VOLVO_HALF_WIDTH + r &&
-    Math.abs(x * s + z * c) <= VOLVO_HALF_LENGTH + r &&
-    Math.abs(x) <= VOLVO_HALF_WIDTH * Math.abs(c) + VOLVO_HALF_LENGTH * Math.abs(s) + 0.5 &&
-    Math.abs(z) <= VOLVO_HALF_WIDTH * Math.abs(s) + VOLVO_HALF_LENGTH * Math.abs(c) + 0.5
+    Math.abs(x * c - z * s) <= VOLVO_HALF_WIDTH * footprintScale + r &&
+    Math.abs(x * s + z * c) <= VOLVO_HALF_LENGTH * footprintScale + r &&
+    Math.abs(x) <=
+      (VOLVO_HALF_WIDTH * Math.abs(c) + VOLVO_HALF_LENGTH * Math.abs(s)) * footprintScale + 0.5 &&
+    Math.abs(z) <=
+      (VOLVO_HALF_WIDTH * Math.abs(s) + VOLVO_HALF_LENGTH * Math.abs(c)) * footprintScale + 0.5
   );
 }
 /** Conservative full chassis sweep. Unknown columns, excavated gaps deeper
@@ -68,6 +71,7 @@ export function solveVolvoGround(
   obstacles: readonly VolvoGroundObstacle[] = [],
   blockedCell?: (cell: CellCoord) => boolean,
   clearanceHeight = VOLVO_CLEARANCE_HEIGHT,
+  footprintScale = 1,
 ): VolvoGroundPose | null {
   if (
     ![pose.position.x, pose.position.y, pose.position.z, pose.yaw, referenceY].every(
@@ -75,10 +79,11 @@ export function solveVolvoGround(
     )
   )
     return null;
+  if (!Number.isFinite(footprintScale) || footprintScale < 0.4 || footprintScale > 1) return null;
   const c = Math.cos(pose.yaw),
     s = Math.sin(pose.yaw),
-    halfX = VOLVO_HALF_WIDTH * Math.abs(c) + VOLVO_HALF_LENGTH * Math.abs(s),
-    halfZ = VOLVO_HALF_WIDTH * Math.abs(s) + VOLVO_HALF_LENGTH * Math.abs(c);
+    halfX = (VOLVO_HALF_WIDTH * Math.abs(c) + VOLVO_HALF_LENGTH * Math.abs(s)) * footprintScale,
+    halfZ = (VOLVO_HALF_WIDTH * Math.abs(s) + VOLVO_HALF_LENGTH * Math.abs(c)) * footprintScale;
   const points: { x: number; z: number; y: number }[] = [];
   for (let x = Math.floor(pose.position.x - halfX); x <= Math.floor(pose.position.x + halfX); x++)
     for (
@@ -86,7 +91,7 @@ export function solveVolvoGround(
       z <= Math.floor(pose.position.z + halfZ);
       z++
     ) {
-      if (!cellIntersectsVehicle(x, z, pose)) continue;
+      if (!cellIntersectsVehicle(x, z, pose, footprintScale)) continue;
       const y = surface(read, x + 0.5, z + 0.5, referenceY);
       if (y === null) return null;
       if (
@@ -112,8 +117,8 @@ export function solveVolvoGround(
     rear = Math.max(...points.filter((p) => p.z < 0).map((p) => p.y)),
     left = Math.max(...points.filter((p) => p.x < 0).map((p) => p.y)),
     right = Math.max(...points.filter((p) => p.x >= 0).map((p) => p.y));
-  const pitch = -Math.atan2(front - rear, WHEEL_BASE) || 0,
-    roll = Math.atan2(right - left, WHEEL_TRACK);
+  const pitch = -Math.atan2(front - rear, WHEEL_BASE * footprintScale) || 0,
+    roll = Math.atan2(right - left, WHEEL_TRACK * footprintScale);
   if (![pitch, roll].every(Number.isFinite) || Math.abs(roll) > 0.44 || Math.abs(pitch) > 0.34)
     return null;
   let y = (front + rear) / 2;
@@ -142,6 +147,7 @@ export function sweepVolvoGround(
   obstacles: readonly VolvoGroundObstacle[] = [],
   blockedCell?: (cell: CellCoord) => boolean,
   clearanceHeight = VOLVO_CLEARANCE_HEIGHT,
+  footprintScale = 1,
 ): VolvoGroundPose | null {
   const dx = to.position.x - from.position.x,
     dz = to.position.z - from.position.z,
@@ -165,6 +171,7 @@ export function sweepVolvoGround(
       obstacles,
       blockedCell,
       clearanceHeight,
+      footprintScale,
     );
     if (!accepted) return null;
     result = accepted;
@@ -177,8 +184,11 @@ export function findVolvoExit(
   pose: VolvoGroundPose,
   offset: Vector3Like,
   blockedCell?: (cell: CellCoord) => boolean,
+  footprintScale = 1,
 ): Vector3Like | null {
-  const side = Math.sign(offset.x || -1) * Math.max(Math.abs(offset.x), VOLVO_HALF_WIDTH + 0.42);
+  const side =
+    Math.sign(offset.x || -1) *
+    Math.max(Math.abs(offset.x), VOLVO_HALF_WIDTH * footprintScale + 0.42);
   // Raw terrain determines support. Nonterrain volumes determine clearance,
   // including the very car being exited; never mistake its roof for ground.
   const clearanceRead: TerrainReader = (cell) => {
@@ -190,7 +200,10 @@ export function findVolvoExit(
     const distance = Math.sign(side) * (Math.abs(side) + extra);
     candidates.push([distance, offset.z], [-distance, offset.z]);
   }
-  candidates.push([0, VOLVO_HALF_LENGTH + 0.55], [0, -VOLVO_HALF_LENGTH - 0.55]);
+  candidates.push(
+    [0, VOLVO_HALF_LENGTH * footprintScale + 0.55],
+    [0, -VOLVO_HALF_LENGTH * footprintScale - 0.55],
+  );
   for (const p of candidates) {
     const v = transform(pose, p[0], p[1]),
       y = surface(read, v.x, v.z, pose.position.y);

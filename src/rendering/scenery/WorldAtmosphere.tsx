@@ -1,7 +1,7 @@
 import { useMemo, useRef, type MutableRefObject } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { dayPhaseAt, type DayPhase, type Season } from "../../domain/season";
+import { dayPhaseAt, gameDayAt, type DayPhase, type Season } from "../../domain/season";
 import type { TerrainSeasonVisual } from "./terrain/terrainVisualMaterial";
 import type { Vector3Like } from "../../domain/model";
 import { advanceWorldClock, sampleWorldAtmosphere, type Rgb } from "./worldAtmosphere";
@@ -75,6 +75,8 @@ export function WorldAtmosphere({
   getFocus,
   onSeasonChange,
   onDayPhaseChange,
+  onGameDayChange,
+  onClockCheckpoint,
   onTerrainSeason,
 }: {
   clock: MutableRefObject<number>;
@@ -82,6 +84,8 @@ export function WorldAtmosphere({
   getFocus: () => Vector3Like;
   onSeasonChange?: (season: Season) => void;
   onDayPhaseChange?: (phase: DayPhase) => void;
+  onGameDayChange?: (day: number) => void;
+  onClockCheckpoint?: (seconds: number) => void;
   onTerrainSeason?: (season: TerrainSeasonVisual) => void;
 }) {
   const base = useMemo(() => terrainVisualAtmosphere({ visibleRadius: 185, mobile: true }), []);
@@ -91,6 +95,8 @@ export function WorldAtmosphere({
   const lastGardenUpdate = useRef(-Infinity);
   const lastSeason = useRef<Season | null>(null);
   const lastDayPhase = useRef<DayPhase | null>(null);
+  const lastGameDay = useRef<number | null>(null);
+  const lastCheckpoint = useRef(-Infinity);
   const sky = useRef<THREE.Color>(null);
   const fog = useRef<THREE.Fog>(null);
   const hemisphere = useRef<THREE.HemisphereLight>(null);
@@ -125,14 +131,31 @@ export function WorldAtmosphere({
     }
     const s = sampled.current,
       focus = getFocus();
+    let clockBoundary = false;
     if (lastSeason.current !== s.season) {
+      clockBoundary = true;
       lastSeason.current = s.season;
       onSeasonChange?.(s.season);
     }
     const phase = dayPhaseAt(s.phase);
     if (lastDayPhase.current !== phase) {
+      clockBoundary = true;
       lastDayPhase.current = phase;
       onDayPhaseChange?.(phase);
+    }
+    const day = gameDayAt(clock.current);
+    if (lastGameDay.current !== day) {
+      clockBoundary = true;
+      lastGameDay.current = day;
+      onGameDayChange?.(day);
+    }
+    if (
+      clockBoundary ||
+      clock.current - lastCheckpoint.current >= 5 ||
+      clock.current < lastCheckpoint.current
+    ) {
+      lastCheckpoint.current = clock.current;
+      onClockCheckpoint?.(clock.current);
     }
     onTerrainSeason?.(s.terrainSeason);
     // Seasonal garden décor is tagged explicitly; never affect quest markers or collision.

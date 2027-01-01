@@ -7,6 +7,7 @@ import {
   migrateLegacyDetectiveProgress,
   type CampaignDefinition,
 } from "./detective";
+import { normalizePetCompanion } from "./petCompanion";
 import { canChangeOutfit, normalizeWardrobeMode } from "./wardrobe";
 import type {
   FarmCase,
@@ -193,6 +194,9 @@ export function createGameRules(catalog: GameCatalog) {
       screen: safeScreen,
       activeSceneId: logicalScene,
       selectedCharacterId: saveData.selectedCharacterId,
+      ...(normalizePetCompanion(saveData.petCompanion)
+        ? { petCompanion: normalizePetCompanion(saveData.petCompanion) }
+        : {}),
       wardrobeMode: canChangeOutfit(saveData.selectedCharacterId)
         ? normalizeWardrobeMode(saveData.wardrobeMode, saveData.selectedCharacterId)
         : "auto",
@@ -265,6 +269,23 @@ export function createGameRules(catalog: GameCatalog) {
           state.wardrobeMode !== action.mode
           ? { ...state, wardrobeMode: action.mode }
           : state;
+
+      case "setPetCompanion": {
+        if (state.screen !== "farm" && state.screen !== "overworld") return state;
+        if (!action.pet) {
+          if (!state.petCompanion) return state;
+          const next = { ...state };
+          delete next.petCompanion;
+          return next;
+        }
+        const pet = normalizePetCompanion(action.pet);
+        if (
+          !pet ||
+          (state.petCompanion?.species === pet.species && state.petCompanion.name === pet.name)
+        )
+          return state;
+        return { ...state, petCompanion: pet };
+      }
 
       case "moveInWorld": {
         if (state.screen !== "farm" && state.screen !== "overworld") return state;

@@ -20,8 +20,8 @@ const wood = "#b68c60",
   pink = "#d74e50";
 const H = Math.PI / 2;
 
-/** Same protected 1.3m station footprint: three dwarf orchard trees, two
- * berry beds, carrots, peas, and a cutaway greenhouse for the two vines. */
+/** Vegetable garden only: the adult fruit trees now grow in the separate
+ * orchard beside Äppelgläntan pasture. Rear beds hold nursery equipment. */
 const plots = [
   ["apple", -0.42, -0.42],
   ["pear", 0, -0.42],
@@ -42,14 +42,6 @@ function ball(
   turn = 0,
 ) {
   return b.add(new T.SphereGeometry(1, 8, 5), color, at, [0, 0, turn], size);
-}
-function canopy(
-  b: ToyBuilder,
-  size: [number, number, number],
-  color: string,
-  at: [number, number, number],
-) {
-  b.add(new T.IcosahedronGeometry(1, 1), color, at, [0, 0, 0], size);
 }
 function blade(
   b: ToyBuilder,
@@ -101,98 +93,6 @@ function branch(
     [mid.x, mid.y, mid.z],
     [e.x, e.y, e.z],
   );
-}
-function fruit(b: ToyBuilder, crop: GardenCrop, x: number, y: number, z: number) {
-  switch (crop) {
-    case "apple":
-      ball(b, [0.055, 0.047, 0.049], red, [x, y, z]);
-      ball(b, [0.027, 0.034, 0.014], "#e89151", [x - 0.026, y, z + 0.035]);
-      branch(b, [x, y + 0.042, z], [x + 0.006, y + 0.067, z], 0.004, trellis);
-      blade(b, x + 0.014, y + 0.058, z, 0, 0.38, lightLeaf);
-      break;
-    case "pear":
-      ball(b, [0.042, 0.055, 0.041], "#c4cf62", [x, y, z]);
-      ball(b, [0.027, 0.033, 0.026], "#c4cf62", [x, y + 0.043, z]);
-      branch(b, [x, y + 0.068, z], [x + 0.005, y + 0.09, z], 0.004, trellis);
-      break;
-    case "cherry":
-      for (const s of [-1, 1]) {
-        ball(b, [0.031, 0.032, 0.032], "#b62942", [x + s * 0.028, y, z]);
-        branch(b, [x + s * 0.028, y + 0.023, z], [x, y + 0.082, z], 0.003, leaf);
-      }
-      break;
-    default:
-      break;
-  }
-}
-function orchard(
-  b: ToyBuilder,
-  session: GardenSession,
-  plot: GardenPlotIndex,
-  crop: GardenCrop,
-  x: number,
-  z: number,
-) {
-  const h = crop === "pear" ? 0.9 : crop === "cherry" ? 0.79 : 0.84,
-    base = 0.15;
-  const trunk = "#78503a",
-    season = session.season;
-  branch(b, [x, base, z], [x, h, z], 0.031, trunk);
-  const ends = [
-    [-0.105, 0.06, 0.018],
-    [0.108, 0.02, 0.042],
-    [-0.037, 0.105, -0.05],
-    [0.02, 0.11, 0.056],
-  ] as const;
-  const pruned = season === "spring" && session.plots[plot]! > 0;
-  ends.forEach(([dx, dy, dz], i) => {
-    branch(b, [x, h - 0.16, z], [x + dx, h + dy, z + dz], 0.014, trunk);
-    if (season === "winter") {
-      if (i < 2)
-        branch(
-          b,
-          [x + dx, h + dy, z + dz],
-          [x + dx * 1.35, h + dy + 0.1, z + dz - 0.03],
-          0.008,
-          trunk,
-        );
-      ball(b, [0.06, 0.015, 0.048], "#e4f3fa", [x + dx * 0.52, h - 0.035 + dy, z + dz * 0.6]);
-    } else {
-      const hue = season === "autumn" ? (i % 2 ? "#cf9b46" : "#a8ae50") : i % 2 ? lightLeaf : leaf;
-      canopy(b, [0.16, 0.2, 0.14], hue, [x + dx * 0.75, h + dy - 0.02, z + dz]);
-      if (season === "spring") {
-        flowerHead(
-          b,
-          x + dx,
-          h + dy + 0.025,
-          z + dz + 0.14,
-          0.8,
-          crop === "cherry" ? "#f6b8bf" : flower,
-        );
-      }
-    }
-  });
-  if (season !== "winter")
-    canopy(b, [0.18, 0.18, 0.14], season === "autumn" ? "#e2af55" : darkLeaf, [
-      x,
-      h + 0.035,
-      z - 0.016,
-    ]);
-  if (!pruned && season === "spring")
-    branch(b, [x, h - 0.2, z], [x - 0.145, h - 0.1, z + 0.075], 0.009, trunk);
-  const ripe = crop === "cherry" ? season === "summer" : season === "autumn";
-  const immature = crop !== "cherry" && season === "summer";
-  if ((ripe || immature) && !gardenHarvested(session, plot)) {
-    for (const [dx, dy, dz] of [
-      [-0.13, -0.055, 0.17],
-      [0.14, 0.015, 0.17],
-      [-0.04, 0.08, 0.19],
-      [0.02, -0.095, 0.17],
-    ] as const) {
-      if (ripe) fruit(b, crop, x + dx, h + dy, z + dz);
-      else ball(b, [0.028, 0.032, 0.027], "#b9d271", [x + dx, h + dy, z + dz]);
-    }
-  }
 }
 function berries(
   b: ToyBuilder,
@@ -384,6 +284,19 @@ export function gardenGeometry(session: GardenSession) {
       x = expandedX(px),
       stage = session.plots[plot]!,
       season = session.season;
+    if (plot < 3) {
+      // Former tiny tree beds are now practical nursery and equipment space;
+      // orchard tree progress only affects the adult tree geometry.
+      b.box([0.9, 0.043, 0.39], season === "winter" ? "#edf6fa" : earth, [x, 0.121, z]);
+      if (season !== "winter") {
+        for (const dx of [-0.2, 0.2]) {
+          b.cylinder(0.055, 0.039, 0.09, "#bc7752", [x + dx, 0.188, z]);
+          b.cylinder(0.043, 0.043, 0.012, earth, [x + dx, 0.238, z]);
+          if (plot === 0) blade(b, x + dx, 0.28, z, 0, 0.65, lightLeaf);
+        }
+      }
+      continue;
+    }
     const steps = gardenTasks(season, plot);
     const tended = stage > 0;
     const cleared = steps.indexOf("clear") >= 0 && stage > steps.indexOf("clear");
@@ -396,8 +309,7 @@ export function gardenGeometry(session: GardenSession) {
       for (const d of [-0.1, 0, 0.1])
         b.box([0.12, 0.01, 0.012], "#806348", [x + d, 0.149, z - 0.13]);
     }
-    if (plot < 3) orchard(b, session, plot, crop, x, z);
-    else if (season === "winter" || cleared || (season === "autumn" && crop !== "carrot")) continue;
+    if (season === "winter" || cleared || (season === "autumn" && crop !== "carrot")) continue;
     else if (crop === "strawberry" || crop === "wild-strawberry") {
       berries(b, session, plot, crop, x - 0.22, z);
       berries(b, session, plot, crop, x + 0.22, z);

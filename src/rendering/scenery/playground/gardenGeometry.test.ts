@@ -6,7 +6,7 @@ test("seasonal gardens have distinct original colored 3D geometry, updated after
   for (const season of ["spring", "summer", "autumn", "winter"] as Season[]) {
     const fresh = openGarden(season);
     const first = gardenGeometry(fresh),
-      changed = gardenGeometry(tendGarden(fresh, 0));
+      changed = gardenGeometry(tendGarden(fresh, 3));
     const key = (geometry: typeof first) =>
       Array.from(geometry.getAttribute("color").array).join(",");
     expect(key(first)).not.toEqual(key(changed));
@@ -80,12 +80,12 @@ test("orchard and raised beds widen away from the access path only inside the ex
   glass.dispose();
 }, 120000);
 
-test("harvesting cherries removes the fruit geometry while keeping its tree and entire station", () => {
+test("harvesting strawberries removes ripe fruit without resizing the station", () => {
   const fresh = openGarden("summer");
-  const picked = tendGarden(tendGarden(fresh, 2), 2);
+  const picked = tendGarden(tendGarden(fresh, 3), 3);
   const a = gardenGeometry(fresh),
     b = gardenGeometry(picked);
-  // A harvested tree keeps the same canopy and roof footprint.
+  // A harvested berry bed retains the greenhouse and station footprint.
   expect(a.boundingBox!.min.toArray()).toEqual(b.boundingBox!.min.toArray());
   expect(a.boundingBox!.max.toArray()).toEqual(b.boundingBox!.max.toArray());
   expect(b.getAttribute("position").count).toBeLessThan(a.getAttribute("position").count);

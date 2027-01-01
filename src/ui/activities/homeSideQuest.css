@@ -1,0 +1,53 @@
+.home-quest {
+  display: grid;
+  gap: 12px;
+}
+.home-quest p,
+.home-quest h3 {
+  margin: 0;
+}
+.home-quest-illustration {
+  font-size: 2rem;
+  text-align: center;
+  background: #e9d8ae;
+  border: 1px solid #aa8555;
+  border-radius: 9px;
+  padding: 10px;
+}
+.home-quest-places {
+  display: grid;
+  gap: 8px;
+  border: 1px solid #a68d65;
+  border-radius: 8px;
+  padding: 10px;
+  min-width: 0;
+}
+.home-quest-places legend {
+  font-weight: 700;
+  padding: 2px 6px;
+}
+.home-quest-places [aria-pressed="true"] {
+  outline: 3px solid #76511d;
+  outline-offset: 1px;
+}
+.home-quest-actions {
+  display: grid;
+  gap: 8px;
+}
+.home-quest-story {
+  display: grid;
+  gap: 10px;
+  background: #f7ecd5;
+  border: 1px solid #a68d65;
+  border-radius: 9px;
+  padding: 12px;
+  color: #332b22;
+}
+.home-quest-sign {
+  border: 3px solid #88633b;
+  background: #e8c99a;
+  text-align: center;
+}
+.home-quest small {
+  line-height: 1.35;
+}

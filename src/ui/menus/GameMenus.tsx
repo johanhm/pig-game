@@ -200,6 +200,7 @@ export function PauseMenu({
   onResume,
   onSettings,
   onWardrobe,
+  onFarmDiary,
   onControls,
   onSaveStatus,
   onReturn,
@@ -208,6 +209,7 @@ export function PauseMenu({
   onResume: () => void;
   onSettings: () => void;
   onWardrobe?: () => void;
+  onFarmDiary?: () => void;
   onControls: () => void;
   onSaveStatus: () => void;
   onReturn: () => void;
@@ -236,6 +238,16 @@ export function PauseMenu({
             onClick={onWardrobe}
           >
             Garderob
+          </GameButton>
+        )}
+        {onFarmDiary && (
+          <GameButton
+            icon="detective.notebook"
+            className="pig-button"
+            type="button"
+            onClick={onFarmDiary}
+          >
+            Gårdsdagbok
           </GameButton>
         )}
         <GameButton icon="menu.controls" className="pig-button" type="button" onClick={onControls}>
@@ -308,12 +320,14 @@ export function SettingsMenu({
   onToggleAudio,
   display,
   onDisplayChange,
+  onCompanion,
   onBack,
 }: {
   audioEnabled: boolean;
   onToggleAudio: () => void;
   display: DisplayPreferences;
   onDisplayChange: (settings: DisplayPreferences) => void;
+  onCompanion?: () => void;
   onBack: () => void;
 }) {
   return (
@@ -329,6 +343,11 @@ export function SettingsMenu({
         >
           Ljud: {audioEnabled ? "På" : "Av"}
         </GameButton>
+        {onCompanion && (
+          <GameButton icon="menu.settings" type="button" onClick={onCompanion}>
+            Min följeslagare
+          </GameButton>
+        )}
         <h3>Visning och tillgänglighet</h3>
         <FullscreenSetting />
         {(

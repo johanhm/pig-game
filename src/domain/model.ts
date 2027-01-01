@@ -1,3 +1,4 @@
+import type { PetCompanion } from "./petCompanion";
 import type { CarEngineProfile } from "./engineProfile";
 import type {
   DetectiveProgress,
@@ -382,6 +383,7 @@ export interface SaveData {
   pendingStoryStageId?: DetectiveStageId | null;
   selectedCharacterId: PlayerCharacterId | null;
   wardrobeMode?: WardrobeMode;
+  petCompanion?: PetCompanion;
   unlockedCaseIds: string[];
   solvedCaseIds: string[];
   cluesByCase: Record<string, string[]>;
@@ -415,6 +417,7 @@ export interface GameState {
   activeSceneId: SceneId | null;
   selectedCharacterId: PlayerCharacterId | null;
   wardrobeMode: WardrobeMode;
+  petCompanion?: PetCompanion;
   currentCaseId: string | null;
   unlockedCaseIds: string[];
   solvedCaseIds: string[];
@@ -463,6 +466,7 @@ export type GameAction =
   | { type: "finishToiletSequence" }
   | { type: "completeRevealCutscene"; cutsceneId: string }
   | { type: "setWardrobeMode"; mode: WardrobeMode }
+  | { type: "setPetCompanion"; pet?: PetCompanion }
   | { type: "toggleAudio" }
   | { type: "toggleMagnifier" };
 

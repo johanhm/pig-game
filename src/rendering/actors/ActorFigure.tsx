@@ -3,7 +3,9 @@ import { useEffect, useMemo, useRef } from "react";
 import { createAvatarModel, getAvatarVisualStyle } from "./models/avatarModels";
 import { disposeModel, requireJoint } from "./models/geometry";
 import * as THREE from "three";
-import { useFrame } from "@react-three/fiber";
+import { createPortal, useFrame } from "@react-three/fiber";
+import { orchardAppleFruit, orchardLowAppleFruit } from "../../domain/activities/orchard";
+import type { OrchardPickFrame } from "../shared/orchardAnimation";
 
 export function ActorFigure({
   primaryColor,
@@ -18,6 +20,8 @@ export function ActorFigure({
   scale = 1,
   pose = "default",
   outfit,
+  orchardPickRef,
+  orchardThanksRef,
 }: {
   primaryColor: string;
   characterId?: string;
@@ -31,8 +35,12 @@ export function ActorFigure({
   scale?: number;
   pose?: "default" | "hug";
   outfit?: PlayerOutfit;
+  orchardPickRef?: { current: OrchardPickFrame | null };
+  orchardThanksRef?: { current: number };
 }) {
   const groupRef = useRef<THREE.Group>(null);
+  const lowAppleRef = useRef<THREE.Group>(null);
+  const highAppleRef = useRef<THREE.Group>(null);
   const model = useMemo(
     () =>
       createAvatarModel(avatarStyle, primaryColor, secondaryColor, {
@@ -76,6 +84,51 @@ export function ActorFigure({
     }
 
     const t = clock.getElapsedTime();
+    const pick = orchardPickRef?.current;
+    if (lowAppleRef.current) lowAppleRef.current.visible = !!pick?.held && pick.mode === "low";
+    if (highAppleRef.current) highAppleRef.current.visible = !!pick?.held && pick.mode !== "low";
+    if (pick && avatarStyle === "human") {
+      groupRef.current.position.y = 0;
+      groupRef.current.rotation.set(0, 0, 0);
+      headRef.current.rotation.set(-0.12 * pick.reach, 0, 0.08 * pick.thanks);
+      const grip = pick.mode === "low" ? 0 : pick.approachMix;
+      leftArmRef.current.rotation.set(-1.25 * grip + pick.swing * 0.39, 0, 0.08 * grip);
+      rightArmRef.current.rotation.set(-1.25 * grip - pick.swing * 0.39, 0, -0.08 * grip);
+      // The selected fruit is anchored in the actual orchard local frame.
+      // Face the trunk and aim the rigid arm towards that fruit, not a generic
+      // waving gesture. Left reaches high; right reaches the lower branch.
+      const arm = pick.mode === "low" ? rightArmRef.current : leftArmRef.current;
+      const fruit = pick.mode === "low" ? orchardLowAppleFruit : orchardAppleFruit;
+      if (pick.reach > 0) {
+        const direction = new THREE.Vector3(
+          -fruit.x / (scale * model.scale.x) - arm.position.x,
+          (fruit.y - pick.footY) / scale - arm.position.y,
+          (pick.localZ - fruit.z) / scale - arm.position.z,
+        );
+        if (direction.lengthSq() > 1e-6)
+          arm.quaternion.slerp(
+            new THREE.Quaternion().setFromUnitVectors(
+              new THREE.Vector3(0, -1, 0),
+              direction.normalize(),
+            ),
+            pick.reach,
+          );
+      }
+      leftLegRef.current.rotation.set(pick.swing * 0.37, 0, 0);
+      rightLegRef.current.rotation.set(-pick.swing * 0.37, 0, 0);
+      return;
+    }
+    const thanks = orchardThanksRef?.current ?? 0;
+    if (thanks > 0 && avatarStyle === "human") {
+      groupRef.current.position.y = 0;
+      groupRef.current.rotation.set(0.07 * thanks, 0, 0);
+      headRef.current.rotation.set(0.13 * thanks, 0, 0);
+      leftArmRef.current.rotation.set(-0.25 * thanks, 0, 0);
+      rightArmRef.current.rotation.set(-0.25 * thanks, 0, 0);
+      leftLegRef.current.rotation.set(0, 0, 0);
+      rightLegRef.current.rotation.set(0, 0, 0);
+      return;
+    }
     const walkSwing = isWalking ? Math.sin(t * 8.4) : Math.sin(t * 2.2) * 0.12;
     const jumpAmount = jumpAmountRef?.current ?? 0;
     const jumpPose = Math.min(1, jumpAmount / 0.86);
@@ -213,6 +266,37 @@ export function ActorFigure({
   return (
     <group ref={groupRef} scale={scale}>
       <primitive object={model} dispose={null} />
+      {orchardPickRef && avatarStyle === "human" ? (
+        <>
+          {createPortal(
+            <group ref={lowAppleRef} position={[0, -0.19, 0.075]} visible={false}>
+              <AppleInHand />
+            </group>,
+            requireJoint(model, "rightHand"),
+          )}
+          {createPortal(
+            <group ref={highAppleRef} position={[0, -0.19, 0.075]} visible={false}>
+              <AppleInHand />
+            </group>,
+            requireJoint(model, "leftHand"),
+          )}
+        </>
+      ) : null}
     </group>
+  );
+}
+
+function AppleInHand() {
+  return (
+    <>
+      <mesh castShadow>
+        <sphereGeometry args={[0.105, 12, 8]} />
+        <meshStandardMaterial color="#b52226" roughness={0.75} />
+      </mesh>
+      <mesh position={[0, 0.11, 0]}>
+        <boxGeometry args={[0.02, 0.06, 0.02]} />
+        <meshStandardMaterial color="#634329" />
+      </mesh>
+    </>
   );
 }

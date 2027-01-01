@@ -1,7 +1,12 @@
+import { HomePhoneMenu } from "../ui/menus/HomePhoneMenu";
+import { PetCompanionMenu } from "../ui/menus/PetCompanionMenu";
 import { farmhouseForTarget, farmhouseReady, farmhouseZone } from "../domain/world/farmhouse";
+import { homeSideQuestContext } from "../application/homeSideQuestLocation";
+import { isProposalRole } from "../domain/activities/proposal";
 import { homeFarmLocationName, homeFarmName } from "../application/homeFarm";
-import type { DayPhase } from "../domain/season";
-import type { Season } from "../domain/season";
+import { nextMorning, seasonAt } from "../domain/season";
+import { nearHomeBed } from "../domain/world/sleep";
+import { useWorldClock } from "./useWorldClock";
 import { rocketSound } from "../domain/rocket/flightSound";
 import { MiningDriveHud } from "../ui/mining/MiningDriveHud";
 import { useMiningWorld } from "./useMiningWorld";
@@ -30,6 +35,8 @@ import {
 } from "../ui/shell";
 import { GameButton } from "../ui/art";
 import { ActivityPanel } from "../ui/activities/ActivityPanel";
+import { FarmDiary } from "../ui/farmDiary/FarmDiary";
+import { buildFarmDiaryView } from "../application/farmDiary";
 import { InvestigationOverlay, ConversationOverlay, ConversationPreview } from "../ui/detective";
 import { publicAsset } from "../ui/publicAsset";
 import { loadDisplayPreferences, saveDisplayPreferences } from "../platform/gameDisplayPreferences";
@@ -121,7 +128,6 @@ function getSoundtrack(screen: string): SoundtrackMood {
 }
 
 export default function App() {
-  const [season, setSeason] = useState<Season>("spring");
   const {
     state,
     dispatch,
@@ -137,9 +143,24 @@ export default function App() {
     returnToTitle,
     retrySave,
   } = useGame();
+  const [trafficOccupied, setTrafficOccupied] = useState(false);
+  const roadVehicleOccupied = !!state.worldVehicle?.occupied || trafficOccupied;
+  const time = useWorldClock(state.gameIdentity);
+  const { season, dayPhase, gameDay } = time;
   const [menu, setMenu] = useState<
-    "none" | "pause" | "settings" | "wardrobe" | "controls" | "saveStatus" | "replace" | "return"
+    | "none"
+    | "pause"
+    | "settings"
+    | "wardrobe"
+    | "farmDiary"
+    | "companion"
+    | "homePhone"
+    | "controls"
+    | "saveStatus"
+    | "replace"
+    | "return"
   >("none");
+  const [farmDiaryFromHud, setFarmDiaryFromHud] = useState(false);
   const [newAdventure, setNewAdventure] = useState(false);
   const [display, setDisplay] = useState(loadDisplayPreferences);
   const [preferenceError, setPreferenceError] = useState(false);
@@ -152,7 +173,6 @@ export default function App() {
     setContextLabel(label);
     setContextAlternatives(alternatives);
   }, []);
-  const [dayPhase, setDayPhase] = useState<DayPhase>("morning");
   const [webGlAvailable, setWebGlAvailable] = useState(true);
   const worldControls = useRef<WorldControlBridge | null>(null);
   const installControls = useCallback((controls: WorldControlBridge | null) => {
@@ -332,7 +352,7 @@ export default function App() {
       if (
         recovery &&
         ordinaryWorld &&
-        !state.worldVehicle?.occupied &&
+        !roadVehicleOccupied &&
         boundsContains(farmSite.field, state.worldPosition)
       ) {
         dispatch({ type: "moveInWorld", position: recovery });
@@ -348,7 +368,7 @@ export default function App() {
     farmSite,
     ordinaryWorld,
     state.gameIdentity,
-    state.worldVehicle?.occupied,
+    roadVehicleOccupied,
     state.worldPosition,
     dispatch,
   ]);
@@ -367,14 +387,29 @@ export default function App() {
         : renderScene,
     [renderScene, farmWorldView],
   );
+  const workshopBuild = useRef<() => boolean>(() => false);
+  const onWorkshop = useCallback(() => workshopBuild.current(), []);
+  const sideQuestContext =
+    isProposalRole(state.selectedCharacterId) &&
+    !roadVehicleOccupied &&
+    !farmOccupied &&
+    !rocketActive
+      ? homeSideQuestContext(generated, state.worldPosition, terrainRead)
+      : null;
   const activities = useWorldActivities({
+    sideQuestRole: state.selectedCharacterId,
+    sideQuestContext,
+    onWorkshop,
     gameIdentity: state.gameIdentity,
     worldView: farmWorldView,
     scene: farmScene,
     vehicle: state.worldVehicle,
     playable: ordinaryWorld && !farmRecoveryPending,
     layout: generated?.activities,
+    animateOrchard: character?.avatarStyle === "human",
+    orchardCharacterId: character?.id,
     season,
+    ...{ day: gameDay, dayPhase },
     blocked:
       rootPaused ||
       mapOpen ||
@@ -384,6 +419,7 @@ export default function App() {
       !!storyReveal ||
       rocketActive ||
       farmOccupied ||
+      roadVehicleOccupied ||
       miningModeHint !== "none",
   });
   const farmhouseCandidate = farmhouseForTarget(
@@ -396,8 +432,44 @@ export default function App() {
   const room = farmhouseZone(
     farmhouse,
     state.worldPosition,
-    Boolean(state.worldVehicle?.occupied || farmOccupied || rocketActive),
+    Boolean(roadVehicleOccupied || farmOccupied || rocketActive),
   );
+  const bedNearby = nearHomeBed(
+    farmhouse,
+    state.worldPosition,
+    Boolean(roadVehicleOccupied || farmOccupied || rocketActive),
+  );
+  const morning = nextMorning(time.clock.current);
+  const bedSleepAllowed = morning !== null;
+  const bedSleepLabel =
+    morning === null
+      ? "Sängen · sov när det blir kväll"
+      : seasonAt(morning) !== season
+        ? "Sov till morgonen · ny årstid"
+        : "Sov till morgonen";
+  const useBed = () => {
+    if (
+      rootPaused ||
+      mapOpen ||
+      inventoryOpen ||
+      notebookOpen ||
+      conversationOpen ||
+      storyReveal ||
+      activities.controlsPaused ||
+      miningModeHint !== "none"
+    )
+      return;
+    const actual = worldControls.current?.getPlayerPosition?.() ?? state.worldPosition;
+    if (
+      nearHomeBed(
+        farmhouse,
+        actual,
+        Boolean(roadVehicleOccupied || farmOccupied || rocketActive),
+      ) &&
+      time.sleep()
+    )
+      playEffect("travel");
+  };
   const outfit = resolvePlayerOutfit(
     state.selectedCharacterId,
     state.wardrobeMode,
@@ -426,7 +498,7 @@ export default function App() {
     canAcquire: () =>
       ordinaryWorld &&
       !miningExternallyPaused &&
-      !state.worldVehicle?.occupied &&
+      !roadVehicleOccupied &&
       !farmController.readSession().occupied &&
       !activities.ownsInput(),
     onExitFeet: (feet) => {
@@ -436,6 +508,18 @@ export default function App() {
     onSessionChange: terrain.refreshSession,
     onControlOwner: setMiningModeHint,
   });
+  const openWorkshopBuild = mining.startBuildAim;
+  const clearWorkshopTool = terrain.setTool;
+  useLayoutEffect(() => {
+    workshopBuild.current = () => {
+      const opened = openWorkshopBuild();
+      if (opened) clearWorkshopTool(null);
+      return opened;
+    };
+    return () => {
+      workshopBuild.current = () => false;
+    };
+  }, [openWorkshopBuild, clearWorkshopTool]);
   const drillFocus = mining.port?.focusOverride;
   useLayoutEffect(() => {
     setMiningFocus((old) =>
@@ -593,7 +677,7 @@ export default function App() {
         farmController.board(
           position,
           ordinaryWorld &&
-            !state.worldVehicle?.occupied &&
+            !roadVehicleOccupied &&
             !specialActivityActive &&
             !notebookOpen &&
             !storyReveal &&
@@ -618,7 +702,7 @@ export default function App() {
         !dock ||
         dock.interactionId !== interactable.id ||
         !position ||
-        state.worldVehicle?.occupied ||
+        roadVehicleOccupied ||
         rocketActive ||
         notebookOpen ||
         storyReveal ||
@@ -689,7 +773,11 @@ export default function App() {
           ? "saved"
           : "unknown";
   function goBack() {
-    setMenu(title ? "none" : "pause");
+    setMenu(
+      title || menu === "homePhone" || (menu === "farmDiary" && farmDiaryFromHud)
+        ? "none"
+        : "pause",
+    );
   }
   function pause() {
     if (activities.controlsPaused) {
@@ -931,12 +1019,20 @@ export default function App() {
         <PauseMenu
           onResume={() => setMenu("none")}
           onWardrobe={outfit ? () => setMenu("wardrobe") : undefined}
+          onFarmDiary={
+            generated
+              ? () => {
+                  setFarmDiaryFromHud(false);
+                  setMenu("farmDiary");
+                }
+              : undefined
+          }
           onSettings={() => setMenu("settings")}
           onControls={() => setMenu("controls")}
           saveStatus={saveStatus}
           onSaveStatus={() => setMenu("saveStatus")}
           onReturn={() => {
-            if (specialActivityActive || state.worldVehicle?.occupied) setMenu("return");
+            if (specialActivityActive || roadVehicleOccupied) setMenu("return");
             else {
               setMenu("none");
               handleRestart();
@@ -954,10 +1050,28 @@ export default function App() {
           onBack={goBack}
         />
       );
+    if (menu === "farmDiary" && generated)
+      overlay = (
+        <FarmDiary
+          view={buildFarmDiaryView(activities.progress, season, gameDay, dayPhase)}
+          onBack={goBack}
+        />
+      );
+    if (menu === "homePhone")
+      overlay = <HomePhoneMenu onHangUp={() => setMenu("none")} season={season} />;
+    if (menu === "companion")
+      overlay = (
+        <PetCompanionMenu
+          pet={state.petCompanion}
+          onChange={(pet) => dispatch({ type: "setPetCompanion", pet })}
+          onBack={() => setMenu("settings")}
+        />
+      );
     if (menu === "settings")
       overlay = (
         <SettingsMenu
           audioEnabled={state.audioEnabled}
+          onCompanion={ordinaryWorld ? () => setMenu("companion") : undefined}
           onToggleAudio={toggleAudio}
           display={display}
           onDisplayChange={(next) => {
@@ -1027,7 +1141,7 @@ export default function App() {
       );
   }
   const tools: HudAction[] =
-    specialActivityActive || state.worldVehicle?.occupied
+    specialActivityActive || roadVehicleOccupied
       ? []
       : [
           {
@@ -1088,7 +1202,8 @@ export default function App() {
     avatarConfig &&
     playerPosition ? (
       <WorldViewport
-        onSeasonChange={setSeason}
+        worldClock={time.clock}
+        onClockCheckpoint={time.checkpoint}
         terrain={terrainPort}
         miningPort={mining.port}
         miningInputPaused={miningExternallyPaused}
@@ -1127,6 +1242,7 @@ export default function App() {
         }}
         assets={assets}
         animalPlan={animalPlan}
+        petCompanion={state.petCompanion}
         rocketFlight={rocketFlight}
         rocketHud={
           rocketFlight ? (
@@ -1163,7 +1279,8 @@ export default function App() {
           inventoryOpen ||
           conversationOpen ||
           notebookOpen ||
-          !!storyReveal
+          !!storyReveal ||
+          activities.controlsPaused
         }
         controlsPaused={
           rootPaused ||
@@ -1178,7 +1295,6 @@ export default function App() {
           mining.mode !== "none"
         }
         onUserGesture={signalInteraction}
-        onDayPhaseChange={setDayPhase}
         onTrafficPassBy={() => playPassiveEffect("trafficPassBy")}
         onTrainSound={playPassiveEffect}
         onAnimalCall={(species) => {
@@ -1189,6 +1305,7 @@ export default function App() {
           playPassiveEffect(surface === "grass" ? "footstepGrass" : "footstepGravel")
         }
         worldVehicle={state.worldVehicle}
+        onTrafficOccupiedChange={setTrafficOccupied}
         onWorldVehicleChange={(position, vehicle) =>
           dispatch({ type: "moveInWorld", position, vehicle })
         }
@@ -1220,26 +1337,31 @@ export default function App() {
         character={character}
         location={locationTitle}
         objective={notebook.stage?.objective ?? renderScene?.objective ?? getObjectiveText(state)}
-        showObjective={!specialActivityActive && !state.worldVehicle?.occupied}
+        showObjective={!specialActivityActive && !roadVehicleOccupied}
         onPause={pause}
         onNotebook={
-          specialActivityActive || state.worldVehicle?.occupied
-            ? undefined
-            : () => setNotebookOpen(true)
+          specialActivityActive || roadVehicleOccupied ? undefined : () => setNotebookOpen(true)
         }
         tools={tools}
         context={
-          !specialActivityActive && !state.worldVehicle?.occupied && (contextLabel || terrain.tool)
+          !specialActivityActive && !roadVehicleOccupied && !terrain.tool && bedNearby
             ? {
-                label: terrain.tool ? "Gräv" : (contextLabel ?? "Interagera"),
-                disabled: terrain.tool ? !terrain.toolReady : false,
-                onAction: () => worldControls.current?.interact(),
+                label: bedSleepLabel,
+                disabled: !bedSleepAllowed,
+                onAction: useBed,
               }
-            : undefined
+            : !specialActivityActive && !roadVehicleOccupied && (contextLabel || terrain.tool)
+              ? {
+                  label: terrain.tool ? "Gräv" : (contextLabel ?? "Interagera"),
+                  disabled: terrain.tool ? !terrain.toolReady : false,
+                  onAction: () => worldControls.current?.interact(),
+                }
+              : undefined
         }
         nextContext={
+          !bedNearby &&
           !specialActivityActive &&
-          !state.worldVehicle?.occupied &&
+          !roadVehicleOccupied &&
           !terrain.tool &&
           hasContextAlternatives
             ? () => worldControls.current?.nextTarget()
@@ -1278,7 +1400,7 @@ export default function App() {
               </div>
             )}
 
-            {!specialActivityActive && !state.worldVehicle?.occupied && (
+            {!specialActivityActive && !roadVehicleOccupied && (
               <TouchMovement
                 onDirection={(direction, held) => worldControls.current?.direction(direction, held)}
                 onInteract={() => worldControls.current?.interact()}
@@ -1287,7 +1409,7 @@ export default function App() {
           </>
         }
         extraActions={
-          !specialActivityActive && !state.worldVehicle?.occupied
+          !specialActivityActive && !roadVehicleOccupied
             ? [
                 {
                   label: "Hoppa",
@@ -1295,6 +1417,32 @@ export default function App() {
                   onAction: () => worldControls.current?.jump(),
                 },
                 { label: "Väska", icon: "inventory.pouch", onAction: () => setInventoryOpen(true) },
+                ...(sideQuestContext
+                  ? [
+                      {
+                        label: "Sidouppdrag",
+                        icon: "detective.notebook" as const,
+                        onAction: () => {
+                          activities.openSideQuests();
+                        },
+                      },
+                    ]
+                  : []),
+                ...(room
+                  ? [{ label: "Ring mamma och pappa", onAction: () => setMenu("homePhone") }]
+                  : []),
+                ...(generated && homeFarmLocationName(generated, state.worldPosition)
+                  ? [
+                      {
+                        label: "Gårdsdagbok",
+                        icon: "detective.notebook" as const,
+                        onAction: () => {
+                          setFarmDiaryFromHud(true);
+                          setMenu("farmDiary");
+                        },
+                      },
+                    ]
+                  : []),
               ]
             : []
         }
@@ -1311,10 +1459,7 @@ export default function App() {
         hidden={
           terrain.status.ready &&
           mining.mode === "none" &&
-          (rocketActive ||
-            farmOccupied ||
-            activities.controlsPaused ||
-            !!state.worldVehicle?.occupied)
+          (rocketActive || farmOccupied || activities.controlsPaused || roadVehicleOccupied)
         }
       >
         {terrain.status.ready ? (
@@ -1333,6 +1478,7 @@ export default function App() {
       </p>
       {saveError && <p role="alert">{saveError}</p>}
       {farmStorageError && <p>Traktorn kunde inte sparas.</p>}
+      {time.storageError && <p>Världens tid kunde inte sparas.</p>}
       {propManifest.error && <p>Detaljmodeller kunde inte läsas in.</p>}
       {preferenceError && <p>Inställningar kunde inte sparas.</p>}
     </div>

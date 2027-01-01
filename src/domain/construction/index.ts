@@ -16,7 +16,14 @@ import {
 } from "../world/persistence";
 import type { AssetId, CoordinateTuple } from "../world/types";
 
-export const constructionPieces = ["wood-block", "stone-block", "shelter", "flower-stand"] as const;
+export const constructionPieces = [
+  "wood-block",
+  "stone-block",
+  "shelter",
+  "flower-stand",
+  "garden-bench",
+  "fence",
+] as const;
 export type PieceId = (typeof constructionPieces)[number];
 export type BuildMaterial = "wood" | "stone";
 export type BuildCost = Readonly<Record<BuildMaterial, number>>;
@@ -52,6 +59,18 @@ export const pieceDefinitions: Readonly<Record<PieceId, PieceDefinition>> = {
     assetId: "building.toy-flower-stand-v1",
     size: [2, 1, 1],
     cost: { wood: 2, stone: 1 },
+    supportsStack: false,
+  },
+  "garden-bench": {
+    assetId: "building.garden-bench-v1",
+    size: [2, 1, 1],
+    cost: { wood: 3, stone: 0 },
+    supportsStack: false,
+  },
+  fence: {
+    assetId: "building.garden-fence-v1",
+    size: [2, 1, 1],
+    cost: { wood: 2, stone: 0 },
     supportsStack: false,
   },
 };

@@ -137,10 +137,13 @@ function vaultShell(b: ToyBuilder) {
 /** Real earth-covered cellar, cutaway front, stone arch, a hinged wooden door
  * and interior shelving. Empty jars/crates by default; inventory may add stock
  * without changing the persistent world plan. */
-export function rootCellarGeometry(stock?: {
-  readonly storedProduce: readonly number[];
-  readonly storedPreserves: readonly number[];
-}) {
+export function rootCellarGeometry(
+  stock?: {
+    readonly storedProduce: readonly number[];
+    readonly storedPreserves: readonly number[];
+  },
+  storedMushrooms = 0,
+) {
   const b = new ToyBuilder();
   // Stone plinth and curved side berms on previously graded terrain.
   b.box([2.24, 0.055, 1.9], "#897662", [0, 0.0275, 0]);
@@ -264,6 +267,8 @@ export function rootCellarGeometry(stock?: {
       stored = stock?.storedPreserves[i] ?? 0;
     bottle(b, x, 0.975, -0.66, stored > 0 ? hues[i] : "#a8beb4", 1.04);
   }
+  // A single representative purple jar mirrors the fictional mushroom stock.
+  if (storedMushrooms > 0) jar(b, 0.51, 0.975, -0.65, "#9672c2", 0.73);
   // A little red slate roof ridge, vent and grass sprigs.
   b.cylinder(0.072, 0.087, 0.21, "#a4a59a", [0.34, 1.6, -0.54]);
   b.cylinder(0.105, 0.085, 0.045, "#756b57", [0.34, 1.73, -0.54]);

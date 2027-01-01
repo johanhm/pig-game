@@ -1,3 +1,4 @@
+import { farmhouseObstacleId } from "../domain/world/farmhouse";
 import { createMapCheckpoint, worldMapKey } from "../domain/world/mapDiscovery";
 import { act, renderHook } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
@@ -362,4 +363,36 @@ it("exposes the hand obstacle projection without including the player's own body
     }),
   );
   expect(h.result.current.port?.handTargetAccess(f.ready())?.blockedCell(cell)).toBe(false);
+});
+
+// The whole farmhouse must protect against construction, while its precise
+// wall/furniture colliders (not a solid voxel bounding box) own walking.
+it("preserves house construction protection without blocking precise walking inside its envelope", async () => {
+  const f = await setup(),
+    h = renderHook(() => useMiningWorld(f.options));
+  const cell = lane.handTarget;
+  const envelope = {
+    entityId: farmhouseObstacleId,
+    kind: "world" as const,
+    min: [...cell] as [number, number, number],
+    max: cell.map((n) => n + 1) as [number, number, number],
+  };
+  const send = async (anotherObstacle = false) =>
+    act(async () =>
+      h.result.current.port?.onFrame({
+        dt: 0.1,
+        feet: standoff,
+        readyRevisions: f.ready(),
+        input: null,
+        dynamicObstacles: anotherObstacle
+          ? [envelope, { ...envelope, entityId: "another-real-wall" }]
+          : [envelope],
+      }),
+    );
+  await send();
+  expect(h.result.current.port?.walkBlockedCell(cell)).toBe(true);
+  expect(h.result.current.port?.handTargetAccess(f.ready())?.blockedCell(cell)).toBe(true);
+  expect(h.result.current.port?.walkBlockedCell(cell, farmhouseObstacleId)).toBe(false);
+  await send(true);
+  expect(h.result.current.port?.walkBlockedCell(cell, farmhouseObstacleId)).toBe(true);
 });

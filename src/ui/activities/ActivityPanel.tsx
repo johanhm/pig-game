@@ -1,3 +1,13 @@
+import { MushroomPanel, MushroomKitchen, MushroomCellar } from "./MushroomPanel";
+import { mushroomId, type MushroomProgress } from "../../domain/activities/mushrooms";
+import { isHomeSideQuest } from "../../domain/activities/sideQuestHub";
+import { HomeSideQuestPanel } from "./HomeSideQuestPanel";
+import type { ProposalProgress } from "../../domain/activities/proposal";
+import type { PicnicProgress } from "../../domain/activities/picnic";
+import type { SharedTreeProgress } from "../../domain/activities/sharedTree";
+import { AnimalCarePanel } from "./AnimalCarePanel";
+import type { AnimalCareProgress } from "../../domain/activities/animalCare";
+import { FarmShopPanel, type FarmShopCards } from "./FarmShopPanel";
 import { PantryPanel, type PantryCards } from "./PantryPanel";
 import {
   gardenComplete,
@@ -31,6 +41,12 @@ export interface ActivityPanelProps {
     readonly performed?: string;
     readonly success?: string;
     readonly pantryCards?: PantryCards;
+    readonly care?: AnimalCareProgress;
+    readonly mushrooms?: MushroomProgress;
+    readonly proposal?: ProposalProgress;
+    readonly picnic?: PicnicProgress;
+    readonly sharedTree?: SharedTreeProgress;
+    readonly shopCards?: FarmShopCards;
     readonly gardenCards?: readonly {
       plot: GardenPlotIndex;
       name: string;
@@ -211,6 +227,7 @@ export function ActivityPanel({ view, onAction }: ActivityPanelProps) {
           </div>
         </>
       )}
+      {isHomeSideQuest(session.id) && <HomeSideQuestPanel view={view} onAction={onAction} />}
       {session.id === "seasonal-garden" && (
         <section className="activity-garden" aria-label="Fruktträd, bär och grönsaker">
           <div className="activity-garden-plots">
@@ -247,8 +264,23 @@ export function ActivityPanel({ view, onAction }: ActivityPanelProps) {
           <p>🧺 Skördekorgar totalt: {session.harvest.reduce((sum, count) => sum + count, 0)}</p>
         </section>
       )}
+      {session.id === "farm-shop" && view.shopCards && (
+        <FarmShopPanel cards={view.shopCards} onAction={onAction} />
+      )}
       {(session.id === "preserve-kitchen" || session.id === "root-cellar") && view.pantryCards && (
         <PantryPanel id={session.id} cards={view.pantryCards} onAction={onAction} />
+      )}
+      {session.id === mushroomId && view.mushrooms && (
+        <MushroomPanel stock={view.mushrooms} onAction={onAction} />
+      )}
+      {session.id === "preserve-kitchen" && view.mushrooms && (
+        <MushroomKitchen stock={view.mushrooms} onAction={onAction} />
+      )}
+      {session.id === "root-cellar" && view.mushrooms && (
+        <MushroomCellar stock={view.mushrooms} onAction={onAction} />
+      )}
+      {session.id === "animal-care" && view.care && (
+        <AnimalCarePanel session={session} care={view.care} onAction={onAction} />
       )}
       {"performed" in session && (
         <div className="activity-everyday">

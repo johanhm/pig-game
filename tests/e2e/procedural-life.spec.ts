@@ -1,6 +1,13 @@
+import { orchardTarget } from "../../src/content/activities/orchardLocation";
+import { trafficRoads, trafficPose, trafficSurface } from "../../src/rendering/shared/roadTraffic";
+import { selectGameView } from "../../src/application/gameView";
+import { defaultGameState, gameReducer } from "../../src/application/progression";
+import { farmShopTarget } from "../../src/content/activities/shopLocation";
 import { preserveTargets } from "../../src/content/activities/preserveLocations";
 import { createActivityState, reduceActivity } from "../../src/domain/activities";
 import { gardenId } from "../../src/domain/activities/garden";
+import { worldClockStorageKey } from "../../src/platform/worldClockPersistence";
+import { bedApproach } from "../../src/domain/world/sleep";
 import {
   farmhouseForTarget,
   farmhouseLocal,
@@ -42,10 +49,10 @@ async function snapshot(page: Page): Promise<ReadyProceduralGame> {
     return JSON.parse(localStorage.getItem(`find-the-onki-v4-checkpoint:${id}`)!);
   });
 }
-async function newGame(page: Page, seed = 12345) {
+async function newGame(page: Page, seed = 12345, characterName = "Johan") {
   await page.goto("./");
   await page.getByRole("button", { name: "Nytt äventyr" }).click();
-  await page.getByRole("button", { name: /Johan/i }).click();
+  await page.getByRole("button", { name: new RegExp(characterName, "i") }).click();
   await page.getByRole("button", { name: "Nästa" }).click();
   await page.getByLabel("Världsfrö").fill(String(seed));
   await page.getByRole("button", { name: "Börja", exact: true }).click();
@@ -564,6 +571,48 @@ test("walk into the real village farmhouse, switch automatic outfits and retain 
   expect(errors).toEqual([]);
 });
 
+test("the indoor family phone opens fictional dialogue, returns to play, and stays hidden outdoors", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const { initial, bound, facilities } = await newGame(page);
+  const house = farmhouseForTarget(
+    facilities.activities.targets.find((target) => target.id === "squeaky-drawer"),
+  )!;
+  const button = page.getByRole("button", { name: "Ring mamma och pappa", exact: true });
+  const door = farmhouseWorld(house, { x: 0, y: 0, z: 1.75 });
+  const lounge = farmhouseWorld(house, { x: 0, y: 0, z: 0.6 });
+  const kitchen = farmhouseWorld(house, { x: 0, y: 0, z: -0.2 });
+  await distantWalkingCheckpoint(page, door, bound);
+  await expect(page.locator(".world-canvas-shell")).toHaveAttribute("data-farmhouse-ready", "true");
+  await expect(button).toHaveCount(0);
+  await distantWalkingCheckpoint(page, lounge, bound);
+  await expect(button).toBeVisible();
+  const before = await snapshot(page);
+  await button.click();
+  const phone = page.getByRole("dialog", { name: "Ring mamma och pappa", exact: true });
+  await expect(phone).toBeVisible();
+  await expect(phone.getByText("Mamma:")).toBeVisible();
+  await expect(phone.getByText("Pappa:")).toBeVisible();
+  await phone.getByRole("button", { name: "Berätta om gården" }).click();
+  await expect(phone.getByText(/djuren och odlingarna/)).toBeVisible();
+  await expect(phone.getByText(/njuta av allt ni har byggt upp/)).toBeVisible();
+  await page.screenshot({ path: "test-results/v4-home-phone-dialog.png" });
+  await phone.getByRole("button", { name: "Lägg på" }).click();
+  await expect(phone).toHaveCount(0);
+  await expect(button).toBeVisible();
+  expect((await snapshot(page)).story.detective).toEqual(before.story.detective);
+  await distantWalkingCheckpoint(page, kitchen, bound);
+  await expect(button).toBeVisible();
+  await page.screenshot({ path: "test-results/v4-home-phone-kitchen.png" });
+  const after = await snapshot(page);
+  expect(after.link).toEqual(initial.link);
+  expect(after.story.detective).toEqual(initial.story.detective);
+  expect(errors).toEqual([]);
+});
+
 test("generated farmhouse kitchen preserves a real harvest and cellar stock survives reload", async ({
   page,
 }) => {
@@ -624,5 +673,300 @@ test("generated farmhouse kitchen preserves a real harvest and cellar stock surv
   expect((await stock()).garden.harvest.slice(0, 2)).toEqual([1, 1]);
   expect((await snapshot(page)).story.detective).toEqual(initial.story.detective);
   expect((await snapshot(page)).link).toEqual(initial.link);
+  expect(errors).toEqual([]);
+});
+
+test("generated farm shop sells real collected eggs with explicit confirmation and retains the wallet on reload", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const { initial, bound, facilities } = await newGame(page);
+  const care = facilities.activities.targets.find((t) => t.id === "animal-care")!;
+  const shop = farmShopTarget(facilities.activities.targets)!;
+  expect(care).toBeTruthy();
+  expect(shop).toBeTruthy();
+  const key = activityStorageKey(initial.worldId)!;
+  const stock = () => page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? "{}"), key);
+  await distantWalkingCheckpoint(page, care.approach, bound);
+  await clickWorldMarker(
+    page,
+    page.getByRole("button", { name: "Öppna Djurens skötsel", exact: true }),
+  );
+  const animalCare = page.getByRole("dialog", { name: "Djurens skötsel", exact: true });
+  await animalCare.getByRole("button", { name: "Plocka ägg", exact: true }).click();
+  await expect(animalCare.getByRole("button", { name: "Plocka ägg", exact: true })).toBeDisabled();
+  await expect.poll(async () => (await stock()).care?.totals.eggs).toBe(2);
+  await animalCare.getByRole("button", { name: "Tillbaka till gården" }).click();
+  await expect(animalCare).toHaveCount(0);
+  // the accepted ground pose is recorded after leaving the modal; wait for its
+  // real map checkpoint before the next pose-only test setup, so its live save
+  // cannot race the fixture write.
+  await expect
+    .poll(async () => {
+      const p = (await snapshot(page)).map.discovery.last?.position;
+      return p ? distance(p, care.approach) : Infinity;
+    })
+    .toBeLessThan(0.15);
+  await distantWalkingCheckpoint(page, shop.approach, bound);
+  const shopMarker = page.getByRole("button", {
+    name: "Öppna Äppelgläntans gårdsbutik",
+    exact: true,
+  });
+  await clickWorldMarker(page, shopMarker);
+  const shopDialog = page.getByRole("dialog", { name: "Äppelgläntans gårdsbutik", exact: true });
+  const sell = shopDialog.getByRole("button", { name: "Sälj ägg", exact: true });
+  await expect(shopDialog.getByText("Plånbok: 0 mynt")).toBeVisible();
+  await sell.click();
+  await expect(shopDialog.getByRole("group", { name: "Bekräfta försäljning" })).toBeVisible();
+  await expect(shopDialog.getByText("Plånbok: 0 mynt")).toBeVisible();
+  await shopDialog.getByRole("button", { name: "Avbryt", exact: true }).click();
+  await expect(sell).toBeEnabled();
+  for (let i = 1; i <= 2; i++) {
+    await sell.click();
+    await shopDialog.getByRole("button", { name: "Bekräfta försäljning", exact: true }).click();
+    await expect.poll(async () => (await stock()).pantry?.shop?.soldEggs).toBe(i);
+    await expect(shopDialog.getByText(`Plånbok: ${i * 2} mynt`)).toBeVisible();
+  }
+  await expect(sell).toBeDisabled();
+  await page.screenshot({ path: "test-results/v4-farm-shop.png" });
+  await page.reload();
+  await page.getByRole("button", { name: /^Fortsätt/ }).click();
+  await ready(page);
+  await clickWorldMarker(page, shopMarker);
+  await expect(shopDialog.getByText("Plånbok: 4 mynt")).toBeVisible();
+  await expect(sell).toBeDisabled();
+  expect((await stock()).care.totals.eggs).toBe(2);
+  expect((await snapshot(page)).story.detective).toEqual(initial.story.detective);
+  expect((await snapshot(page)).link).toEqual(initial.link);
+  expect(errors).toEqual([]);
+});
+
+test("sleep by the actual home bed advances to morning once and preserves the same saved world", async ({
+  page,
+}) => {
+  test.setTimeout(180000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const { initial, bound, facilities } = await newGame(page);
+  const house = farmhouseForTarget(
+    facilities.activities.targets.find((t) => t.id === "squeaky-drawer"),
+  )!;
+  const bed = farmhouseWorld(house, bedApproach),
+    key = worldClockStorageKey(initial.worldId)!;
+  // Set just the world's clock to a validated night checkpoint at the next
+  // document load, after the outgoing page's normal clock save. No sleep state,
+  // inventory, story, or completed chore is written by the fixture.
+  await page.addInitScript(
+    ({ key }) => {
+      if (!sessionStorage.getItem("test-evening-clock")) {
+        localStorage.setItem(key, "140");
+        sessionStorage.setItem("test-evening-clock", "yes");
+      }
+    },
+    { key },
+  );
+  await distantWalkingCheckpoint(page, bed, bound);
+  const action = page.getByRole("button", { name: "Sov till morgonen", exact: true });
+  await expect(action).toBeVisible();
+  await expect(action).toBeEnabled();
+  await page.screenshot({ path: "test-results/v4-home-sleep-before.png" });
+  await action.click();
+  const dayAction = page.getByRole("button", { name: "Sängen · sov när det blir kväll" });
+  await expect(dayAction).toBeDisabled();
+  const worldTime = () => page.evaluate((k) => Number(localStorage.getItem(k)), key);
+  await expect.poll(worldTime).toBeGreaterThanOrEqual(180);
+  expect(await worldTime()).toBeLessThan(205);
+  await page.screenshot({ path: "test-results/v4-home-sleep-after.png" });
+  await page.reload();
+  await page.getByRole("button", { name: /^Fortsätt/ }).click();
+  await ready(page);
+  await expect(dayAction).toBeDisabled();
+  expect(await worldTime()).toBeGreaterThanOrEqual(180);
+  const after = await snapshot(page);
+  expect(after.link).toEqual(initial.link);
+  expect(after.story.detective).toEqual(initial.story.detective);
+  expect(after.story.worldVehicle).toEqual(initial.story.worldVehicle);
+  expect(errors).toEqual([]);
+});
+
+test("a real motorway car yields to a walker, can be driven and exits without replacing the parked fleet", async ({
+  page,
+}) => {
+  test.setTimeout(180000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const { initial, bound } = await newGame(page);
+  const generated = selectGameView(
+    {
+      ...gameReducer(defaultGameState, { type: "startGame", characterId: "johan" }),
+      worldPosition: initial.story.worldPosition!,
+    },
+    bound,
+  ).worldView!;
+  const traffic = trafficRoads(generated.roadNavigationNodes, generated.plannedTerrain!.roadCells);
+  const point = traffic.roads
+    .flatMap((road) =>
+      [0, 1].map((lane) => {
+        const car = trafficPose(road, 0, lane);
+        const x = car.x + Math.sin(car.yaw) * 3,
+          z = car.z + Math.cos(car.yaw) * 3;
+        const y = trafficSurface(traffic.heights, x, z);
+        return y === undefined ? null : { x, y, z };
+      }),
+    )
+    .find(
+      (p): p is Vector3Like =>
+        !!p && avatarStandStatus(bound.authority.sampleBase, [p.x, p.y, p.z]) === "safe",
+    );
+  expect(point).toBeTruthy();
+  await distantWalkingCheckpoint(page, point!, bound);
+  const board = page.getByRole("button", { name: "Hoppa in i trafikbilen", exact: true });
+  await expect(board).toBeVisible({ timeout: 60000 });
+  await page.screenshot({ path: "test-results/v4-traffic-yield.png" });
+  await board.click();
+  const gear = page.getByLabel("Växel och varvtal");
+  await expect(gear).toBeVisible({ timeout: 30000 });
+  expect((await snapshot(page)).story.worldVehicle).toEqual(initial.story.worldVehicle);
+  await page.keyboard.down("w");
+  try {
+    await expect
+      .poll(async () => parseInt((await page.getByLabel("Bilens fart").textContent()) ?? "0", 10), {
+        timeout: 20000,
+      })
+      .toBeGreaterThan(0);
+  } finally {
+    await page.keyboard.up("w");
+  }
+  await page.screenshot({ path: "test-results/v4-traffic-drive.png" });
+  await page.keyboard.press("e");
+  await expect(gear).toHaveCount(0, { timeout: 30000 });
+  const parked = await snapshot(page);
+  expect(parked.story.worldVehicle).toEqual(initial.story.worldVehicle);
+  expect(parked.story.detective).toEqual(initial.story.detective);
+  const feet = parked.story.worldPosition!;
+  expect(avatarStandStatus(bound.authority.sampleBase, [feet.x, feet.y, feet.z])).toBe("safe");
+  await page.reload();
+  await page.getByRole("button", { name: /^Fortsätt/ }).click();
+  await ready(page);
+  await expect(gear).toHaveCount(0);
+  expect((await snapshot(page)).story.worldVehicle).toEqual(initial.story.worldVehicle);
+  expect(errors).toEqual([]);
+});
+
+test("real orchard ladder animates apple picking; cancelling grants nothing and completing grants exactly one basket", async ({
+  page,
+}) => {
+  test.setTimeout(180000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const { initial, bound, facilities } = await newGame(page);
+  const orchard = orchardTarget(facilities.activities.targets)!;
+  expect(orchard).toBeTruthy();
+  const clockKey = worldClockStorageKey(initial.worldId)!;
+  await page.addInitScript(
+    ({ key }) => {
+      if (!sessionStorage.getItem("test-orchard-autumn")) {
+        localStorage.setItem(key, "576");
+        sessionStorage.setItem("test-orchard-autumn", "yes");
+      }
+    },
+    { key: clockKey },
+  );
+  await distantWalkingCheckpoint(page, orchard.approach, bound);
+  const button = page.getByRole("button", { name: "Plocka äpplen", exact: true });
+  await expect(button).toBeVisible({ timeout: 30000 });
+  const canvas = (await page.locator("canvas").elementHandle())!;
+  const key = activityStorageKey(initial.worldId)!;
+  const harvest = () =>
+    page.evaluate(
+      (k) => JSON.parse(localStorage.getItem(k) ?? "{}").garden?.harvest?.[0] ?? 0,
+      key,
+    );
+  await clickWorldMarker(page, button);
+  const picking = page.getByRole("region", { name: "Plockar äpplen" });
+  await expect(picking).toBeVisible();
+  expect(await harvest()).toBe(0);
+  await picking.getByRole("button", { name: "Avbryt plockning" }).click();
+  await expect(picking).toHaveCount(0);
+  expect(await harvest()).toBe(0);
+  await clickWorldMarker(page, button);
+  await expect(picking).toBeVisible();
+  await page.waitForTimeout(1600);
+  await page.screenshot({ path: "test-results/v4-orchard-climb.png" });
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: "test-results/v4-orchard-pick.png" });
+  await expect.poll(harvest, { timeout: 30000 }).toBe(1);
+  await expect(picking).toHaveCount(0);
+  await expect(button).toHaveCount(0);
+  const after = await snapshot(page);
+  expect(distance(after.story.worldPosition!, orchard.approach)).toBeLessThan(0.0001);
+  expect(after.story.detective).toEqual(initial.story.detective);
+  expect(after.link).toEqual(initial.link);
+  await assertSameCanvas(canvas);
+  await page.screenshot({ path: "test-results/v4-orchard-harvested.png" });
+  await page.reload();
+  await page.getByRole("button", { name: /^Fortsätt/ }).click();
+  await ready(page);
+  expect(await harvest()).toBe(1);
+  await expect(button).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("Jennie asks fictional Johan to climb and thanks him safely on the ground", async ({
+  page,
+}) => {
+  test.setTimeout(180000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const { initial, bound, facilities } = await newGame(page, 12345, "Jennie");
+  const orchard = orchardTarget(facilities.activities.targets)!;
+  const clockKey = worldClockStorageKey(initial.worldId)!;
+  await page.addInitScript(
+    ({ key }) => {
+      if (!sessionStorage.getItem("test-tall-orchard-autumn")) {
+        localStorage.setItem(key, "576");
+        sessionStorage.setItem("test-tall-orchard-autumn", "yes");
+      }
+    },
+    { key: clockKey },
+  );
+  await distantWalkingCheckpoint(page, orchard.approach, bound);
+  const low = page.getByRole("button", { name: "Plocka äpplen", exact: true });
+  const help = page.getByRole("button", { name: "Be Johan plocka", exact: true });
+  const key = activityStorageKey(initial.worldId)!;
+  const harvest = () =>
+    page.evaluate(
+      (k) => JSON.parse(localStorage.getItem(k) ?? "{}").garden?.harvest?.[0] ?? 0,
+      key,
+    );
+  await clickWorldMarker(page, low);
+  const picking = page.getByRole("region", { name: "Plockar äpplen" });
+  await expect(picking.getByText(/Ingen stege behövs/)).toBeVisible();
+  await page.screenshot({ path: "test-results/v4-jennie-low-apple.png" });
+  await picking.getByRole("button", { name: "Avbryt plockning" }).click();
+  await expect(picking).toHaveCount(0);
+  expect(await harvest()).toBe(0);
+  await clickWorldMarker(page, help);
+  await expect(
+    picking.getByText(/Absolut, mitt hjärtas fröjd och eviga längtan. Det fixar jag!/),
+  ).toBeVisible();
+  await page.waitForTimeout(3000);
+  await page.screenshot({ path: "test-results/v4-johan-helps-tall-tree.png" });
+  await expect(page.getByText("♥ Tack Johan! Puss på kinden.")).toBeVisible({ timeout: 30000 });
+  await page.screenshot({ path: "test-results/v4-jennie-johan-cheek-thanks.png" });
+  await expect.poll(harvest, { timeout: 30000 }).toBe(1);
+  await expect(picking).toHaveCount(0);
+  const after = await snapshot(page);
+  expect(after.story.selectedCharacterId).toBe("jennie");
+  expect(distance(after.story.worldPosition!, orchard.approach)).toBeLessThan(0.0001);
+  expect(after.story.detective).toEqual(initial.story.detective);
+  expect(after.link).toEqual(initial.link);
+  await page.reload();
+  await page.getByRole("button", { name: /^Fortsätt/ }).click();
+  await ready(page);
+  expect(await harvest()).toBe(1);
+  expect((await snapshot(page)).story.selectedCharacterId).toBe("jennie");
   expect(errors).toEqual([]);
 });

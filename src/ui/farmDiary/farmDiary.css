@@ -1,0 +1,89 @@
+.farm-diary {
+  display: grid;
+  gap: 12px;
+}
+.farm-diary-cover {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 14px;
+  background: #e8d5af;
+  border: 1px solid #98713f;
+  border-radius: 9px;
+  color: #342b1d;
+}
+.farm-diary-cover > span {
+  font-size: 2rem;
+}
+.farm-diary h3,
+.farm-diary p {
+  margin: 0;
+}
+.farm-diary-cover h3 {
+  font:
+    700 1.3em Georgia,
+    serif;
+}
+.farm-diary-cover p {
+  margin-top: 4px;
+  font-weight: 650;
+}
+.farm-diary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  align-items: start;
+  gap: 10px;
+}
+.farm-diary-card {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid #b7975a;
+  border-radius: 9px;
+  background: var(--game-paper, #f8eccf);
+  color: var(--game-paper-ink, #332b22);
+  overflow-wrap: anywhere;
+}
+.farm-diary-card h3 {
+  font:
+    700 1.1em Georgia,
+    serif;
+  padding-bottom: 5px;
+  border-bottom: 1px solid #9a7e4f;
+}
+.farm-diary-stock,
+.farm-diary-tasks,
+.farm-diary-crops {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+.farm-diary-stock li,
+.farm-diary-tasks li {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.farm-diary-stock strong,
+.farm-diary-tasks strong {
+  text-align: right;
+}
+.farm-diary-garden {
+  grid-column: 1 / -1;
+}
+.farm-diary-crops {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+}
+.farm-diary-crops li {
+  display: grid;
+  gap: 3px;
+  border: 1px solid #a68d65;
+  border-radius: 6px;
+  padding: 8px;
+}
+.farm-diary-done {
+  font-weight: 750;
+}

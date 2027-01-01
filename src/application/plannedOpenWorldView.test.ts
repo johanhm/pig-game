@@ -101,7 +101,9 @@ describe("actual V4 generated-world canonical composition", () => {
       generated.activities,
     );
     expect(withActivities.activities.targets.map((t) => t.id).sort()).toEqual([
+      "animal-care",
       "balance-scale",
+      "farm-shop",
       "fika",
       "giant-collection-ball",
       "preserve-kitchen",
@@ -110,6 +112,7 @@ describe("actual V4 generated-world canonical composition", () => {
       "squeaky-drawer",
       "toy-ball-target",
       "toy-gate",
+      "woodshop",
     ]);
     const reached = reachableNavigationIds(withActivities.scene.navigationNodes, "ow-start");
     expect(validateWorldNavigation(withActivities.scene.navigationNodes)).toEqual([]);

@@ -1,6 +1,14 @@
-import { seasonAt, SEASON_SECONDS, type Season } from "../../domain/season";
+import {
+  seasonAt,
+  SEASON_SECONDS,
+  GAME_DAY_SECONDS,
+  MAX_WORLD_CLOCK_SECONDS,
+  validWorldClock,
+  worldClockPhase,
+  type Season,
+} from "../../domain/season";
 /** Pure arcade weather/clock model. Gameplay state and world saves are unaffected. */
-export const GAME_DAY_SECONDS = 180;
+export { GAME_DAY_SECONDS } from "../../domain/season";
 export const WEATHER_PHASE_SECONDS = 55;
 export type Weather = "clear" | "cloudy" | "overcast" | "rain" | "snow";
 export type Rgb = readonly [number, number, number];
@@ -30,7 +38,6 @@ const smooth = (value: number) => {
   const t = unit(value);
   return t * t * (3 - 2 * t);
 };
-const wrap = (n: number) => ((n % 1) + 1) % 1;
 
 function palette(
   sky: number,
@@ -133,14 +140,14 @@ export function advanceWorldClock(
   paused: boolean,
   hidden: boolean,
 ): number {
-  const valid = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
+  const valid = validWorldClock(seconds);
   if (paused || hidden || !Number.isFinite(elapsed) || elapsed <= 0 || elapsed > 0.5) return valid;
-  return valid + elapsed;
+  return Math.min(MAX_WORLD_CLOCK_SECONDS, valid + elapsed);
 }
 export function sampleWorldAtmosphere(seconds: number) {
-  const elapsed = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
+  const elapsed = validWorldClock(seconds);
   const dayCount = Math.floor((elapsed + GAME_DAY_SECONDS * 0.3) / GAME_DAY_SECONDS);
-  const phase = wrap(elapsed / GAME_DAY_SECONDS + 0.3);
+  const phase = worldClockPhase(elapsed);
   const index = Math.max(0, dayKeys.findIndex(([at]) => at >= phase) - 1);
   const [aTime, a] = dayKeys[index],
     [bTime, b] = dayKeys[index + 1];

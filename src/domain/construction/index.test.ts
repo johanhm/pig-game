@@ -264,3 +264,20 @@ describe("construction proposals and durable resource reservations", () => {
     ).toBe("ready");
   });
 });
+
+it("places and persists garden bench and fence using existing wood claims and occupancy rules", () => {
+  const world = initial(5, 0);
+  const bench = { piece: "garden-bench", rotation: 0 } as const;
+  const fence = { piece: "fence", rotation: 1 } as const;
+  const placed = apply(world, planBuild(world, access, origin, [0, 0, 0], bench));
+  expect(getBuildInventory(placed, access)?.available).toEqual({ wood: 2, stone: 0 });
+  expect(getBuildPreview(placed, access, origin, [0, 1, 0], wood).status).toBe("unsupported");
+  expect(getBuildPreview(placed, access, origin, [1, 0, 0], fence).status).toBe("occupied");
+  const fenced = apply(placed, planBuild(placed, access, origin, [2, 0, 0], fence));
+  expect(getBuildInventory(fenced, access)?.available).toEqual({ wood: 0, stone: 0 });
+  const backup = encodeWorldBackup(codec, fenced);
+  if (!backup.ok) throw Error(backup.message);
+  const restored = decodeWorldBackup(codec, backup.value);
+  if (!restored.ok) throw Error(restored.message);
+  expect(getBuildInventory(restored.value, access)).toEqual(getBuildInventory(fenced, access));
+});

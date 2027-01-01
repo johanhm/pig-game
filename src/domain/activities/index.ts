@@ -1,17 +1,72 @@
 import {
+  mushroomId,
+  mushroomPatch,
+  pickMushroom,
+  prepareMushroom,
+  storeMushroom,
+  decodeMushrooms,
+  type MushroomProgress,
+  type MushroomSlot,
+} from "./mushrooms";
+import { sideQuestHubId, type HomeQuestId, type SideQuestHubSession } from "./sideQuestHub";
+import {
+  sharedTreeId,
+  decodeSharedTree,
+  emptySharedTree,
+  advanceSharedTree,
+  type SharedTreeProgress,
+  type SharedTreeSession,
+  type SharedTreeAction,
+} from "./sharedTree";
+import {
+  picnicId,
+  decodePicnic,
+  emptyPicnic,
+  reducePicnic,
+  type PicnicProgress,
+  type PicnicSession,
+  type PicnicAction,
+} from "./picnic";
+import {
+  proposalId,
+  decodeProposal,
+  emptyProposal,
+  isProposalRole,
+  isProposalLocation,
+  reduceProposal,
+  type ProposalProgress,
+  type ProposalSession,
+  type ProposalAction,
+  type ProposalRole,
+  type ProposalLocation,
+} from "./proposal";
+import { farmShopId, type FarmShopSource } from "./farmShop";
+import {
   cellarId,
   kitchenId,
   decodePantry,
   emptyPantry,
   preparePreserve,
   moveCellar,
+  sellFarmStock,
+  type FarmShopItem,
   type PantrySession,
   type PantryProgress,
   type PantryItem,
   type RecipeId,
   type PantryId,
 } from "./pantry";
-import type { Season } from "../season";
+import type { DayPhase, Season } from "../season";
+import {
+  careId,
+  emptyAnimalCare,
+  decodeAnimalCare,
+  performAnimalCare,
+  advanceAnimalCareDay,
+  type AnimalCareProgress,
+  type AnimalCareSession,
+  type AnimalCareTask,
+} from "./animalCare";
 import {
   gardenId,
   decodeGarden,
@@ -24,7 +79,18 @@ import {
 export const puzzleIds = ["toy-ball-target", "balance-scale", "toy-gate"] as const;
 export type PuzzleId = (typeof puzzleIds)[number];
 export type EverydayId = "fika" | "rest" | "squeaky-drawer";
-export type ActivityId = PuzzleId | EverydayId | typeof gardenId | PantryId;
+export type ActivityId =
+  | PuzzleId
+  | EverydayId
+  | typeof gardenId
+  | PantryId
+  | typeof careId
+  | typeof farmShopId
+  | typeof mushroomId
+  | typeof proposalId
+  | typeof picnicId
+  | typeof sharedTreeId
+  | typeof sideQuestHubId;
 export type Direction = "up" | "down" | "left" | "right";
 export type QuarterTurn = 0 | 1 | 2 | 3;
 export type Weight = 1 | 2 | 3;
@@ -55,12 +121,29 @@ export interface EverydaySession {
   readonly performed: boolean;
 }
 export type ActivitySession =
-  BallSession | BalanceSession | GateSession | EverydaySession | GardenSession | PantrySession;
+  | BallSession
+  | BalanceSession
+  | GateSession
+  | EverydaySession
+  | GardenSession
+  | PantrySession
+  | AnimalCareSession
+  | ProposalSession
+  | PicnicSession
+  | SharedTreeSession
+  | SideQuestHubSession
+  | { readonly id: typeof farmShopId }
+  | { readonly id: typeof mushroomId };
 export interface ActivityProgress {
   readonly schemaVersion: 1;
   readonly completed: readonly PuzzleId[];
   readonly garden?: GardenSession;
   readonly pantry?: PantryProgress;
+  readonly care?: AnimalCareProgress;
+  readonly mushrooms?: MushroomProgress;
+  readonly proposal?: ProposalProgress;
+  readonly picnic?: PicnicProgress;
+  readonly sharedTree?: SharedTreeProgress;
 }
 export interface ActivityState {
   readonly progress: ActivityProgress;
@@ -68,7 +151,33 @@ export interface ActivityState {
   readonly active: ActivitySession | null;
 }
 export type ActivityAction =
-  | { readonly type: "enter"; readonly id: ActivityId; readonly season?: Season }
+  | {
+      readonly type: "enter";
+      readonly id: ActivityId;
+      readonly season?: Season;
+      readonly phase?: DayPhase;
+      readonly proposalRole?: ProposalRole;
+      readonly proposalHere?: ProposalLocation;
+      readonly atKitchen?: boolean;
+      readonly atOrchard?: boolean;
+    }
+  | { readonly type: "pick-mushroom"; readonly id: typeof mushroomId; readonly slot: MushroomSlot }
+  | { readonly type: "prepare-mushroom"; readonly id: typeof kitchenId }
+  | { readonly type: "store-mushroom"; readonly id: typeof cellarId; readonly deposit: boolean }
+  | {
+      readonly type: "choose-side-quest";
+      readonly id: typeof sideQuestHubId;
+      readonly quest: HomeQuestId;
+    }
+  | {
+      readonly type: "shared-tree";
+      readonly id: typeof sharedTreeId;
+      readonly action: SharedTreeAction;
+    }
+  | { readonly type: "picnic"; readonly id: typeof picnicId; readonly action: PicnicAction }
+  | { readonly type: "proposal"; readonly id: typeof proposalId; readonly action: ProposalAction }
+  | { readonly type: "care"; readonly id: typeof careId; readonly task: AnimalCareTask }
+  | { readonly type: "next-care-day"; readonly day: number }
   | { readonly type: "tend"; readonly id: typeof gardenId; readonly plot: GardenPlotIndex }
   | { readonly type: "prepare"; readonly id: typeof kitchenId; readonly recipe: RecipeId }
   | {
@@ -76,6 +185,12 @@ export type ActivityAction =
       readonly id: typeof cellarId;
       readonly item: PantryItem;
       readonly deposit: boolean;
+    }
+  | {
+      readonly type: "sell";
+      readonly id: typeof farmShopId;
+      readonly item: FarmShopItem;
+      readonly source: FarmShopSource;
     }
   | { readonly type: "leave"; readonly id: ActivityId }
   | { readonly type: "reset"; readonly id: ActivityId }
@@ -106,9 +221,22 @@ const everydayIds: readonly EverydayId[] = ["fika", "rest", "squeaky-drawer"];
 export function isActivityId(value: unknown): value is ActivityId {
   return (
     typeof value === "string" &&
-    ([...puzzleIds, ...everydayIds, gardenId, kitchenId, cellarId] as readonly string[]).includes(
-      value,
-    )
+    (
+      [
+        ...puzzleIds,
+        ...everydayIds,
+        gardenId,
+        kitchenId,
+        cellarId,
+        careId,
+        farmShopId,
+        mushroomId,
+        proposalId,
+        picnicId,
+        sharedTreeId,
+        sideQuestHubId,
+      ] as readonly string[]
+    ).includes(value)
   );
 }
 
@@ -132,13 +260,26 @@ export function decodeActivityProgress(value: unknown): ActivityProgress | null 
     return null;
   const completed = value.completed;
   const garden = "garden" in value ? decodeGarden(value.garden) : null;
-  const pantry = "pantry" in value ? decodePantry(value.pantry, garden ?? undefined) : null;
+  const care = "care" in value ? decodeAnimalCare(value.care) : null;
+  const pantry =
+    "pantry" in value
+      ? decodePantry(value.pantry, garden ?? undefined, care?.totals.eggs ?? 0)
+      : null;
   if ("pantry" in value && !pantry) return null;
+  const mushrooms = "mushrooms" in value ? decodeMushrooms(value.mushrooms) : null;
+  const proposal = "proposal" in value ? decodeProposal(value.proposal) : null;
+  const picnic = "picnic" in value ? decodePicnic(value.picnic) : null;
+  const sharedTree = "sharedTree" in value ? decodeSharedTree(value.sharedTree) : null;
   return {
     schemaVersion: 1,
     completed: puzzleIds.filter((id) => completed.includes(id)),
     ...(garden ? { garden } : {}),
     ...(pantry ? { pantry } : {}),
+    ...(care ? { care } : {}),
+    ...(mushrooms ? { mushrooms } : {}),
+    ...(proposal ? { proposal } : {}),
+    ...(picnic ? { picnic } : {}),
+    ...(sharedTree ? { sharedTree } : {}),
   };
 }
 
@@ -148,12 +289,24 @@ export function createActivityState(
   return { progress, active: null };
 }
 
-function begin(id: ActivityId, season: Season = "spring", garden?: GardenSession): ActivitySession {
+function begin(
+  id: Exclude<
+    ActivityId,
+    typeof proposalId | typeof picnicId | typeof sharedTreeId | typeof sideQuestHubId
+  >,
+  season: Season = "spring",
+  garden?: GardenSession,
+  phase: DayPhase = "morning",
+): ActivitySession {
   switch (id) {
+    case careId:
+      return { id: careId, phase };
     case gardenId:
       return openGarden(season, garden);
     case kitchenId:
     case cellarId:
+    case farmShopId:
+    case mushroomId:
       return { id };
     case "toy-ball-target":
       return { id, ball: ballBoard.start, won: false };
@@ -225,9 +378,81 @@ function updateSession(state: ActivityState, active: ActivitySession): ActivityS
 }
 
 export function reduceActivity(state: ActivityState, action: ActivityAction): ActivityState {
+  if (action.type === "next-care-day") {
+    const previous = state.progress.care ?? emptyAnimalCare();
+    const care = advanceAnimalCareDay(previous, action.day);
+    if (care === previous) return state;
+    return {
+      ...state,
+      progress: { ...state.progress, care },
+      active: state.active?.id === careId ? { ...state.active, phase: "morning" } : state.active,
+    };
+  }
   if (action.type === "enter") {
+    if (action.id === mushroomId && action.season !== "autumn") return state;
+    if (action.id === sideQuestHubId) {
+      if (
+        state.active ||
+        !isProposalRole(action.proposalRole) ||
+        !isProposalLocation(action.proposalHere)
+      )
+        return state;
+      return {
+        ...state,
+        active: {
+          id: sideQuestHubId,
+          role: action.proposalRole,
+          here: action.proposalHere,
+          atKitchen: action.atKitchen === true,
+          atOrchard: action.atOrchard === true,
+        },
+      };
+    }
+    if (action.id === sharedTreeId) {
+      if (state.active || !isProposalRole(action.proposalRole) || action.proposalHere !== "home")
+        return state;
+      return {
+        ...state,
+        active: { id: sharedTreeId, here: "home", atOrchard: action.atOrchard === true },
+      };
+    }
+    if (action.id === picnicId) {
+      if (
+        state.active ||
+        action.proposalRole !== "jennie" ||
+        !isProposalLocation(action.proposalHere)
+      )
+        return state;
+      return {
+        ...state,
+        active: {
+          id: picnicId,
+          here: action.proposalHere,
+          atKitchen: action.atKitchen === true,
+          atOrchard: action.atOrchard === true,
+        },
+      };
+    }
+    if (action.id === proposalId) {
+      if (
+        state.active ||
+        !isProposalRole(action.proposalRole) ||
+        !isProposalLocation(action.proposalHere) ||
+        (state.progress.proposal && state.progress.proposal.role !== action.proposalRole)
+      )
+        return state;
+      return {
+        ...state,
+        active: {
+          id: proposalId,
+          role: action.proposalRole,
+          here: action.proposalHere,
+          atOrchard: action.atOrchard === true,
+        },
+      };
+    }
     return state.active === null && isActivityId(action.id)
-      ? { ...state, active: begin(action.id, action.season, state.progress.garden) }
+      ? { ...state, active: begin(action.id, action.season, state.progress.garden, action.phase) }
       : state;
   }
   const active = state.active;
@@ -236,15 +461,103 @@ export function reduceActivity(state: ActivityState, action: ActivityAction): Ac
   if (action.type === "leave") return { ...state, active: null };
   if (
     action.type === "reset" &&
-    (active.id === gardenId || active.id === kitchenId || active.id === cellarId)
+    (active.id === gardenId ||
+      active.id === kitchenId ||
+      active.id === cellarId ||
+      active.id === careId ||
+      active.id === farmShopId ||
+      active.id === mushroomId ||
+      active.id === proposalId ||
+      active.id === picnicId ||
+      active.id === sharedTreeId ||
+      active.id === sideQuestHubId)
   )
     return state;
   if (action.type === "reset")
     return {
       ...state,
-      active: begin(active.id),
+      active:
+        active.id === proposalId ||
+        active.id === picnicId ||
+        active.id === sharedTreeId ||
+        active.id === sideQuestHubId
+          ? active
+          : begin(active.id),
     };
   switch (action.type) {
+    case "pick-mushroom":
+    case "prepare-mushroom":
+    case "store-mushroom": {
+      const stock = mushroomPatch(state.progress.care?.day ?? 1, state.progress.mushrooms);
+      const mushrooms =
+        action.type === "pick-mushroom"
+          ? pickMushroom(stock, action.slot)
+          : action.type === "prepare-mushroom"
+            ? prepareMushroom(stock)
+            : storeMushroom(stock, action.deposit);
+      return mushrooms === stock ? state : { ...state, progress: { ...state.progress, mushrooms } };
+    }
+    case "choose-side-quest":
+      if (
+        active.id !== sideQuestHubId ||
+        (action.quest !== proposalId && action.quest !== picnicId && action.quest !== sharedTreeId)
+      )
+        return state;
+      {
+        const chosen = reduceActivity(
+          { ...state, active: null },
+          {
+            type: "enter",
+            id: action.quest,
+            proposalRole: active.role,
+            proposalHere: active.here,
+            atKitchen: active.atKitchen,
+            atOrchard: active.atOrchard,
+          },
+        );
+        return chosen.active === null ? state : chosen;
+      }
+    case "shared-tree": {
+      if (active.id !== sharedTreeId) return state;
+      const progress = state.progress.sharedTree ?? emptySharedTree();
+      const next = advanceSharedTree(progress, active, action.action);
+      return next === progress
+        ? state
+        : { ...state, progress: { ...state.progress, sharedTree: next } };
+    }
+    case "picnic": {
+      if (active.id !== picnicId) return state;
+      const progress = state.progress.picnic ?? emptyPicnic();
+      const next = reducePicnic(progress, active, action.action);
+      return next === progress
+        ? state
+        : { ...state, progress: { ...state.progress, picnic: next } };
+    }
+    case "proposal": {
+      if (active.id !== proposalId) return state;
+      const progress = state.progress.proposal ?? emptyProposal(active.role);
+      const next = reduceProposal(progress, active, action.action);
+      return next === progress
+        ? state
+        : { ...state, progress: { ...state.progress, proposal: next } };
+    }
+    case "care": {
+      if (active.id !== careId) return state;
+      const care = state.progress.care ?? emptyAnimalCare();
+      const next = performAnimalCare(care, action.task, active.phase);
+      return next === care ? state : { ...state, progress: { ...state.progress, care: next } };
+    }
+    case "sell": {
+      const pantry = state.progress.pantry ?? emptyPantry();
+      const next = sellFarmStock(
+        pantry,
+        state.progress.garden,
+        action.item,
+        action.source,
+        state.progress.care?.totals.eggs ?? 0,
+      );
+      return next === pantry ? state : { ...state, progress: { ...state.progress, pantry: next } };
+    }
     case "prepare":
     case "cellar": {
       const pantry = state.progress.pantry ?? emptyPantry();

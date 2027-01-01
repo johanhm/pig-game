@@ -1,6 +1,11 @@
+import { mushroomId } from "../domain/activities/mushrooms";
+import { starterAnimalHabitats } from "../content/world/animalHabitats";
 import type { Vector3Like, WorldBounds } from "../domain/model";
 import type { AnimalHabitat } from "../domain/world/animals";
 import type { FarmVehicleSite } from "../domain/farmActivity/worldSession";
+import { careId } from "../domain/activities/animalCare";
+import { homePastureHabitat } from "../content/world/homeFarm";
+import { activityText } from "../content/activities";
 import type { WorldActivityTarget } from "../domain/activities/world";
 import type { CoordinateTuple, OpenWorldRenderView } from "../domain/world/types";
 import {
@@ -82,6 +87,46 @@ export function materializePlannedFacilities(plan: StarterSitePlan): PlannedWorl
     yaw: (t.yaw ?? (t.position.x < 17 ? Math.PI / 2 : -Math.PI / 2)) + hub.record.yaw,
     reserved: t.reserved ? hubBounds(t.reserved) : null,
   }));
+  // Activity marker at the established open, world-aligned paddock gate.
+  // Reuse the graded home pasture; no new reserved footprint or terrain digest.
+  const pasture = hubBounds(homePastureHabitat.bounds);
+  const careGate = {
+    x: (pasture.minX + pasture.maxX) / 2,
+    y: hub.record.position[1],
+    z: pasture.maxZ - 1,
+  };
+  targets.push({
+    id: careId,
+    label: activityText[careId].title,
+    position: careGate,
+    approach: careGate,
+    nodeId: `activity-nav.${careId}`,
+    anchorId: "ow-start",
+    radius: 1.25,
+    reserved: null,
+    existingProp: true,
+  });
+  const woodland = starterAnimalHabitats.find(
+    (habitat) => habitat.id === "hub.west-woodland-edge",
+  )!;
+  const forest = hubBounds(woodland.bounds);
+  const clearing = {
+    x: (forest.minX + forest.maxX) / 2,
+    y: hub.record.position[1],
+    z: (forest.minZ + forest.maxZ) / 2,
+  };
+  targets.push({
+    id: mushroomId,
+    label: activityText[mushroomId].title,
+    position: clearing,
+    approach: { ...clearing, z: clearing.z + 1.4 },
+    nodeId: `activity-nav.${mushroomId}`,
+    anchorId: "ow-start",
+    radius: 1.35,
+    reserved: null,
+    existingProp: false,
+    yaw: 0,
+  });
   const activities: GeneratedActivityLayout = {
     targets,
     walkway: authoredActivityLayout.walkway.map((n) => ({

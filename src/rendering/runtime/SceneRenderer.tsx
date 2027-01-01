@@ -1,4 +1,23 @@
-import { farmhouseBlocksStep } from "../../domain/world/farmhouse";
+import { orchardPickMode, type OrchardRemovedFruit } from "../../domain/activities/orchardPicking";
+import {
+  orchardAppleId,
+  orchardBlocksStep,
+  orchardLadderBaseZ,
+  orchardLadderTopZ,
+  orchardLadderHeight,
+  orchardApproachZ,
+  orchardTreeX,
+  orchardWorld,
+} from "../../domain/activities/orchard";
+import { orchardPickFrame, type OrchardPickFrame } from "../shared/orchardAnimation";
+import { petRadius, petTerrainGround } from "../../domain/world/petFollow";
+import { PetCompanionActor } from "./PetCompanionActor";
+import {
+  farmhouseLocal,
+  farmhouseObstacles,
+  farmhouseObstacleId,
+  farmhouseBlocksStep,
+} from "../../domain/world/farmhouse";
 import { farmFootprint } from "../../domain/farmActivity/worldSession";
 import { animalSpeciesSpecs, type AnimalRenderView } from "../../domain/world/animals";
 import type { MiningObstacleVolume } from "../../domain/world/miningRuntimePort";
@@ -29,7 +48,16 @@ import { CHUNK_SIZE, TerrainMaterial, type CellCoord } from "../../domain/terrai
 import type { CoordinateTuple } from "../../domain/world/types";
 import { WorldActivities } from "./WorldActivities";
 import { ScenicSteamRailway } from "./ScenicSteamRailway";
-import { RoadTraffic } from "./RoadTraffic";
+import {
+  canBoardTraffic,
+  trafficBlocksStep,
+  trafficGroundObstacles,
+  trafficVehicle,
+  TRAFFIC_SCALE,
+  TRAFFIC_VEHICLE_ID,
+  type LiveTrafficCar,
+} from "../shared/trafficDrive";
+import { RoadTraffic, DrivenTrafficCar } from "./RoadTraffic";
 import { FarmVehicleLayer } from "./FarmVehicleLayer";
 import {
   attachWalkingCameraInput,
@@ -109,6 +137,7 @@ export function SceneRenderer({
   renderVehicleHud,
   assets,
   animalPlan,
+  petCompanion,
   activityRuntime,
   farmhouse,
   tryStartNearestActivity,
@@ -117,11 +146,14 @@ export function SceneRenderer({
   onAnimalPopulation,
   onAnimalCall,
   onTrafficPassBy,
+  onTrafficOccupiedChange,
   onTrainSound,
   controlsPaused,
   atmospherePaused,
   onSeasonChange,
   onDayPhaseChange,
+  onGameDayChange,
+  onClockCheckpoint,
   atmosphereClock,
   isWorldControlsPaused,
   onUserGesture,
@@ -151,6 +183,16 @@ export function SceneRenderer({
   atmosphereClock: MutableRefObject<number>;
 }) {
   const playerGroupRef = useRef<THREE.Group>(null);
+  const orchardPickRef = useRef<OrchardPickFrame | null>(null);
+  const orchardThanksRef = useRef(0);
+  const orchardThankingRef = useRef(false);
+  const [orchardThanking, setOrchardThanking] = useState(false);
+  const orchardHelperRef = useRef<THREE.Group>(null);
+  const orchardStartRef = useRef<Vector3Like | null>(null);
+  const orchardRunRef = useRef(-1);
+  const orchardFinishedRef = useRef(false);
+  const orchardRemovedRef = useRef<OrchardRemovedFruit>(false);
+  const [orchardAppleRemoved, setOrchardAppleRemoved] = useState<OrchardRemovedFruit>(false);
   const currentPositionRef = useRef(vec3(playerPosition));
   const [terrainController, setTerrainController] = useState<TerrainWorldRenderController | null>(
     null,
@@ -264,9 +306,22 @@ export function SceneRenderer({
   const hasTrackInteractables = scene.interactables.some(
     (interactable) => interactable.interactionType === "track",
   );
+  const [temporaryTraffic, setTemporaryTraffic] = useState<VehicleActorConfig | null>(null);
+  const trafficVehicleRef = useRef<VehicleActorConfig | null>(null);
+  const trafficCars = useRef<readonly LiveTrafficCar[]>([]);
+  const trafficClaimed = useRef<string | null>(null);
+  const trafficCandidate = useRef<LiveTrafficCar | null>(null);
+  const [trafficNearbyId, setTrafficNearbyId] = useState<string | null>(null);
+  const trafficNearbyIdRef = useRef<string | null>(null);
   const vehicleById = useMemo(
-    () => new Map(vehicleActors.map((vehicle) => [vehicle.id, vehicle])),
-    [vehicleActors],
+    () =>
+      new Map(
+        [...vehicleActors, ...(temporaryTraffic ? [temporaryTraffic] : [])].map((vehicle) => [
+          vehicle.id,
+          vehicle,
+        ]),
+      ),
+    [vehicleActors, temporaryTraffic],
   );
   const vehicleByInteractableId = useMemo(
     () => new Map(vehicleActors.map((vehicle) => [vehicle.interactableId, vehicle])),
@@ -288,6 +343,9 @@ export function SceneRenderer({
     scene.interactables.find((item) => item.id === nearbyInteractableId) ?? null;
   const activeVehicle = activeVehicleId ? (vehicleById.get(activeVehicleId) ?? null) : null;
   const vehicleAudioChangeRef = useRef(onVehicleAudioChange);
+  const trafficOccupiedCallback = useRef(onTrafficOccupiedChange);
+  trafficOccupiedCallback.current = onTrafficOccupiedChange;
+  useEffect(() => () => trafficOccupiedCallback.current?.(false), []);
   const activityFocusRef = useRef<Vector3Like | null>(null);
   const farmYawRef = useRef(0);
   const farmOccupied = !!farmVehicle?.session.occupied;
@@ -572,10 +630,13 @@ export function SceneRenderer({
     onUserGesture?.();
   }
 
-  function enterVehicle(vehicle: VehicleActorConfig) {
+  function vehicleScale(id: string) {
+    return id === TRAFFIC_VEHICLE_ID ? TRAFFIC_SCALE : 1;
+  }
+  function enterVehicle(vehicle: VehicleActorConfig): boolean {
     const vehicleState = vehicleStatesRef.current[vehicle.id];
     if (!vehicleState) {
-      return;
+      return false;
     }
     if (terrain) {
       const ground =
@@ -587,8 +648,9 @@ export function SceneRenderer({
           terrainObstacles,
           (cell) => !!miningPort?.walkBlockedCell(cell, vehicle.id),
           vehicle.clearanceHeight,
+          vehicleScale(vehicle.id),
         );
-      if (!ground) return;
+      if (!ground) return false;
       applyVehicleGround(vehicleState, ground);
     }
 
@@ -608,12 +670,14 @@ export function SceneRenderer({
     setVolvoTelemetry({ ...initialVolvoGearbox, rpm: 900 });
     syncActiveVehicleId(vehicle.id);
     setIsKeyboardMoving(false);
-    onWorldVehicleChange(toVectorLike(vehicleState.position), {
-      position: toVectorLike(vehicleState.position),
-      rotationY: vehicleState.rotationY,
-      occupied: true,
-      ...fleetVehicleId(vehicle.id),
-    });
+    if (vehicle.id === TRAFFIC_VEHICLE_ID) onTrafficOccupiedChange?.(true);
+    else
+      onWorldVehicleChange(toVectorLike(vehicleState.position), {
+        position: toVectorLike(vehicleState.position),
+        rotationY: vehicleState.rotationY,
+        occupied: true,
+        ...fleetVehicleId(vehicle.id),
+      });
     vehicleAudioChangeRef.current?.({
       active: true,
       engineProfile: vehicle.engineProfile,
@@ -624,6 +688,7 @@ export function SceneRenderer({
       reversing: false,
       brakeAmount: 0,
     });
+    return true;
   }
 
   function exitVehicle(vehicle: VehicleActorConfig) {
@@ -651,6 +716,7 @@ export function SceneRenderer({
             vehicleGroundPose(vehicleState),
             vehicle.exitOffset,
             (cell) => !!miningPort?.walkBlockedCell(cell),
+            vehicleScale(vehicle.id),
           )
         : null;
     if (terrain && !terrainExit) return;
@@ -673,15 +739,77 @@ export function SceneRenderer({
     pendingInteractionRef.current = null;
     clearDirectionalControls();
     syncActiveVehicleId(null);
-    onWorldVehicleChange(clampedExitPosition, {
-      position: toVectorLike(vehicleState.position),
-      rotationY: vehicleState.rotationY,
-      occupied: false,
-      ...fleetVehicleId(vehicle.id),
-    });
+    if (vehicle.id === TRAFFIC_VEHICLE_ID) {
+      onTrafficOccupiedChange?.(false);
+      onPlayerPositionChange(scene.sceneId, clampedExitPosition);
+    } else
+      onWorldVehicleChange(clampedExitPosition, {
+        position: toVectorLike(vehicleState.position),
+        rotationY: vehicleState.rotationY,
+        occupied: false,
+        ...fleetVehicleId(vehicle.id),
+      });
     vehicleAudioChangeRef.current?.(inactiveVehicleEngineState);
   }
 
+  function parkedTraffic(): LiveTrafficCar | null {
+    const v = trafficVehicleRef.current,
+      state = vehicleStatesRef.current[TRAFFIC_VEHICLE_ID];
+    return v && state && !activeVehicleIdRef.current
+      ? {
+          id: TRAFFIC_VEHICLE_ID,
+          position: toVectorLike(state.position),
+          yaw: state.rotationY,
+          color: v.bodyColor,
+          stopped: true,
+        }
+      : null;
+  }
+  function updateTrafficCandidate(car: LiveTrafficCar | null) {
+    trafficCandidate.current = car;
+    const parked = parkedTraffic(),
+      p = toVectorLike(currentPositionRef.current);
+    const near = canBoardTraffic(parked, p)
+      ? parked.id
+      : !trafficVehicleRef.current
+        ? (car?.id ?? null)
+        : null;
+    if (trafficNearbyIdRef.current !== near) {
+      trafficNearbyIdRef.current = near;
+      setTrafficNearbyId(near);
+    }
+  }
+  function boardTraffic(): boolean {
+    if (
+      !terrainController ||
+      activeVehicleIdRef.current ||
+      farmOccupied ||
+      miningOccupied ||
+      rocketFlight ||
+      terrain?.tool ||
+      worldControlsPaused() ||
+      !terrainAvatar.current.grounded
+    )
+      return false;
+    const position = toVectorLike(currentPositionRef.current),
+      parked = parkedTraffic();
+    if (canBoardTraffic(parked, position) && trafficVehicleRef.current)
+      return enterVehicle(trafficVehicleRef.current);
+    const candidate = trafficCandidate.current,
+      base = vehicleActors[0];
+    if (trafficVehicleRef.current || !base || !canBoardTraffic(candidate, position)) return false;
+    const config = trafficVehicle(base, candidate);
+    vehicleStatesRef.current[config.id] = createVehicleStateMap([config])[config.id]!;
+    if (!enterVehicle(config)) {
+      delete vehicleStatesRef.current[config.id];
+      return false;
+    }
+    trafficClaimed.current = candidate.id;
+    trafficVehicleRef.current = config;
+    setTemporaryTraffic(config);
+    updateTrafficCandidate(null);
+    return true;
+  }
   function handleSceneInteractable(interactable: WorldInteractable) {
     if (
       terrain &&
@@ -848,6 +976,7 @@ export function SceneRenderer({
   useLayoutEffect(() => {
     if (!onControlBridge) return;
     onControlBridge({
+      getPlayerPosition: () => toVectorLike(currentPositionRef.current),
       direction: (direction, held) => {
         if (inputHandlersRef.current.miningPort?.mode === "drill") {
           if (!inputHandlersRef.current.miningInputPaused || !held)
@@ -872,7 +1001,13 @@ export function SceneRenderer({
   const contextPrompt =
     nearbyInteractable && !activeVehicleId && !farmOccupied && !activityRuntime?.activeId
       ? nearbyInteractable.prompt
-      : null;
+      : trafficNearbyId &&
+          !activeVehicleId &&
+          !farmOccupied &&
+          !activityRuntime?.activeId &&
+          !terrain?.tool
+        ? "Hoppa in i trafikbilen"
+        : null;
   useLayoutEffect(() => {
     onContextPrompt?.(contextPrompt, contextAlternatives);
     return () => onContextPrompt?.(null);
@@ -1228,7 +1363,9 @@ export function SceneRenderer({
     const moved = advanceTerrainAvatar(
       (cell) => {
         const raw = terrainController.read(cell);
-        return raw === TerrainMaterial.Air && miningPort?.walkBlockedCell(cell)
+        // The construction envelope is intentionally solid for building/vehicles.
+        // Walking has precise continuous walls and furniture below.
+        return raw === TerrainMaterial.Air && miningPort?.walkBlockedCell(cell, farmhouseObstacleId)
           ? TerrainMaterial.Stone
           : raw;
       },
@@ -1239,7 +1376,17 @@ export function SceneRenderer({
     jumpRequestedRef.current = false;
     const from = { x: before.feet[0], y: before.feet[1], z: before.feet[2] };
     const to = { x: moved.avatar.feet[0], y: moved.avatar.feet[1], z: moved.avatar.feet[2] };
-    terrainAvatar.current = farmhouseBlocksStep(farmhouse, from, to) ? before : moved.avatar;
+    const parked = parkedTraffic();
+    terrainAvatar.current =
+      farmhouseBlocksStep(farmhouse, from, to) ||
+      orchardBlocksStep(
+        activityRuntime?.world.targets.find((t) => t.id === orchardAppleId),
+        from,
+        to,
+      ) ||
+      trafficBlocksStep(parked ? [...trafficCars.current, parked] : trafficCars.current, from, to)
+        ? before
+        : moved.avatar;
     if (terrainRecall.current) {
       terrainRecall.current = false;
       const recalled = recallTerrainAvatar(terrainController.read, terrainAvatar.current);
@@ -1251,6 +1398,16 @@ export function SceneRenderer({
   useFrame(({ camera, clock }, delta) => {
     if (!playerGroupRef.current) {
       return;
+    }
+    const parked = parkedTraffic();
+    if (
+      parked &&
+      distanceBetweenPosition(parked.position, toVectorLike(currentPositionRef.current)) > 10
+    ) {
+      delete vehicleStatesRef.current[TRAFFIC_VEHICLE_ID];
+      trafficVehicleRef.current = null;
+      trafficClaimed.current = null;
+      setTemporaryTraffic(null);
     }
 
     if (terrain) {
@@ -1331,8 +1488,8 @@ export function SceneRenderer({
           actorVolume(
             id,
             toVectorLike(vehicle.position),
-            VOLVO_HALF_WIDTH * c + VOLVO_HALF_LENGTH * s,
-            VOLVO_HALF_LENGTH * c + VOLVO_HALF_WIDTH * s,
+            (VOLVO_HALF_WIDTH * c + VOLVO_HALF_LENGTH * s) * vehicleScale(id),
+            (VOLVO_HALF_LENGTH * c + VOLVO_HALF_WIDTH * s) * vehicleScale(id),
             vehicleById.get(id)?.clearanceHeight ?? VOLVO_CLEARANCE_HEIGHT,
             "vehicle",
           );
@@ -1351,6 +1508,56 @@ export function SceneRenderer({
               max: [b.maxX, pose.position.y + 3, b.maxZ],
             });
           }
+        }
+        // Workshop and furnished farmhouse are genuine scene volumes, so
+        // new construction cannot overlap their walls or workbench.
+        for (const target of activityRuntime?.world.targets ?? []) {
+          if (target.id === orchardAppleId) {
+            for (const [i, x] of orchardTreeX.entries()) {
+              actorVolume(
+                `${target.nodeId}.tree-${i}`,
+                orchardWorld(target, { x, y: 0, z: 0 }),
+                0.3,
+                0.3,
+                [6.2, 5.3, 4.2][i]!,
+                "world",
+              );
+              // Reserve the narrow ladder's working footprint without closing
+              // the entire orchard clearing to pedestrians or the approach.
+              if (i === 0)
+                actorVolume(
+                  `${target.nodeId}.ladder-${i}`,
+                  orchardWorld(target, {
+                    x,
+                    y: 0,
+                    z: (orchardLadderBaseZ + orchardLadderTopZ) / 2,
+                  }),
+                  0.25,
+                  0.25,
+                  orchardLadderHeight,
+                  "world",
+                );
+            }
+            continue;
+          }
+          if (target.id !== "woodshop" || !target.reserved) continue;
+          const b = target.reserved;
+          volumes.push({
+            entityId: target.nodeId,
+            kind: "world",
+            min: [b.minX, target.position.y, b.minZ],
+            max: [b.maxX, target.position.y + 1.5, b.maxZ],
+          });
+        }
+        if (farmhouse) {
+          const b = farmhouse.bounds,
+            p = farmhouse.origin;
+          volumes.push({
+            entityId: farmhouseObstacleId,
+            kind: "world",
+            min: [b.minX, p.y, b.minZ],
+            max: [b.maxX, p.y + 2.7, b.maxZ],
+          });
         }
         for (const animal of animalPositions.current) {
           const r = animalSpeciesSpecs[animal.species].radius;
@@ -1379,6 +1586,7 @@ export function SceneRenderer({
               (cell) =>
                 !!miningPort?.walkBlockedCell(cell, activeVehicleIdRef.current ?? undefined),
               vehicleById.get(activeVehicleIdRef.current ?? "")?.clearanceHeight,
+              vehicleScale(activeVehicleIdRef.current ?? ""),
             )
           : false;
         if (occupiedVehicle ? vehicleSupported : stand === "safe")
@@ -1508,7 +1716,7 @@ export function SceneRenderer({
       const hasKeyboardInput = keyboardVector.lengthSq() > 0;
 
       if (activeVehicleIdRef.current) {
-        const vehicle = vehicleById.get(activeVehicleIdRef.current);
+        const vehicle = vehicleById.get(activeVehicleIdRef.current) ?? trafficVehicleRef.current;
         const vehicleState = vehicle ? vehicleStatesRef.current[activeVehicleIdRef.current] : null;
 
         if (!vehicle || !vehicleState) {
@@ -1535,9 +1743,15 @@ export function SceneRenderer({
                 terrainController.read,
                 beforeGround,
                 vehicleGroundPose(vehicleState),
-                terrainObstacles,
+                [
+                  ...terrainObstacles,
+                  ...trafficGroundObstacles(
+                    trafficCars.current.filter((c) => c.id !== trafficClaimed.current),
+                  ),
+                ],
                 (cell) => !!miningPort?.walkBlockedCell(cell, vehicle.id),
                 vehicle.clearanceHeight,
+                vehicleScale(vehicle.id),
               );
             if (ground) applyVehicleGround(vehicleState, ground);
             else {
@@ -1586,12 +1800,26 @@ export function SceneRenderer({
             const enoughTimePassed = clock.elapsedTime - lastPersistedAtRef.current > 0.14;
 
             if (movedSincePersist && enoughTimePassed) {
-              onWorldVehicleChange(currentPosition, {
-                position: currentPosition,
-                rotationY: vehicleState.rotationY,
-                occupied: true,
-                ...fleetVehicleId(vehicle.id),
-              });
+              if (vehicle.id === TRAFFIC_VEHICLE_ID) {
+                // A temporary traffic car never enters the parked-fleet save.
+                // Resume as a walker at a positively supported nearby exit.
+                const safe =
+                  terrainController &&
+                  findVolvoExit(
+                    terrainController.read,
+                    vehicleGroundPose(vehicleState),
+                    vehicle.exitOffset,
+                    (cell) => !!miningPort?.walkBlockedCell(cell),
+                    TRAFFIC_SCALE,
+                  );
+                if (safe) onPlayerPositionChange(scene.sceneId, safe);
+              } else
+                onWorldVehicleChange(currentPosition, {
+                  position: currentPosition,
+                  rotationY: vehicleState.rotationY,
+                  occupied: true,
+                  ...fleetVehicleId(vehicle.id),
+                });
               lastPersistedPositionRef.current = currentPosition;
               lastPersistedAtRef.current = clock.elapsedTime;
             }
@@ -1762,6 +1990,7 @@ export function SceneRenderer({
           lastPersistedAtRef.current = clock.elapsedTime;
           handleSceneInteractable(nearby);
         } else if (jumpHeightRef.current < 0.1) {
+          if (boardTraffic()) return;
           const positionSnapshot = toVectorLike(currentPositionRef.current);
           if (tryStartNearestActivity?.(positionSnapshot, !!activeVehicleIdRef.current)) {
             onPlayerPositionChange(scene.sceneId, positionSnapshot);
@@ -1869,10 +2098,116 @@ export function SceneRenderer({
     );
     footstepRef.current = step.state;
     if (step.emit) onFootstep?.(worldView.currentRegionId ? "grass" : "gravel");
+    let orchardVisualPosition: Vector3Like | null = null;
+    const orchardTarget = activityRuntime?.world.targets.find((t) => t.id === orchardAppleId);
+    if (
+      activityRuntime?.activeId === orchardAppleId &&
+      activityRuntime.isInputOwner(orchardAppleId) &&
+      orchardTarget
+    ) {
+      if (orchardRunRef.current !== activityRuntime.resetVersion) {
+        orchardRunRef.current = activityRuntime.resetVersion;
+        orchardThanksRef.current = 0;
+        if (orchardThankingRef.current) {
+          orchardThankingRef.current = false;
+          setOrchardThanking(false);
+        }
+        orchardStartRef.current = null;
+        orchardPickRef.current = null;
+        orchardFinishedRef.current = false;
+      }
+      if (!orchardStartRef.current) {
+        const standing = toVectorLike(currentPositionRef.current);
+        if (
+          !terrainController ||
+          !terrainAvatar.current.grounded ||
+          avatarStandStatus(terrainController.read, [standing.x, standing.y, standing.z]) !== "safe"
+        )
+          activityRuntime.onExit();
+        else {
+          const mode = activityRuntime.orchardMode ?? orchardPickMode(character.id);
+          orchardStartRef.current =
+            mode === "johan-help"
+              ? orchardWorld(orchardTarget, { x: -0.88, y: 0, z: orchardApproachZ })
+              : standing;
+          orchardPickRef.current = orchardPickFrame(0, mode);
+          orchardFinishedRef.current = false;
+        }
+      }
+      if (orchardStartRef.current && orchardPickRef.current && !orchardFinishedRef.current) {
+        const elapsed =
+          orchardPickRef.current.elapsed +
+          (typeof document !== "undefined" && document.hidden
+            ? 0
+            : Math.min(Math.max(0, delta), 0.12));
+        const pick = orchardPickFrame(elapsed, orchardPickRef.current.mode);
+        orchardPickRef.current = pick;
+        const climb = orchardWorld(orchardTarget, { x: 0, y: pick.footY, z: pick.localZ });
+        const start = orchardStartRef.current;
+        orchardVisualPosition = {
+          x: start.x + (climb.x - start.x) * pick.approachMix,
+          y: start.y + (climb.y - start.y) * pick.approachMix,
+          z: start.z + (climb.z - start.z) * pick.approachMix,
+        };
+        if (pick.mode === "johan-help") {
+          orchardHelperRef.current?.position.copy(vec3(orchardVisualPosition));
+          orchardHelperRef.current?.rotation.set(0, (orchardTarget.yaw ?? 0) + Math.PI, 0);
+          orchardThanksRef.current = pick.thanks;
+          const thanking = pick.thanks > 0.08;
+          if (orchardThankingRef.current !== thanking) {
+            orchardThankingRef.current = thanking;
+            setOrchardThanking(thanking);
+          }
+          if (pick.thanks > 0)
+            playerGroupRef.current.rotation.set(0, (orchardTarget.yaw ?? 0) - Math.PI / 2, 0);
+        } else playerGroupRef.current.rotation.set(0, (orchardTarget.yaw ?? 0) + Math.PI, 0);
+        const removed: OrchardRemovedFruit = pick.removed
+          ? pick.mode === "low"
+            ? "low"
+            : "high"
+          : false;
+        if (orchardRemovedRef.current !== removed) {
+          orchardRemovedRef.current = removed;
+          setOrchardAppleRemoved(removed);
+        }
+        if (pick.done) {
+          orchardFinishedRef.current = true;
+          activityRuntime.onOrchardComplete?.(orchardRunRef.current);
+        }
+      }
+    } else {
+      orchardPickRef.current = null;
+      orchardThanksRef.current = 0;
+      if (orchardThankingRef.current) {
+        orchardThankingRef.current = false;
+        setOrchardThanking(false);
+      }
+      orchardStartRef.current = null;
+      orchardRunRef.current = -1;
+      orchardFinishedRef.current = false;
+      if (orchardRemovedRef.current) {
+        orchardRemovedRef.current = false;
+        setOrchardAppleRemoved(false);
+      }
+    }
+    const helping = orchardPickRef.current?.mode === "johan-help";
+    const thanksOffset =
+      helping && orchardTarget
+        ? applyYawToOffset(
+            { x: -0.1 * orchardThanksRef.current, y: 0, z: 0 },
+            orchardTarget.yaw ?? 0,
+          )
+        : new THREE.Vector3();
     playerGroupRef.current.position.set(
-      currentPositionRef.current.x,
-      currentPositionRef.current.y + jumpHeightRef.current,
-      currentPositionRef.current.z,
+      (helping
+        ? currentPositionRef.current.x
+        : (orchardVisualPosition?.x ?? currentPositionRef.current.x)) + thanksOffset.x,
+      helping
+        ? currentPositionRef.current.y
+        : (orchardVisualPosition?.y ?? currentPositionRef.current.y + jumpHeightRef.current),
+      (helping
+        ? currentPositionRef.current.z
+        : (orchardVisualPosition?.z ?? currentPositionRef.current.z)) + thanksOffset.z,
     );
     playerGroupRef.current.visible =
       !rocketFlight &&
@@ -1901,9 +2236,11 @@ export function SceneRenderer({
           ? activeVehicleState.position
           : farmOccupied
             ? currentPositionRef.current
-            : activityCameraTarget
-              ? vec3(activityCameraTarget)
-              : (magnifierFocusPoint ?? currentPositionRef.current);
+            : orchardVisualPosition && orchardTarget
+              ? vec3(orchardTarget.position)
+              : activityCameraTarget
+                ? vec3(activityCameraTarget)
+                : (magnifierFocusPoint ?? currentPositionRef.current);
     const safeCameraTarget = getSafeScenePosition(
       toVectorLike(cameraTarget),
       scene.bounds,
@@ -1933,15 +2270,22 @@ export function SceneRenderer({
         )
       : farmOccupied
         ? applyYawToOffset({ x: 0, y: 6.1, z: 10.4 }, farmYawRef.current + Math.PI)
-        : vec3(
-            walkingCameraOffset(
-              (terrain && !magnifierEnabled ? 6.8 : scene.camera.height) * zoomFactor,
-              (terrain && !magnifierEnabled ? 12.5 : scene.camera.distance) * zoomFactor,
-              activityCameraTarget || magnifierFocusPoint
-                ? initialWalkingCameraOrbit
-                : walkingOrbit.current,
-            ),
-          );
+        : orchardVisualPosition && orchardTarget
+          ? applyYawToOffset(
+              orchardPickRef.current?.mode === "low"
+                ? { x: -2.6, y: 3.3, z: 6 }
+                : { x: 1.9, y: 4.7, z: 7.6 },
+              orchardTarget.yaw ?? 0,
+            )
+          : vec3(
+              walkingCameraOffset(
+                (terrain && !magnifierEnabled ? 6.8 : scene.camera.height) * zoomFactor,
+                (terrain && !magnifierEnabled ? 12.5 : scene.camera.distance) * zoomFactor,
+                activityCameraTarget || magnifierFocusPoint
+                  ? initialWalkingCameraOrbit
+                  : walkingOrbit.current,
+              ),
+            );
     const followTargetOffset = scene.camera.targetOffset ?? {
       x: 0,
       y: 0.55,
@@ -1976,6 +2320,12 @@ export function SceneRenderer({
         camera.lookAt(
           vec3(safeCameraTarget).add(
             applyYawToOffset({ x: 0, y: 1.0, z: 3.2 }, farmYawRef.current),
+          ),
+        );
+      } else if (orchardVisualPosition && orchardTarget) {
+        camera.lookAt(
+          vec3(orchardTarget.position).add(
+            new THREE.Vector3(0, orchardPickRef.current?.mode === "low" ? 1.8 : 2.7, 0),
           ),
         );
       } else if (activityCameraTarget) {
@@ -2082,6 +2432,8 @@ export function SceneRenderer({
           paused={!!atmospherePaused || scene.kind === "reveal"}
           onSeasonChange={onSeasonChange}
           onDayPhaseChange={onDayPhaseChange}
+          onGameDayChange={onGameDayChange}
+          onClockCheckpoint={onClockCheckpoint}
           onTerrainSeason={(season) => terrainController?.setSeasonVisual(season)}
           getFocus={() => rocketFlight?.position ?? toVectorLike(currentPositionRef.current)}
         />
@@ -2181,6 +2533,17 @@ export function SceneRenderer({
           onPassBy={onTrafficPassBy}
           read={terrainController?.read}
           coverage={terrainController?.visualCoverage}
+          cars={trafficCars}
+          claimed={trafficClaimed}
+          walking={() =>
+            !activeVehicleIdRef.current &&
+            !farmOccupied &&
+            !miningOccupied &&
+            !rocketFlight &&
+            !activityRuntime?.activeId
+          }
+          onCandidate={updateTrafficCandidate}
+          parkedCar={parkedTraffic}
         />
       )}
       <OnkiActorEntity
@@ -2212,6 +2575,7 @@ export function SceneRenderer({
       ) : null}
       {activityRuntime ? (
         <WorldActivities
+          orchardAppleRemoved={orchardAppleRemoved}
           {...activityRuntime}
           farmhouse={farmhouse}
           spaCharacterId={character.id}
@@ -2222,8 +2586,8 @@ export function SceneRenderer({
           })}
           isVehicleOccupied={() => !!activeVehicleIdRef.current || farmOccupied}
           onApproach={(nodeId) => queueMovement(nodeId)}
-          onStart={(id, position, occupied) => {
-            if (!activityRuntime.onStart(id, position, occupied)) return false;
+          onStart={(id, position, occupied, asksJohan) => {
+            if (!activityRuntime.onStart(id, position, occupied, asksJohan)) return false;
             onPlayerPositionChange(scene.sceneId, toVectorLike(currentPositionRef.current));
             return true;
           }}
@@ -2241,6 +2605,75 @@ export function SceneRenderer({
             farmYawRef.current = yaw;
             playerGroupRef.current?.rotation.set(0, yaw, 0);
             vehicleAudioChangeRef.current?.(engine ?? inactiveVehicleEngineState);
+          }}
+        />
+      ) : null}
+      {petCompanion &&
+      (scene.kind === "farm" || scene.kind === "overworld") &&
+      !activeVehicleId &&
+      !farmOccupied &&
+      !rocketFlight &&
+      !miningOccupied &&
+      !activityRuntime?.activeId ? (
+        <PetCompanionActor
+          key={petCompanion.species}
+          pet={petCompanion}
+          paused={() => worldControlsPaused()}
+          getPlayer={() => ({
+            position: toVectorLike(currentPositionRef.current),
+            yaw: playerGroupRef.current?.rotation.y ?? 0,
+          })}
+          ground={{
+            canStep: (from, to) => !farmhouseBlocksStep(farmhouse, from, to),
+            ground: (x, z, referenceY) => {
+              const radius = petRadius(petCompanion.species);
+              const y = terrain
+                ? terrainController
+                  ? petTerrainGround(
+                      terrainController.read,
+                      (cell) => !!miningPort?.walkBlockedCell(cell, farmhouseObstacleId),
+                      petCompanion.species,
+                      x,
+                      z,
+                      referenceY,
+                    )
+                  : null
+                : 0;
+              if (y === null || !boundsContains(scene.bounds, { x, y, z })) return null;
+              if (
+                terrainObstacles.some(
+                  (o) =>
+                    o.bounds !== farmhouse?.bounds &&
+                    Math.abs(o.groundY - y) < 1.5 &&
+                    x + radius > o.bounds.minX &&
+                    x - radius < o.bounds.maxX &&
+                    z + radius > o.bounds.minZ &&
+                    z - radius < o.bounds.maxZ,
+                )
+              )
+                return null;
+              if (
+                Object.values(vehicleStatesRef.current).some(
+                  (v) =>
+                    Math.abs(v.position.y - y) < 2 &&
+                    Math.hypot(v.position.x - x, v.position.z - z) < 2.9 + radius,
+                )
+              )
+                return null;
+              if (farmhouse) {
+                const local = farmhouseLocal(farmhouse, { x, y, z });
+                if (
+                  Math.abs(local.y) < 1.5 &&
+                  farmhouseObstacles.some(
+                    (o) =>
+                      Math.abs(local.x - o.x) < o.width / 2 + radius &&
+                      Math.abs(local.z - o.z) < o.depth / 2 + radius,
+                  )
+                )
+                  return null;
+              }
+              return y;
+            },
           }}
         />
       ) : null}
@@ -2282,6 +2715,12 @@ export function SceneRenderer({
         />
       ) : null}
       {vehicleActorsRendered}
+      {temporaryTraffic && vehicleStatesRef.current[TRAFFIC_VEHICLE_ID] ? (
+        <DrivenTrafficCar
+          state={vehicleStatesRef.current[TRAFFIC_VEHICLE_ID]!}
+          color={temporaryTraffic.bodyColor}
+        />
+      ) : null}
       {npcActors}
       <InteractiveLabels
         scene={scene}
@@ -2390,6 +2829,31 @@ export function SceneRenderer({
       {tulipCuddleActive ? (
         <TulipCuddleMoment avatarConfig={avatarConfig} character={character} />
       ) : null}
+      {orchardThanking && activityRuntime?.activeId === orchardAppleId ? (
+        <WorldHtmlLabel
+          className="world-activity-marker"
+          position={[playerPosition.x, playerPosition.y + 3.1, playerPosition.z]}
+        >
+          <span className="world-chip">♥ Tack Johan! Puss på kinden.</span>
+        </WorldHtmlLabel>
+      ) : null}
+      {activityRuntime?.activeId === orchardAppleId &&
+      activityRuntime.orchardMode === "johan-help" ? (
+        <group
+          ref={orchardHelperRef}
+          position={[playerPosition.x, playerPosition.y, playerPosition.z]}
+        >
+          <ActorFigure
+            characterId="johan"
+            primaryColor="#435d64"
+            secondaryColor="#34484b"
+            avatarStyle="human"
+            isWalking={false}
+            outfit="work"
+            orchardPickRef={orchardPickRef}
+          />
+        </group>
+      ) : null}
       <group ref={playerGroupRef} position={[playerPosition.x, playerPosition.y, playerPosition.z]}>
         <ActorFigure
           primaryColor={avatarConfig.primaryColor}
@@ -2399,6 +2863,10 @@ export function SceneRenderer({
           avatarStyle={character.avatarStyle}
           outfit={avatarConfig.outfit}
           jumpAmountRef={jumpHeightRef}
+          orchardPickRef={
+            activityRuntime?.orchardMode === "johan-help" ? undefined : orchardPickRef
+          }
+          orchardThanksRef={orchardThanksRef}
           hairStyle={
             character.id === "hamna"
               ? "hamnaLong"
@@ -2410,9 +2878,6 @@ export function SceneRenderer({
           foreheadStar={character.id === "hamna"}
           scale={avatarConfig.scale}
         />
-        <WorldHtmlLabel position={[0, 2.6, 0]} className="world-chip world-chip-strong">
-          {character.name}
-        </WorldHtmlLabel>
       </group>
     </>
   );

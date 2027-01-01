@@ -295,3 +295,35 @@ it("preserves Jennie's manual spa outfit on reload and rejects it for other avat
   expect(createInitialState({ ...data, selectedCharacterId: "stella" }).wardrobeMode).toBe("auto");
   expect(gameReducer(changed, { type: "setWardrobeMode", mode: "auto" })).toEqual(original);
 });
+
+it("saves and restores exactly one optional named pet without altering the adventure", async () => {
+  const { gameReducer } = await import("../application/progression");
+  const { decodeSaveData } = await import("./storage");
+  const state = gameReducer(defaultGameState, {
+    type: "startGame",
+    characterId: "jennie",
+    gameIdentity: createGameIdentity(),
+  });
+  expect(state.petCompanion).toBeUndefined();
+  const dog = gameReducer(state, {
+    type: "setPetCompanion",
+    pet: { species: "dog", name: "  Lord Timmy  " },
+  });
+  expect(dog).toEqual({ ...state, petCompanion: { species: "dog", name: "Lord Timmy" } });
+  const data = toSaveData(dog),
+    restored = decodeSaveData(data);
+  expect(restored?.petCompanion).toEqual(dog.petCompanion);
+  expect(createInitialState(restored).petCompanion).toEqual(dog.petCompanion);
+  const cat = gameReducer(dog, { type: "setPetCompanion", pet: { species: "cat", name: "Maja" } });
+  expect(createInitialState(decodeSaveData(toSaveData(cat))).petCompanion).toEqual(
+    cat.petCompanion,
+  );
+  expect(gameReducer(cat, { type: "setPetCompanion" })).toEqual(state);
+  expect(gameReducer(cat, { type: "setPetCompanion", pet: { species: "dog", name: "  " } })).toBe(
+    cat,
+  );
+  expect(
+    decodeSaveData({ ...data, petCompanion: { species: "dragon", name: "Smaug" } })?.petCompanion,
+  ).toBeUndefined();
+  expect(decodeSaveData(toSaveData(state))?.petCompanion).toBeUndefined();
+});

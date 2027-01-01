@@ -555,42 +555,161 @@ function cap(head: T.Group, m: AvatarPalette, type: HatStyle, style: AvatarStyle
     m.accent,
   );
 }
-/** Johan's practical canvas baseball cap, worn only with the outdoor outfit. */
+/** A fitted six-panel baseball cap with a genuinely projecting, curved bill.
+ * The dome follows the skull while the bill is a separate thin curved solid. */
 function workBaseballCap(head: T.Group) {
-  const canvas = surfaceMaterial("workCapCanvas", "#405c68", "canvas", 0.91, 0.009);
-  const visor = surfaceMaterial("workCapVisor", "#344e59", "canvas", 0.91, 0.007);
+  const canvas = surfaceMaterial("workCapCanvas", "#ffffff", "canvas", 0.91, 0.009);
+  canvas.vertexColors = true;
+  const visor = surfaceMaterial("workCapVisor", "#ffffff", "canvas", 0.91, 0.007);
+  visor.vertexColors = true;
+  // Retain distinct physical cloth colors in two batched draw calls.
+  const tint = (geometry: T.BufferGeometry, color: string) => {
+    const rgb = new T.Color(color),
+      values: number[] = [];
+    for (let i = 0; i < geometry.getAttribute("position").count; i++)
+      values.push(rgb.r, rgb.g, rgb.b);
+    geometry.setAttribute("color", new T.Float32BufferAttribute(values, 3));
+    return geometry;
+  };
+  function crownPoint(a: number, t: number, lift = 0): Vec3 {
+    const p = (t * Math.PI) / 2,
+      radial = Math.sin(p),
+      front = Math.max(0, Math.sin(a));
+    const base = 0.105 + 0.016 * front;
+    return [
+      Math.cos(a) * (0.323 + lift) * radial,
+      base + (0.407 + lift - base) * Math.cos(p),
+      -0.027 + Math.sin(a) * (0.291 + lift) * radial,
+    ];
+  }
+  const cols = 24,
+    rows = 8,
+    positions: number[] = [],
+    uv: number[] = [],
+    indices: number[] = [];
+  for (let j = 0; j <= rows; j++)
+    for (let i = 0; i <= cols; i++) {
+      positions.push(...crownPoint((i / cols) * Math.PI * 2, j / rows));
+      uv.push(i / cols, j / rows);
+      if (j > 0 && i > 0) {
+        const d = j * (cols + 1) + i,
+          c = d - 1,
+          b = d - cols - 1,
+          a = b - 1;
+        indices.push(a, b, c, b, d, c);
+      }
+    }
+  const dome = new T.BufferGeometry();
+  dome.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
+  dome.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+  dome.setIndex(indices);
+  dome.computeVertexNormals();
+  part(head, "work_cap_crown", tint(dome, "#405c68"), canvas);
+  for (let k = 0; k < 6; k++) {
+    const a = (k * Math.PI) / 3 + Math.PI / 6;
+    const points = Array.from({ length: 6 }, (_, i) => crownPoint(a, 0.12 + i * 0.176, 0.003));
+    part(
+      head,
+      "work_cap_panel_seam",
+      tint(
+        taperedCurve(
+          points,
+          points.map(() => ({ width: 0.003, depth: 0.002 })),
+          6,
+          4,
+        ),
+        "#526c76",
+      ),
+      canvas,
+    );
+  }
+  // The actual bill is over 0.30m forward of the fitted crown. Its curved
+  // leading edge and lowered sides are visible in a three-quarter view.
+  const across = 14,
+    along = 4;
+  function billPoint(u: number, v: number, bottom: boolean): Vec3 {
+    const x = u * (0.255 + 0.006 * v);
+    const z =
+      (1 - v) * (0.202 + 0.076 * (1 - u * u)) +
+      v * (0.3 + 0.32 * Math.sqrt(Math.max(0, 1 - u * u)));
+    const y = 0.149 - 0.018 * v - 0.035 * u * u - (bottom ? 0.014 : 0);
+    return [x, y, z];
+  }
+  for (const bottom of [false, true]) {
+    const p: number[] = [],
+      tex: number[] = [],
+      idx: number[] = [];
+    for (let j = 0; j <= along; j++)
+      for (let i = 0; i <= across; i++) {
+        p.push(...billPoint((i / across) * 2 - 1, j / along, bottom));
+        tex.push(i / across, j / along);
+        if (j > 0 && i > 0) {
+          const d = j * (across + 1) + i,
+            c = d - 1,
+            b = d - across - 1,
+            a = b - 1;
+          if (bottom) idx.push(a, b, c, b, d, c);
+          else idx.push(a, c, b, b, c, d);
+        }
+      }
+    const g = new T.BufferGeometry();
+    g.setAttribute("position", new T.Float32BufferAttribute(p, 3));
+    g.setAttribute("uv", new T.Float32BufferAttribute(tex, 2));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    part(
+      head,
+      bottom ? "work_cap_bill_underside" : "work_cap_bill_top",
+      tint(g, bottom ? "#253a43" : "#344e59"),
+      visor,
+    );
+  }
+  // Close the visible side edge between top and underside so the bill is a
+  // solid stitched visor rather than two floating surfaces.
+  for (const sign of [-1, 1]) {
+    const p: number[] = [],
+      tex: number[] = [],
+      idx: number[] = [];
+    for (let i = 0; i <= along; i++) {
+      for (const bottom of [false, true]) {
+        p.push(...billPoint(sign, i / along, bottom));
+        tex.push(i / along, bottom ? 1 : 0);
+      }
+      if (i > 0) {
+        const k = i * 2;
+        if (sign === 1) idx.push(k - 2, k, k - 1, k - 1, k, k + 1);
+        else idx.push(k - 2, k - 1, k, k - 1, k + 1, k);
+      }
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute("position", new T.Float32BufferAttribute(p, 3));
+    g.setAttribute("uv", new T.Float32BufferAttribute(tex, 2));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    part(head, "work_cap_bill_side", tint(g, "#253a43"), visor);
+  }
+  const rimPoints = Array.from({ length: 15 }, (_, i) => billPoint(i / 7 - 1, 1, false));
   part(
     head,
-    "work_cap_crown",
-    ellipticLoft(
-      [
-        [0.135, 0.34, 0.3, -0.021],
-        [0.19, 0.349, 0.317, -0.035],
-        [0.265, 0.326, 0.299, -0.036],
-        [0.32, 0.264, 0.235, -0.04],
-        [0.366, 0.171, 0.158, -0.042],
-        [0.389, 0.03, 0.032, -0.042],
-      ],
-      16,
+    "work_cap_bill_edge",
+    tint(
+      taperedCurve(
+        rimPoints,
+        rimPoints.map(() => ({ width: 0.006, depth: 0.005 })),
+        14,
+        4,
+      ),
+      "#253a43",
     ),
-    canvas,
-  );
-  part(
-    head,
-    "work_cap_curved_visor",
-    sphere(14, 6),
     visor,
-    [0, 0.13, 0.327],
-    [0.255, 0.037, 0.213],
-    [-0.045, 0, 0],
   );
   part(
     head,
     "work_cap_top_button",
-    sphere(8, 4),
+    tint(sphere(8, 4).clone(), "#405c68"),
     canvas,
-    [0, 0.393, -0.042],
-    [0.027, 0.014, 0.027],
+    [0, 0.411, -0.027],
+    [0.021, 0.012, 0.021],
   );
 }
 export function humanFace(head: T.Group, m: AvatarPalette, style: AvatarStyle) {

@@ -1,3 +1,11 @@
+import {
+  decodeFarmShop,
+  emptyFarmShop,
+  farmShopBalance,
+  farmShopEggsAvailable,
+  type FarmShopProgress,
+  type FarmShopSource,
+} from "./farmShop";
 import { gardenCropIds, type GardenCrop, type GardenSession } from "./garden";
 export const kitchenId = "preserve-kitchen" as const;
 export const cellarId = "root-cellar" as const;
@@ -15,6 +23,7 @@ export const recipes = [
 ] as const satisfies readonly { id: string; crop: GardenCrop }[];
 export type RecipeId = (typeof recipes)[number]["id"];
 export type PantryItem = GardenCrop | RecipeId;
+export type FarmShopItem = PantryItem | "egg";
 /** Cumulative harvest remains intact for garden milestones; allocated baskets
  * are counted separately so a recipe or cellar deposit cannot create stock. */
 export interface PantryProgress {
@@ -22,6 +31,7 @@ export interface PantryProgress {
   readonly storedProduce: readonly number[];
   readonly produced: readonly number[];
   readonly storedPreserves: readonly number[];
+  readonly shop?: FarmShopProgress;
 }
 export interface PantrySession {
   readonly id: PantryId;
@@ -42,11 +52,22 @@ export function produceAvailable(
   const i = gardenCropIds.indexOf(crop);
   return i < 0
     ? 0
-    : Math.max(0, (garden?.harvest[i] ?? 0) - pantry.consumed[i]! - pantry.storedProduce[i]!);
+    : Math.max(
+        0,
+        (garden?.harvest[i] ?? 0) -
+          pantry.consumed[i]! -
+          pantry.storedProduce[i]! -
+          (pantry.shop?.soldProduce[i] ?? 0),
+      );
 }
 export function preserveAvailable(pantry: PantryProgress, recipe: RecipeId) {
   const i = recipes.findIndex((r) => r.id === recipe);
-  return i < 0 ? 0 : pantry.produced[i]! - pantry.storedPreserves[i]!;
+  return i < 0
+    ? 0
+    : Math.max(
+        0,
+        pantry.produced[i]! - pantry.storedPreserves[i]! - (pantry.shop?.soldPreserves[i] ?? 0),
+      );
 }
 const count = (value: readonly number[], index: number, delta: number) =>
   value.map((n, i) => (i === index ? n + delta : n));
@@ -91,6 +112,46 @@ export function moveCellar(
     return pantry;
   return { ...pantry, storedPreserves: count(pantry.storedPreserves, r, deposit ? 1 : -1) };
 }
+/** One explicitly confirmed sale consumes one real unit. The raw harvest
+ * and original production totals remain historical, while the sale ledger
+ * makes the unit unavailable to recipes/store/re-sale. */
+export function sellFarmStock(
+  pantry: PantryProgress,
+  garden: GardenSession | undefined,
+  item: FarmShopItem,
+  source: FarmShopSource,
+  eggTotal = 0,
+): PantryProgress {
+  if (source !== "available" && source !== "cellar") return pantry;
+  const shop = pantry.shop ?? emptyFarmShop(gardenCropIds.length, recipes.length);
+  let result: PantryProgress;
+  if (item === "egg") {
+    if (source !== "available" || farmShopEggsAvailable(shop, eggTotal) < 1) return pantry;
+    result = { ...pantry, shop: { ...shop, soldEggs: shop.soldEggs + 1 } };
+  } else {
+    const crop = gardenCropIds.findIndex((c) => c === item);
+    const recipe = recipes.findIndex((r) => r.id === item);
+    if (crop >= 0) {
+      if (source !== "available" || produceAvailable(pantry, garden, gardenCropIds[crop]!) < 1)
+        return pantry;
+      result = { ...pantry, shop: { ...shop, soldProduce: count(shop.soldProduce, crop, 1) } };
+    } else if (recipe >= 0) {
+      if (
+        source === "cellar"
+          ? pantry.storedPreserves[recipe]! < 1
+          : preserveAvailable(pantry, recipes[recipe]!.id) < 1
+      )
+        return pantry;
+      result = {
+        ...pantry,
+        storedPreserves:
+          source === "cellar" ? count(pantry.storedPreserves, recipe, -1) : pantry.storedPreserves,
+        shop: { ...shop, soldPreserves: count(shop.soldPreserves, recipe, 1) },
+      };
+    } else return pantry;
+  }
+  return Number.isSafeInteger(farmShopBalance(result.shop)) ? result : pantry;
+}
 const validCounts = (value: unknown, length: number): value is number[] =>
   Array.isArray(value) &&
   value.length === length &&
@@ -98,9 +159,21 @@ const validCounts = (value: unknown, length: number): value is number[] =>
 export function decodePantry(
   value: unknown,
   garden: GardenSession | undefined,
+  eggTotal = 0,
 ): PantryProgress | null {
   if (!value || typeof value !== "object") return null;
-  const { consumed, storedProduce, produced, storedPreserves } = value as Partial<PantryProgress>;
+  const {
+    consumed,
+    storedProduce,
+    produced,
+    storedPreserves,
+    shop: rawShop,
+  } = value as Partial<PantryProgress>;
+  const shop =
+    rawShop === undefined
+      ? undefined
+      : decodeFarmShop(rawShop, gardenCropIds.length, recipes.length, eggTotal);
+  if (rawShop !== undefined && !shop) return null;
   if (
     !validCounts(consumed, gardenCropIds.length) ||
     !validCounts(storedProduce, gardenCropIds.length) ||
@@ -115,9 +188,9 @@ export function decodePantry(
       (crop, i) =>
         consumed[i] === produced[recipes.findIndex((r) => r.crop === crop)] &&
         consumed[i]! <= (garden?.harvest[i] ?? 0) &&
-        storedProduce[i]! <= (garden?.harvest[i] ?? 0) - consumed[i]!,
+        storedProduce[i]! + (shop?.soldProduce[i] ?? 0) <= (garden?.harvest[i] ?? 0) - consumed[i]!,
     ) ||
-    !produced.every((n, i) => storedPreserves[i]! <= n)
+    !produced.every((n, i) => storedPreserves[i]! + (shop?.soldPreserves[i] ?? 0) <= n)
   )
     return null;
   return {
@@ -125,5 +198,6 @@ export function decodePantry(
     storedProduce: [...storedProduce],
     produced: [...produced],
     storedPreserves: [...storedPreserves],
+    ...(shop ? { shop } : {}),
   };
 }

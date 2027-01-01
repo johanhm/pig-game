@@ -1,4 +1,6 @@
 import { kitchenPreservingTools } from "./preservesGeometry";
+import { homePhone } from "./homePhoneGeometry";
+import { homeFurniture } from "./homeFurniture";
 import { ToyBuilder } from "./toyGeometry";
 import { farmhouseObstacles } from "../../../domain/world/farmhouse";
 
@@ -14,24 +16,21 @@ export function farmhouseGeometry() {
     pale = "#e8d5b9",
     sage = "#799681";
   const H = Math.PI / 2;
-  b.box([3, 0.055, 3], pine, [0, 0.026, 0]);
-  for (let i = 0; i < 10; i++) b.box([0.012, 0.006, 2.94], oak, [-1.35 + i * 0.3, 0.057, 0]);
+  b.box([4.3, 0.055, 3], pine, [0.3, 0.026, 0]);
+  for (let i = 0; i < 14; i++) b.box([0.012, 0.006, 2.86], oak, [-1.68 + i * 0.3, 0.057, 0]);
   farmhouseObstacles.slice(0, 5).forEach((o) => {
-    b.box([o.width, o.height, o.depth], red, [o.x, o.height / 2, o.z]);
+    b.box([o.width, o.height - 0.12, o.depth], red, [o.x, (o.height - 0.12) / 2, o.z]);
     b.box([o.width * 0.98, 0.12, o.depth + 0.025], cream, [o.x, o.height - 0.06, o.z]);
   });
   // White frame and lintel; entrance 1.27m open at floor.
-  for (const x of [-0.64, 0.64]) b.box([0.095, 2.35, 0.17], cream, [x, 1.175, 1.42]);
+  for (const x of [-0.64, 0.64]) b.box([0.095, 2.285, 0.17], cream, [x, 1.1425, 1.42]);
   b.box([1.38, 0.13, 0.17], cream, [0, 2.35, 1.42]);
   b.box([0.93, 0.035, 0.28], oak, [0, 0.064, 1.36]);
   // Back wall window with divided blue panes, flower box and trim.
   b.box([0.99, 0.86, 0.06], cream, [0, 1.72, -1.34]);
   b.box([0.82, 0.69, 0.067], "#84b5c3", [0, 1.72, -1.3]);
-  b.box([0.055, 0.74, 0.07], cream, [0, 1.72, -1.25]).box(
-    [0.87, 0.055, 0.07],
-    cream,
-    [0, 1.72, -1.25],
-  );
+  b.box([0.055, 0.74, 0.07], cream, [0, 1.72, -1.25]);
+  for (const sign of [-1, 1]) b.box([0.4075, 0.055, 0.07], cream, [sign * 0.23125, 1.72, -1.25]);
   b.box([1.07, 0.095, 0.15], oak, [0, 1.25, -1.23]);
   // Back kitchen run: green cabinets drawers, counter, sink and stove.
   b.box([2.52, 0.79, 0.52], sage, [0, 0.42, -1.05]);
@@ -57,16 +56,13 @@ export function farmhouseGeometry() {
   b.box([0.12, 0.37, 1.05], pine, [-1.24, 0.59, 0.47]);
   b.box([0.26, 0.28, 0.36], cream, [-1.12, 0.67, 0.24], [0, 0, 0.2]);
   b.box([0.26, 0.28, 0.36], "#b9625b", [-1.12, 0.67, 0.72], [0, 0, -0.15]);
-  b.box([0.39, 0.07, 0.47], oak, [1.08, 0.6, 0.6]);
-  for (const x of [0.94, 1.22])
-    for (const z of [0.43, 0.77]) b.box([0.06, 0.57, 0.06], oak, [x, 0.3, z]);
-  b.cylinder(0.075, 0.06, 0.12, "#c45849", [1.08, 0.69, 0.57]);
-  b.ring(0.049, 0.016, "#c45849", [1.16, 0.71, 0.57]);
+  homeFurniture(b);
+  homePhone(b);
   // Woven runner and stitched edge, flat enough for terrain-based walking.
   b.box([0.87, 0.016, 1.03], "#a25647", [0, 0.062, 0.61]);
   for (const z of [0.17, 0.37, 0.57, 0.77, 0.97]) b.box([0.81, 0.008, 0.024], pale, [0, 0.075, z]);
   // Timber beams and a rear roof accent, not above the player's route.
-  b.box([3.05, 0.11, 0.14], oak, [0, 2.48, -1.36]);
-  b.box([3.05, 0.12, 0.44], "#513c36", [0, 2.55, -1.29], [0.2, 0, 0]);
+  b.box([4.3, 0.11, 0.14], oak, [0.3, 2.48, -1.36]);
+  b.box([4.3, 0.12, 0.44], "#513c36", [0.3, 2.55, -1.29], [0.2, 0, 0]);
   return b.finish();
 }

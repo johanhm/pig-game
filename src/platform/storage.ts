@@ -1,3 +1,4 @@
+import { normalizePetCompanion } from "../domain/petCompanion";
 import { canChangeOutfit, normalizeWardrobeMode } from "../domain/wardrobe";
 import type { DetectiveStageId } from "../domain/detectiveState";
 import type { GameState, PlayerCharacterId, SaveData, SceneId, Vector3Like } from "../domain/model";
@@ -117,6 +118,9 @@ export function toSaveData(state: GameState): SaveData {
     detective: state.detective,
     pendingStoryStageId: state.pendingStoryStageId,
     selectedCharacterId: state.selectedCharacterId,
+    ...(normalizePetCompanion(state.petCompanion)
+      ? { petCompanion: normalizePetCompanion(state.petCompanion) }
+      : {}),
     wardrobeMode: canChangeOutfit(state.selectedCharacterId)
       ? normalizeWardrobeMode(state.wardrobeMode, state.selectedCharacterId)
       : "auto",
@@ -198,6 +202,9 @@ export function decodeSaveData(value: unknown): SaveData | null {
       selectedCharacterId: isPlayerCharacterId(parsed.selectedCharacterId)
         ? parsed.selectedCharacterId
         : null,
+      ...(normalizePetCompanion(parsed.petCompanion)
+        ? { petCompanion: normalizePetCompanion(parsed.petCompanion) }
+        : {}),
       wardrobeMode: canChangeOutfit(parsed.selectedCharacterId)
         ? normalizeWardrobeMode(parsed.wardrobeMode, parsed.selectedCharacterId)
         : "auto",

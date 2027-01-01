@@ -1,10 +1,16 @@
+import type { OrchardPickMode } from "./orchardPicking";
+import type { MushroomProgress } from "./mushrooms";
+import { orchardAppleId } from "./orchard";
+import type { AnimalCareProgress } from "./animalCare";
 import type { PantryProgress } from "./pantry";
 import type { Vector3Like, WorldBounds, WorldVehiclePose } from "../model";
 import type { PlaygroundDefinition, PlaygroundInput, PlaygroundState } from "../playground/types";
 import type { GardenSession } from "./garden";
 import type { ActivityId } from "./index";
 export const giantPlaygroundId = "giant-collection-ball" as const;
-export type WorldActivityId = ActivityId | typeof giantPlaygroundId;
+export const workshopId = "woodshop" as const;
+export type WorldActivityId =
+  ActivityId | typeof giantPlaygroundId | typeof workshopId | typeof orchardAppleId;
 export interface WorldActivityTarget {
   readonly id: WorldActivityId;
   readonly label: string;
@@ -42,7 +48,12 @@ export interface ActivityRuntimeView {
   readonly world: ActivityWorldView;
   readonly garden?: GardenSession;
   readonly pantry?: PantryProgress;
+  readonly care?: AnimalCareProgress;
+  readonly mushrooms?: MushroomProgress;
+  readonly sharedTreePlanted?: boolean;
   readonly activeId: WorldActivityId | null;
+  readonly orchardMode?: OrchardPickMode;
+  readonly orchardCanHelp?: boolean;
   readonly discoveryEnabled: boolean;
   readonly resetVersion: number;
   readonly touchInput: PlaygroundInput;
@@ -50,10 +61,16 @@ export interface ActivityRuntimeView {
 /** Shared explicit UI/runtime callbacks: no story action or hidden teleport. */
 export interface ActivityRuntimeCallbacks {
   readonly isInputOwner: (id: WorldActivityId) => boolean;
-  readonly onStart: (id: WorldActivityId, position: Vector3Like, occupied: boolean) => boolean;
+  readonly onStart: (
+    id: WorldActivityId,
+    position: Vector3Like,
+    occupied: boolean,
+    asksJohan?: boolean,
+  ) => boolean;
   readonly onExit: () => void;
   readonly onReset: () => void;
   readonly onHud: (hud: PlaygroundHud) => void;
+  readonly onOrchardComplete?: (run: number) => void;
 }
 export type ActivityRuntimeProps = ActivityRuntimeView & ActivityRuntimeCallbacks;
 const distance = (a: Vector3Like, b: Vector3Like) => Math.hypot(a.x - b.x, a.z - b.z);

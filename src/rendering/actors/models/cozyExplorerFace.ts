@@ -327,8 +327,8 @@ function hairSculpt(
   const long = !!style.wavyHair,
     braided = long && (style.outfit ?? "work") === "work",
     capped = !long && style.workCap && (style.outfit ?? "work") === "work",
-    cols = braided ? 44 : 48,
-    rows = braided ? 12 : 18;
+    cols = braided ? 44 : capped ? 32 : 48,
+    rows = braided ? 12 : capped ? 10 : 18;
   if (!long && !capped) {
     cozyShortHair(head, m, surfaceZ);
     return;
@@ -403,7 +403,11 @@ function hairSculpt(
       // Tuck Johan's crown hair under the cloth cap, not through its sides.
       // Below the hat line the natural hair remains visible.
       const tuck = capped ? 0.2 * T.MathUtils.smoothstep(y, 0.073, 0.145) : 0;
-      positions.push(x * (1 - tuck), y, -0.035 + (z + 0.035) * (1 - tuck));
+      const tuckedX = x * (1 - tuck);
+      let tuckedZ = -0.035 + (z + 0.035) * (1 - tuck);
+      if (capped && front > 0.02 && t > 0.35 && y < 0.135)
+        tuckedZ = Math.max(tuckedZ, surfaceZ(tuckedX, y, tuckedZ - 0.022) + 0.022);
+      positions.push(tuckedX, y, tuckedZ);
       uv.push(i / cols, t);
       const strength = long
         ? 0.04 + 0.25 * (0.5 + 0.5 * Math.sin(a * 9 - t * 2)) ** 3

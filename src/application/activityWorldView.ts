@@ -1,5 +1,9 @@
+import { mushroomId } from "../domain/activities/mushrooms";
+import { farmShopTarget } from "../content/activities/shopLocation";
 import type { Season } from "../domain/season";
 import { preserveTargets } from "../content/activities/preserveLocations";
+import { orchardTarget } from "../content/activities/orchardLocation";
+import { workshopTarget } from "../content/activities/workshopLocation";
 import { gardenTarget } from "../content/activities/gardenLocation";
 import type {
   WorldLevelConfig,
@@ -66,7 +70,10 @@ export function composeActivityWorld(
   // before procedural generation. An unrelated overlapping authored reserve
   // disables only the optional activity; it must never interrupt the story.
   const garden = season ? gardenTarget(layout.targets, season) : null;
-  const baseTargets = [...layout.targets, ...(garden ? [garden] : [])].filter(
+  const baseTargets = [
+    ...layout.targets.filter((target) => target.id !== mushroomId || season === "autumn"),
+    ...(garden ? [garden] : []),
+  ].filter(
     (target) =>
       !target.reserved ||
       (!worldView.reservedBounds.some((b) => boundsOverlap(b, target.reserved!)) &&
@@ -74,7 +81,32 @@ export function composeActivityWorld(
           (b) => !same(b, target.reserved!) && boundsOverlap(b, target.reserved!),
         )),
   );
-  const targets = [...baseTargets, ...preserveTargets(baseTargets)];
+  const shop = farmShopTarget(baseTargets);
+  const requestedWorkshop = workshopTarget(baseTargets);
+  const workshop =
+    requestedWorkshop?.reserved &&
+    !worldView.reservedBounds.some((b) => boundsOverlap(b, requestedWorkshop.reserved!)) &&
+    !worldView.placementReservedBounds.some(
+      (b) => !same(b, requestedWorkshop.reserved!) && boundsOverlap(b, requestedWorkshop.reserved!),
+    )
+      ? requestedWorkshop
+      : null;
+  const requestedOrchard = season ? orchardTarget(baseTargets) : null;
+  const orchard =
+    requestedOrchard?.reserved &&
+    !worldView.reservedBounds.some((b) => boundsOverlap(b, requestedOrchard.reserved!)) &&
+    !worldView.placementReservedBounds.some(
+      (b) => !same(b, requestedOrchard.reserved!) && boundsOverlap(b, requestedOrchard.reserved!),
+    )
+      ? requestedOrchard
+      : null;
+  const targets = [
+    ...baseTargets,
+    ...preserveTargets(baseTargets),
+    ...(shop ? [shop] : []),
+    ...(workshop ? [workshop] : []),
+    ...(orchard ? [orchard] : []),
+  ];
   const additions = [
     ...layout.walkway.filter(
       (node) =>
@@ -105,6 +137,8 @@ export function composeActivityWorld(
     // The road-side walking node follows an existing vehicle road; do not paint another road over it.
     if (
       a.id !== "activity-nav.preserve-kitchen" &&
+      a.id !== "activity-nav.animal-care" &&
+      a.id !== `activity-nav.${mushroomId}` &&
       (a.id !== "activity-path.playground-road" || worldView.plannedTerrain)
     )
       paths.push(path);

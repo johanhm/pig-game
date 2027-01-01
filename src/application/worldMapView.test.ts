@@ -42,6 +42,7 @@ describe("real generated V4 world map read model", () => {
       "map.site.hub",
       "map.site.solglantan",
       "map.site.apple-pasture",
+      "map.site.apple-orchard",
       "map.site.apple-farm",
     ]);
     const home = empty.markers.find((m) => m.id === "map.site.apple-farm")!;
