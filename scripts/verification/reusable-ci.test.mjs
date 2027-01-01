@@ -160,7 +160,8 @@ test("workflow limits reuse to master, gates all skipped/fresh paths and downloa
     .join("\n");
   const reuse = active.split("\n  reuse:\n")[1].split("\n  verify:\n")[0],
     gate = active.split("\n  gate:\n")[1].split("\n  deploy:\n")[0],
-    deploy = active.split("\n  deploy:\n")[1].split("\n  smoke:\n")[0];
+    deploy = active.split("\n  deploy:\n")[1].split("\n  smoke:\n")[0],
+    smoke = active.split("\n  smoke:\n")[1];
   assert.match(
     reuse,
     /if: github\.ref == 'refs\/heads\/master' && github\.event_name != 'pull_request'/,
@@ -177,6 +178,16 @@ test("workflow limits reuse to master, gates all skipped/fresh paths and downloa
     /test "\$VERIFY" = success && test "\$BUILD" = success && test "\$BROWSER" = success/,
   );
   assert.match(deploy, /needs: \[reuse, gate\]/);
+  // A deliberately skipped reuse matrix must not trigger the implicit
+  // success() check on downstream jobs; explicit results still fail closed.
+  assert.match(
+    deploy,
+    /if: always\(\) && !cancelled\(\) && needs\.reuse\.result == 'success' && needs\.gate\.result == 'success' && github\.ref == 'refs\/heads\/master' && github\.event_name != 'pull_request'/,
+  );
+  assert.match(
+    smoke,
+    /if: always\(\) && !cancelled\(\) && needs\.deploy\.result == 'success' && needs\.deploy\.outputs\.page_url != ''/,
+  );
   assert.match(deploy, /run-id: \$\{\{ needs\.reuse\.outputs\.run_id \}\}/);
   assert.match(deploy, /artifact-ids: \$\{\{ needs\.reuse\.outputs\.artifact_id \}\}/);
   assert.match(deploy, /cmp production\.sha256/);

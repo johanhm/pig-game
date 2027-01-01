@@ -256,7 +256,10 @@ jobs:
     needs: [reuse, gate]
     outputs:
       page_url: ${{ steps.deployment.outputs.page_url }}
-    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    # A validated reuse deliberately skips the quality matrix. GitHub's
+    # implicit success() can propagate those skips through the gate, so use
+    # the explicit successful gate/reuse results as the publication authority.
+    if: always() && !cancelled() && needs.reuse.result == 'success' && needs.gate.result == 'success' && github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
     permissions:
       contents: read
       actions: read
@@ -316,7 +319,9 @@ jobs:
         if: steps.freshness.outputs.current == 'true'
   smoke:
     needs: deploy
-    if: needs.deploy.outputs.page_url != ''
+    # Run after actual publication, including the reuse path; do not smoke a
+    # failed/cancelled deployment or an older revision skipped by freshness.
+    if: always() && !cancelled() && needs.deploy.result == 'success' && needs.deploy.outputs.page_url != ''
     permissions:
       contents: read
     runs-on: ubuntu-24.04

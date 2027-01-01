@@ -229,6 +229,10 @@ test("CI runs both production bases independently and gates deployment on all ve
   assert.ok(browser.indexOf('pig-game-before.sha256"') < browser.indexOf("playwright test"));
   assert.ok(browser.indexOf("playwright test") < browser.lastIndexOf("pig-game-after.sha256"));
   assert.match(deploy, /needs: \[reuse, gate\]/);
-  assert.doesNotMatch(deploy, /always\(\)|continue-on-error/);
+  assert.match(
+    deploy,
+    /if: always\(\) && !cancelled\(\) && needs\.reuse\.result == 'success' && needs\.gate\.result == 'success'/,
+  );
+  assert.doesNotMatch(deploy, /continue-on-error/);
   assert.doesNotMatch(browser, /continue-on-error/);
 });
