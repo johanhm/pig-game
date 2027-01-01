@@ -21,7 +21,10 @@ export interface GameTerrainPort {
   readonly onNeedChunks: (keys: readonly string[]) => void;
   readonly onRead: (reader: TerrainReader | null) => void;
   readonly onReady: (ready: boolean, revision: number, drawable: number) => void;
-  readonly onToolTarget: (ready: boolean) => void;
+  /** True while an authoritative mutation is pending; tool actions must not
+   * reuse a preview from before that mutation. */
+  readonly pending: boolean;
+  readonly onToolTarget: (ready: boolean, revision: number, tool: MiningTool | null) => void;
   readonly onToolNotice: (message: string) => void;
   readonly onDig: (
     origin: CoordinateTuple,

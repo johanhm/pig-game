@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { GameButton, GameIcon, GamePanel, type GameIconName } from "../art";
 import "./modeHud.css";
 export interface ToolHudAction {
@@ -10,20 +10,51 @@ export interface ToolHudAction {
   readonly keyHint?: string;
 }
 /** The App supplies supported tools and current selection. No speculative tools,
- * keyboard listeners or second selection state. Narrow view uses a bounded
- * disclosure of the remaining real actions, not a horizontally scrolling page. */
+ * or second selection state. Hotkeys call the same supplied action as clicks.
+ * Narrow view uses a bounded disclosure of the remaining real actions, not a horizontally scrolling page. */
 export function ToolHotbar({
   tools,
   className,
+  keyboardEnabled = true,
 }: {
   tools: readonly ToolHudAction[];
+  keyboardEnabled?: boolean;
   className?: string;
 }) {
   const [expanded, setExpanded] = useState(false);
   const id = useId();
+  useEffect(() => {
+    if (!keyboardEnabled) return;
+    function handleKey(event: KeyboardEvent) {
+      if (
+        event.defaultPrevented ||
+        event.repeat ||
+        event.isComposing ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        event.shiftKey ||
+        (event.target instanceof Element &&
+          event.target.closest(
+            "input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=textbox]",
+          ))
+      )
+        return;
+      const tool = tools.find((action) => action.keyHint === event.key);
+      if (!tool || tool.disabled) return;
+      event.preventDefault();
+      tool.onAction();
+      setExpanded(false);
+    }
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [tools, keyboardEnabled]);
   if (!tools.length) return null;
-  const active = tools.findIndex((tool) => tool.active);
-  const compact = new Set([0, 1, active >= 2 ? active : 2]);
+  const hasNumbered = tools.some((tool) => !!tool.keyHint);
+  const compact = new Set(
+    tools.flatMap((tool, index) => ((hasNumbered ? tool.keyHint : index < 3) ? [index] : [])),
+  );
+  const remaining = tools.length > compact.size;
   return (
     <div
       className={["mode-tool-hotbar", className].filter(Boolean).join(" ")}
@@ -39,7 +70,8 @@ export function ToolHotbar({
             disabled={tool.disabled}
             className={`game-tool-slot${compact.has(index) ? " game-tool-slot--compact" : ""}`}
             aria-label={tool.label}
-            title={tool.label}
+            title={tool.keyHint ? `${tool.keyHint} · ${tool.label}` : tool.label}
+            aria-keyshortcuts={tool.keyHint}
             onClick={() => {
               tool.onAction();
               setExpanded(false);
@@ -49,11 +81,12 @@ export function ToolHotbar({
             <span className="game-tool-slot__label">{tool.label}</span>
           </GameButton>
         ))}
-        {tools.length > 3 ? (
+        {remaining ? (
           <GameButton
             variant="icon"
             className="game-tool-more"
             aria-label="Fler verktyg"
+            active={tools.some((tool, index) => !compact.has(index) && !!tool.active)}
             icon="inventory.pouch"
             aria-expanded={expanded}
             aria-controls={id}
@@ -61,7 +94,7 @@ export function ToolHotbar({
           />
         ) : null}
       </div>
-      {expanded && tools.length > 3 ? (
+      {expanded && remaining ? (
         <GamePanel motif="mole" className="game-tool-expanded" id={id}>
           {tools.map((tool, index) =>
             compact.has(index) ? null : (

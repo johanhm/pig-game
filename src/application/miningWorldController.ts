@@ -44,9 +44,11 @@ import {
   TerrainMaterial,
   emptyJournal,
   type CellCoord,
+  type TerrainJournal,
+  type TerrainChunk,
 } from "../domain/terrain";
 import { avatarStandStatus, type TerrainReader } from "../domain/world/terrainCollision";
-import type { TerrainIdentity } from "../domain/world/terrainAuthority";
+import type { TerrainAuthority, TerrainIdentity } from "../domain/world/terrainAuthority";
 import type { WorldObjectDelta, WorldSnapshot } from "../domain/world/persistence";
 import type { WorldBounds } from "../domain/model";
 import type { MiningHandTargetAccess } from "../domain/world/miningRuntimePort";
@@ -118,10 +120,15 @@ export class MiningWorldController {
   private status: MiningControllerStatus = "parked";
   private scanner: ScannerField | null = null;
   private busy = false;
+  private recoveryVersion = 0;
   private recallFocus?: CoordinateTuple;
   private exitFeet?: CoordinateTuple;
   private moving: -1 | 0 | 1 = 0;
   private drilling = false;
+  // The mining tick is a bounded command, but the same terrain journal is
+  // queried many times between edits. Reuse its immutable generated chunks
+  // rather than generating thousands of cells on the UI thread every tick.
+  private readonly miningAuthority: TerrainAuthority;
   private readonly dockHeading: MiningPosition;
   private readonly recallCells: ReadonlySet<string>;
   private readonly recallIds: ReadonlySet<string>;
@@ -138,6 +145,29 @@ export class MiningWorldController {
     readonly facility: MiningFacility,
     private readonly obstacles: MiningWorldObstacles = {},
   ) {
+    const authority = session.authority;
+    let cachedJournal: TerrainJournal | undefined;
+    const chunks = new Map<string, TerrainChunk>();
+    this.miningAuthority = {
+      ...authority,
+      generateChunk(coord, journal) {
+        if (cachedJournal !== journal) {
+          chunks.clear();
+          cachedJournal = journal;
+        }
+        const id = chunkKey(coord);
+        const cached = chunks.get(id);
+        if (cached) {
+          chunks.delete(id);
+          chunks.set(id, cached);
+          return cached;
+        }
+        const generated = authority.generateChunk(coord, journal);
+        chunks.set(id, generated);
+        if (chunks.size > 24) chunks.delete(chunks.keys().next().value!);
+        return generated;
+      },
+    };
     const heading = normalizeDirection(facility.heading);
     if (!heading) throw new RangeError("Invalid generated drill dock heading.");
     this.dockHeading = heading;
@@ -204,7 +234,7 @@ export class MiningWorldController {
     );
     const world: MiningWorld = {
       spec: this.session.authority.identity,
-      authority: this.session.authority,
+      authority: this.miningAuthority,
       journal: subset.journal,
       resourceClaims: current.resourceClaims,
     };
@@ -368,6 +398,7 @@ export class MiningWorldController {
     if (!context) return this.stop("waiting-chunks");
     const result = stepDrill(context.world, this.access(context, "drill"), this.drill, input);
     if (result.status === "excavating") {
+      const recoveryVersion = this.recoveryVersion;
       this.busy = true;
       this.moving = 0;
       this.drilling = true;
@@ -381,6 +412,7 @@ export class MiningWorldController {
         if (committed.status !== "removed") return this.stop(committed.status);
         // Same position even on successful excavation: subsequent ticks must
         // supply the new revision from both visible meshes and collision.
+        if (recoveryVersion !== this.recoveryVersion) return this.status;
         this.drill = result.state;
         this.status = "excavating";
         return this.status;
@@ -394,14 +426,34 @@ export class MiningWorldController {
       result.status === "no-safe-exit"
     )
       return this.stop(result.status);
-    this.drill =
-      result.status === "recalled" ? { ...result.state, heading: this.dockHeading } : result.state;
+    const next = result.state;
+    // A supported idle tick still proves occupancy and ground, but the
+    // renderer needs no new pose or React commit for identical state.
+    if (result.status === "recalled") this.drill = { ...next, heading: this.dockHeading };
+    else if (
+      next.mode !== this.drill.mode ||
+      next.occupied !== this.drill.occupied ||
+      next.fallTicks !== this.drill.fallTicks ||
+      next.position.some((value, i) => value !== this.drill.position[i]) ||
+      next.heading.some((value, i) => value !== this.drill.heading[i])
+    )
+      this.drill = next;
     this.status = result.status;
     this.moving = result.status === "moved" ? input.throttle : 0;
     this.drilling = false;
     if (result.status === "moved" || result.status === "falling" || result.status === "recalled")
       this.scanner = null;
     return this.status;
+  }
+  /** Emergency player recovery parks the toy at its protected authored dock.
+   * A submitted terrain edit may finish, but cannot restore an occupied pose. */
+  recoverToDock() {
+    this.recoveryVersion++;
+    this.drill = createDrillState(this.facility.center, this.dockHeading);
+    this.recallFocus = undefined;
+    this.exitFeet = undefined;
+    this.scanner = null;
+    this.stop("parked");
   }
   requestRecall(): MiningControllerStatus {
     if (this.busy || this.session.view.pending) return this.stop("waiting-chunks");

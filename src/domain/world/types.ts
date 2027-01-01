@@ -176,7 +176,29 @@ export interface RailwayPoint {
   readonly ground: number;
   readonly supportY: number;
 }
+export interface RailwayStation {
+  readonly name: string;
+  readonly distance: number;
+  readonly position: Vector3Like;
+  readonly yaw: number;
+  readonly ground: number;
+}
+export interface RailwayLake {
+  readonly center: Vector3Like;
+  readonly cells: readonly { readonly x: number; readonly z: number; readonly ground: number }[];
+  readonly banks: readonly {
+    readonly x: number;
+    readonly z: number;
+    readonly dx: number;
+    readonly dz: number;
+    readonly ground: number;
+  }[];
+  readonly spruces: readonly { readonly position: Vector3Like; readonly scale: number }[];
+}
 export interface ScenicRailway {
+  readonly stations: readonly RailwayStation[];
+  readonly lake: RailwayLake;
+  readonly viaductSegments: readonly number[];
   readonly points: readonly RailwayPoint[];
   readonly center: Vector3Like;
   readonly bounds: WorldBounds;

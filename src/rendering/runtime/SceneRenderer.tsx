@@ -5,6 +5,7 @@ import {
   horizontalDistance,
   type WhistleTarget,
 } from "../../domain/world/whistle";
+import { miningDriveInput } from "../simulation/miningDriveInput";
 import {
   flatTerrainFootprintSupported,
   readyStandingSurface,
@@ -75,6 +76,8 @@ import { RoadTraffic, DrivenTrafficCar } from "./RoadTraffic";
 import { FarmVehicleLayer } from "./FarmVehicleLayer";
 import {
   attachWalkingCameraInput,
+  followCameraPosition,
+  type FollowAnchor,
   initialWalkingCameraOrbit,
   rotateWalkingCamera,
   rotateWalkingVector,
@@ -141,6 +144,7 @@ export function SceneRenderer({
   scene,
   worldView,
   terrain,
+  cameraPerspective = "third",
   miningPort,
   miningInputPaused,
   miningBoardId,
@@ -238,7 +242,7 @@ export function SceneRenderer({
   const terrainAimCache = useRef(new TerrainAimCache());
   const terrainGroundTarget = useRef<THREE.Vector3 | null>(null);
   const terrainRecall = useRef(false);
-  const cameraInitialized = useRef(false);
+  const cameraFollowAnchor = useRef<FollowAnchor | null>(null);
   const walkingOrbit = useRef(initialWalkingCameraOrbit);
   const lastWalkingRotation = useRef(0);
   const canvas = useThree((state) => state.gl.domElement);
@@ -369,6 +373,7 @@ export function SceneRenderer({
   const animalPositions = useRef<readonly AnimalRenderView[]>([]);
   const lastMiningYaw = useRef(0);
   const miningKeys = useRef({ up: false, down: false, left: false, right: false });
+  const miningKeyboard = useRef(new Set<string>());
   const previousMiningOccupied = useRef(miningOccupied);
   useLayoutEffect(() => {
     if (previousMiningOccupied.current && !miningOccupied) {
@@ -383,8 +388,10 @@ export function SceneRenderer({
     previousMiningOccupied.current = miningOccupied;
   }, [miningOccupied, playerPosition]);
   useLayoutEffect(() => {
-    if (miningPort?.mode !== "drill" || miningInputPaused)
+    if (miningPort?.mode !== "drill" || miningInputPaused) {
       miningKeys.current = { up: false, down: false, left: false, right: false };
+      miningKeyboard.current.clear();
+    }
   }, [miningPort?.mode, miningInputPaused]);
   const rocketOccupied = !!rocketFlight;
   const whistleRun = useRef<
@@ -634,6 +641,10 @@ export function SceneRenderer({
     // Keep walking/persistence paused over that gap (and on the way in).
     return (
       !!whistleRun.current ||
+      // App and the R3F canvas commit independently. When flight releases its
+      // live input lease, the canvas may still hold the old occupied pose;
+      // never let that stale frame persist the boarding position on exit.
+      rocketOccupied ||
       farmOccupied ||
       !!farmVehicle?.readSession().occupied ||
       (isWorldControlsPaused?.() ?? controlsPaused)
@@ -1237,7 +1248,7 @@ export function SceneRenderer({
                   : null;
         if (direction) {
           event.preventDefault();
-          miningKeys.current[direction] = true;
+          miningKeyboard.current.add(key);
           return;
         }
       }
@@ -1373,10 +1384,7 @@ export function SceneRenderer({
 
     function handleKeyUp(event: KeyboardEvent) {
       const key = event.key.toLowerCase();
-      if (key === "w" || key === "arrowup") miningKeys.current.up = false;
-      if (key === "s" || key === "arrowdown") miningKeys.current.down = false;
-      if (key === "a" || key === "arrowleft") miningKeys.current.left = false;
-      if (key === "d" || key === "arrowright") miningKeys.current.right = false;
+      miningKeyboard.current.delete(key);
 
       if (key === "arrowup" || key === "w") {
         inputHandlersRef.current.setDirectionalControl("up", false);
@@ -1403,6 +1411,7 @@ export function SceneRenderer({
 
     function clearHeldKeys() {
       miningKeys.current = { up: false, down: false, left: false, right: false };
+      miningKeyboard.current.clear();
       keyStateRef.current = {
         up: false,
         down: false,
@@ -1492,7 +1501,14 @@ export function SceneRenderer({
   }
 
   function handleTerrainPointer(event: ThreeEvent<MouseEvent>) {
-    if (!terrainController || !terrain || activeVehicleIdRef.current) return;
+    if (
+      !terrainController ||
+      !terrain ||
+      activeVehicleIdRef.current ||
+      event.nativeEvent.button !== 0 ||
+      event.delta > 6
+    )
+      return;
     if (miningPort?.mode === "build-aim" && event.face) {
       event.stopPropagation();
       const cell = terrainCellFromFace(event.point.toArray(), event.face.normal.toArray());
@@ -1510,6 +1526,10 @@ export function SceneRenderer({
     if (worldControlsPaused()) return;
     event.stopPropagation();
     if (terrain.tool && event.face) {
+      if (terrain.pending) {
+        terrain.onToolNotice("Vänta på att terrängen uppdateras…");
+        return;
+      }
       const target = terrainCellFromFace(event.point.toArray(), event.face.normal.toArray());
       if (
         target &&
@@ -1532,7 +1552,9 @@ export function SceneRenderer({
           terrainController.readyRevisions,
         );
       } else
-        terrain.onToolNotice("Välj en grävbar ruta i närheten: spade för jord, hacka för sten.");
+        terrain.onToolNotice(
+          "Vänsterklicka på jord med spaden eller sten med hackan. Gå närmare om du inte når.",
+        );
       return;
     }
     const target = event.point.toArray();
@@ -1717,21 +1739,20 @@ export function SceneRenderer({
                 terrainController.read([x * CHUNK_SIZE, y * CHUNK_SIZE, z * CHUNK_SIZE]);
       }
       if (miningPort) {
-        const keys = miningKeys.current;
-        const forward = Number(keys.up) - Number(keys.down),
-          turn = Number(keys.right) - Number(keys.left);
-        const heading = miningPort.drill.heading;
-        if (Math.hypot(heading[0], heading[2]) > 0.01)
-          lastMiningYaw.current = Math.atan2(heading[0], heading[2]);
-        const yaw = lastMiningYaw.current + turn * 0.35;
+        const keyboard = miningKeyboard.current;
+        const drive = miningDriveInput(
+          {
+            up: miningKeys.current.up || keyboard.has("w") || keyboard.has("arrowup"),
+            down: miningKeys.current.down || keyboard.has("s") || keyboard.has("arrowdown"),
+            left: miningKeys.current.left || keyboard.has("a") || keyboard.has("arrowleft"),
+            right: miningKeys.current.right || keyboard.has("d") || keyboard.has("arrowright"),
+          },
+          miningPort.drill.heading,
+          lastMiningYaw.current,
+        );
+        lastMiningYaw.current = drive.planarYaw;
         const input: DrillInput | null =
-          miningPort.mode === "drill" && !miningInputPaused
-            ? {
-                direction: [Math.sin(yaw), 0, Math.cos(yaw)],
-                throttle: forward > 0 ? 1 : forward < 0 ? -1 : turn ? 1 : 0,
-                dig: false,
-              }
-            : null;
+          miningPort.mode === "drill" && !miningInputPaused ? drive.input : null;
         const volumes: MiningObstacleVolume[] = [];
         const actorVolume = (
           entityId: string,
@@ -1882,22 +1903,32 @@ export function SceneRenderer({
     if (terrain && terrainController) {
       const feet = terrainAvatar.current.feet;
       const tool = terrain.tool;
+      const revision = terrain.subset?.journal.revision ?? -1;
       const target =
-        tool && !activeVehicleIdRef.current && !worldControlsPaused()
-          ? terrainAimCache.current.get(clock.elapsedTime, tool, () =>
-              aimedCell(
-                terrainController.read,
-                feet,
-                terrainHeading.current,
-                terrain.authority,
-                terrain.protectedCellIds,
-                tool,
-                miningPort?.handTargetAccess(terrainController.readyRevisions),
-              ),
+        tool &&
+        !terrain.pending &&
+        revision >= 0 &&
+        !activeVehicleIdRef.current &&
+        !worldControlsPaused()
+          ? terrainAimCache.current.get(
+              clock.elapsedTime,
+              tool,
+              () =>
+                aimedCell(
+                  terrainController.read,
+                  feet,
+                  terrainHeading.current,
+                  terrain.authority,
+                  terrain.protectedCellIds,
+                  tool,
+                  miningPort?.handTargetAccess(terrainController.readyRevisions),
+                ),
+              false,
+              revision,
             )
           : terrainAimCache.current.clear();
       terrainTarget.current = target;
-      terrain.onToolTarget(!!target);
+      terrain.onToolTarget(!!target, revision, tool);
       if (terrainAim.current) {
         terrainAim.current.visible = !!target;
         if (target)
@@ -1968,6 +1999,7 @@ export function SceneRenderer({
         onOnkiSoundCue("pig-reveal");
       }
 
+      cameraFollowAnchor.current = null;
       camera.position.lerp(cameraPosition, scene.camera.lerp);
       camera.lookAt(focusPoint);
       // Camera moves independently. Never teleport the player for a reveal.
@@ -2224,6 +2256,11 @@ export function SceneRenderer({
         interactionRequestedRef.current = false;
 
         if (terrain?.tool && terrainController && !activeVehicleIdRef.current) {
+          if (terrain.pending) {
+            terrainAimCache.current.clear();
+            terrain.onToolNotice("Vänta på att terrängen uppdateras…");
+            return;
+          }
           const feet = terrainAvatar.current.feet;
           const selected = terrainTarget.current;
           const access = miningPort?.handTargetAccess(terrainController.readyRevisions);
@@ -2483,7 +2520,19 @@ export function SceneRenderer({
         ? currentPositionRef.current.z
         : (orchardVisualPosition?.z ?? currentPositionRef.current.z)) + thanksOffset.z,
     );
+    const firstPersonWalking =
+      cameraPerspective === "first" &&
+      !rocketFlight &&
+      !activeVehicleIdRef.current &&
+      !farmOccupied &&
+      !miningOccupied &&
+      !tulipCuddleActive &&
+      !orchardVisualPosition &&
+      !magnifierEnabled &&
+      !activityFocusRef.current &&
+      scene.kind !== "reveal";
     playerGroupRef.current.visible =
+      !firstPersonWalking &&
       !rocketFlight &&
       !activeVehicleIdRef.current &&
       !farmOccupied &&
@@ -2503,18 +2552,22 @@ export function SceneRenderer({
     const activityCameraTarget = miningPort?.focusOverride
       ? new THREE.Vector3(...miningPort.focusOverride)
       : activityFocusRef.current;
+    const drillCameraTarget =
+      miningOccupied && miningPort ? new THREE.Vector3(...miningPort.drill.position) : null;
     const cameraTarget =
       scene.kind === "reveal" && scene.cutscene
         ? vec3(scene.cutscene.focusEnd)
         : activeVehicleState
           ? activeVehicleState.position
-          : farmOccupied
-            ? currentPositionRef.current
-            : orchardVisualPosition && orchardTarget
-              ? vec3(orchardTarget.position)
-              : activityCameraTarget
-                ? vec3(activityCameraTarget)
-                : (magnifierFocusPoint ?? currentPositionRef.current);
+          : drillCameraTarget
+            ? drillCameraTarget
+            : farmOccupied
+              ? currentPositionRef.current
+              : orchardVisualPosition && orchardTarget
+                ? vec3(orchardTarget.position)
+                : activityCameraTarget
+                  ? vec3(activityCameraTarget)
+                  : (magnifierFocusPoint ?? currentPositionRef.current);
     const safeCameraTarget = getSafeScenePosition(
       toVectorLike(cameraTarget),
       scene.bounds,
@@ -2542,42 +2595,122 @@ export function SceneRenderer({
           },
           (activeVehicleCameraYaw ?? activeVehicleState.rotationY) + Math.PI,
         )
-      : farmOccupied
-        ? applyYawToOffset({ x: 0, y: 6.1, z: 10.4 }, farmYawRef.current + Math.PI)
-        : orchardVisualPosition && orchardTarget
-          ? applyYawToOffset(
-              orchardPickRef.current?.mode === "low"
-                ? { x: -2.6, y: 3.3, z: 6 }
-                : { x: 1.9, y: 4.7, z: 7.6 },
-              orchardTarget.yaw ?? 0,
-            )
-          : vec3(
-              walkingCameraOffset(
-                (terrain && !magnifierEnabled ? 6.8 : scene.camera.height) * zoomFactor,
-                (terrain && !magnifierEnabled ? 12.5 : scene.camera.distance) * zoomFactor,
-                activityCameraTarget || magnifierFocusPoint
-                  ? initialWalkingCameraOrbit
-                  : walkingOrbit.current,
-              ),
-            );
+      : drillCameraTarget
+        ? applyYawToOffset({ x: 0, y: 5.2, z: 9.2 }, lastMiningYaw.current + Math.PI)
+        : farmOccupied
+          ? applyYawToOffset({ x: 0, y: 6.1, z: 10.4 }, farmYawRef.current + Math.PI)
+          : orchardVisualPosition && orchardTarget
+            ? applyYawToOffset(
+                orchardPickRef.current?.mode === "low"
+                  ? { x: -2.6, y: 3.3, z: 6 }
+                  : { x: 1.9, y: 4.7, z: 7.6 },
+                orchardTarget.yaw ?? 0,
+              )
+            : vec3(
+                walkingCameraOffset(
+                  (terrain && !magnifierEnabled ? 6.8 : scene.camera.height) * zoomFactor,
+                  (terrain && !magnifierEnabled ? 12.5 : scene.camera.distance) * zoomFactor,
+                  activityCameraTarget || magnifierFocusPoint
+                    ? initialWalkingCameraOrbit
+                    : walkingOrbit.current,
+                ),
+              );
     const followTargetOffset = scene.camera.targetOffset ?? {
       x: 0,
       y: 0.55,
       z: -Math.max(4.8, scene.camera.distance * 0.72),
     };
 
-    if (rocketFlight) {
-      const target = vec3(rocketFlight.position);
-      camera.position.lerp(
-        target.clone().add(new THREE.Vector3(12, 14, 14)),
-        Math.min(1, delta * 8),
+    const firstPersonRide =
+      cameraPerspective === "first" &&
+      (activeVehicleState || farmOccupied || drillCameraTarget || rocketFlight);
+    if (firstPersonWalking || firstPersonRide) {
+      // The first-person camera is at eye level (or just above the bonnet for
+      // solid, low-poly vehicle bodies). The player model never blocks it.
+      let anchorPosition = safeCameraTarget;
+      let eye = new THREE.Vector3(0, 1.65 + jumpHeightRef.current, 0);
+      let forward = vec3(
+        rotateWalkingVector(
+          {
+            x: 0,
+            y: -Math.sin(walkingOrbit.current.tilt),
+            z: -Math.cos(walkingOrbit.current.tilt),
+          },
+          walkingOrbit.current.yaw,
+        ),
       );
+      if (rocketFlight) {
+        anchorPosition = rocketFlight.position;
+        eye = applyYawToOffset({ x: 0, y: 4.8, z: 2.2 }, rocketFlight.orbitAngle);
+        forward = applyYawToOffset({ x: 0, y: -0.12, z: 1 }, rocketFlight.orbitAngle);
+      } else if (activeVehicleState) {
+        const config = activeVehicleIdRef.current
+          ? (vehicleById.get(activeVehicleIdRef.current) ?? trafficVehicleRef.current)
+          : null;
+        const height = config?.model === "scania-v8" ? 3.2 : 1.8;
+        eye = applyYawToOffset({ x: 0, y: height, z: 1.6 }, activeVehicleState.rotationY);
+        forward = applyYawToOffset({ x: 0, y: -0.08, z: 1 }, activeVehicleState.rotationY);
+      } else if (farmOccupied) {
+        eye = applyYawToOffset({ x: 0, y: 3.1, z: 1.35 }, farmYawRef.current);
+        forward = applyYawToOffset({ x: 0, y: -0.12, z: 1 }, farmYawRef.current);
+      } else if (drillCameraTarget && miningPort) {
+        eye.set(0, 0.1, 0);
+        forward.set(...miningPort.drill.heading).normalize();
+      } else {
+        const kind = character.avatarStyle;
+        eye.y = (kind === "hen" ? 1.4 : kind === "trex" ? 2 : 1.65) + jumpHeightRef.current;
+      }
+      camera.position.copy(vec3(anchorPosition).add(eye));
+      camera.lookAt(camera.position.clone().addScaledVector(forward, 10));
+      // Switching perspective must never drag the camera through the avatar's
+      // head or opaque vehicle geometry.
+      cameraFollowAnchor.current = null;
+      if (canvas.dataset.cameraPerspective !== "first") canvas.dataset.cameraPerspective = "first";
+    } else if (rocketFlight) {
+      if (canvas.dataset.cameraPerspective !== "third") canvas.dataset.cameraPerspective = "third";
+      const target = vec3(rocketFlight.position);
+      const anchor = { mode: "rocket", position: toVectorLike(target) };
+      camera.position.copy(
+        followCameraPosition(
+          camera.position,
+          cameraFollowAnchor.current,
+          anchor,
+          { x: 12, y: 14, z: 14 },
+          0.13,
+          delta,
+        ),
+      );
+      cameraFollowAnchor.current = anchor;
       camera.lookAt(target.clone().add(new THREE.Vector3(0, -5, 0)));
     } else if (scene.kind !== "reveal") {
-      if (terrain && !cameraInitialized.current) {
-        camera.position.copy(vec3(safeCameraTarget).add(cameraOffset));
-        cameraInitialized.current = true;
-      } else camera.position.lerp(vec3(safeCameraTarget).add(cameraOffset), scene.camera.lerp);
+      if (canvas.dataset.cameraPerspective !== "third") canvas.dataset.cameraPerspective = "third";
+      const anchor = {
+        mode: activeVehicleIdRef.current
+          ? `vehicle:${activeVehicleIdRef.current}`
+          : drillCameraTarget
+            ? "drill"
+            : farmOccupied
+              ? "farm"
+              : orchardVisualPosition && orchardTarget
+                ? "orchard"
+                : activityCameraTarget
+                  ? "activity"
+                  : magnifierFocusPoint
+                    ? "magnifier"
+                    : "walking",
+        position: safeCameraTarget,
+      };
+      camera.position.copy(
+        followCameraPosition(
+          camera.position,
+          cameraFollowAnchor.current,
+          anchor,
+          cameraOffset,
+          scene.camera.lerp,
+          delta,
+        ),
+      );
+      cameraFollowAnchor.current = anchor;
       if (activeVehicleState) {
         const lookAhead = vec3(safeCameraTarget).add(
           applyYawToOffset(
@@ -2590,6 +2723,12 @@ export function SceneRenderer({
           ),
         );
         camera.lookAt(lookAhead);
+      } else if (drillCameraTarget) {
+        camera.lookAt(
+          vec3(safeCameraTarget).add(
+            applyYawToOffset({ x: 0, y: 1, z: 1.5 }, lastMiningYaw.current),
+          ),
+        );
       } else if (farmOccupied) {
         camera.lookAt(
           vec3(safeCameraTarget).add(
@@ -2754,6 +2893,7 @@ export function SceneRenderer({
       {miningPort && (
         <MiningWorldLayer
           port={miningPort}
+          hideDrillModel={cameraPerspective === "first" && miningOccupied}
           focus={
             miningPort.focusOverride ?? [
               currentPositionRef.current.x,

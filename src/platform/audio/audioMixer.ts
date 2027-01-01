@@ -21,6 +21,7 @@ const EFFECT_MIN_INTERVAL: Partial<Record<EffectId, number>> = {
   reverseBeep: 0.3,
   trainChuff: 0.22,
   trainWhistle: 12,
+  trainToot: 1.7,
   brakeSkid: 0.28,
   clueFound: 0.15,
   trackFound: 0.15,
@@ -32,6 +33,7 @@ const PRIORITY = new Set<EffectId>([
   "success",
   "error",
   "horn",
+  "trainToot",
 ]);
 const FOOTSTEPS = new Set<EffectId>(["footstepGrass", "footstepGravel", "footstepWood"]);
 

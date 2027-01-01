@@ -15,6 +15,7 @@ export const EFFECTS = [
   "trafficPassBy",
   "trainChuff",
   "trainWhistle",
+  "trainToot",
   "playerWhistle",
   "horn",
   "shadowRustle",
@@ -101,6 +102,7 @@ const durations: Record<EffectId, number> = {
   trafficPassBy: 1.45,
   trainChuff: 0.38,
   trainWhistle: 1.05,
+  trainToot: 1.62,
   playerWhistle: 0.75,
   horn: 0.44,
   shadowRustle: 0.63,
@@ -131,6 +133,7 @@ const peaks: Record<EffectId, number> = {
   trafficPassBy: 0.35,
   trainChuff: 0.36,
   trainWhistle: 0.45,
+  trainToot: 0.64,
   playerWhistle: 0.4,
   horn: 0.65,
   shadowRustle: 0.42,
@@ -256,6 +259,25 @@ function effectAt(id: EffectId, t: number, n: NoiseSample, variation: number) {
           n.mid * 0.1 +
           n.grain * 0.06)
       );
+    }
+    case "trainToot": {
+      // Two valve openings in a heritage steam whistle. A breathy pressure
+      // onset, three close pipe resonances and mild flutter, then venting.
+      const blast = (start: number, duration: number, drift: number) => {
+        const u = t - start;
+        if (u < 0 || u >= duration) return 0;
+        const pressure = pulse(t, start, duration, 0.06);
+        const phase = pitch * (335 * u + 34 * u * u - 31 * u * u * u) + 0.13 * osc(8.7 * u);
+        const pipe =
+          0.64 * osc(phase) +
+          0.27 * osc(1.195 * phase + drift) +
+          0.18 * osc(1.503 * phase + 0.22) +
+          0.12 * osc(2.01 * phase) +
+          0.05 * osc(3.018 * phase);
+        const breath = (n.mid * 0.16 + n.grain * 0.11) * (0.55 + 0.7 * decay(u, 13));
+        return pressure * ((0.94 + 0.06 * osc(11 * u)) * pipe + breath);
+      };
+      return blast(0, 0.57, 0) + blast(0.76, 0.81, 0.2);
     }
     case "playerWhistle": {
       const chirp = (u: number) =>

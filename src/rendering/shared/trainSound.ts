@@ -1,5 +1,5 @@
 /** Pure transient audio pacing, separate from animation and durable world state. */
-export type TrainSoundCue = "trainChuff" | "trainWhistle";
+export type TrainSoundCue = "trainChuff" | "trainWhistle" | "trainToot";
 export interface TrainSoundState {
   readonly previousDistance: number | null;
   readonly travel: number;
@@ -46,4 +46,9 @@ export function advanceTrainSound(
     };
   }
   return { state: { previousDistance: distanceAlongTrack, travel, whistleWait } };
+}
+
+/** Click/tap on a rendered train car, never a camera orbit or a hidden model. */
+export function canTrainToot(visible: boolean, paused: boolean, button: number, delta: number) {
+  return visible && !paused && button === 0 && Number.isFinite(delta) && delta >= 0 && delta <= 6;
 }

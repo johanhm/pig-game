@@ -1,3 +1,5 @@
+import { PerspectiveCamera, Vector3 } from "three";
+import { validDigTarget } from "../../src/rendering/runtime/terrainAiming";
 import { materializePlannedFacilities } from "../../src/application/plannedWorldFacilities";
 import { farmhouseBlocksStep, farmhouseForTarget } from "../../src/domain/world/farmhouse";
 import { orchardAppleId, orchardBlocksStep } from "../../src/domain/activities/orchard";
@@ -110,6 +112,10 @@ test("actual fresh seeded mountain game boots, walks and reloads one exact nativ
   expect(world.header.spec).toEqual(initial.link.identity);
   expect(world.header.sites).toHaveLength(5);
   const before = initial.story.worldPosition!;
+  const actualCanvas = page.locator("canvas");
+  await expect(actualCanvas).toHaveAttribute("data-camera-perspective", "third");
+  await page.getByRole("button", { name: "Byt till förstapersonsvy" }).click();
+  await expect(actualCanvas).toHaveAttribute("data-camera-perspective", "first");
   await page.keyboard.down("w");
   try {
     await expect
@@ -125,6 +131,9 @@ test("actual fresh seeded mountain game boots, walks and reloads one exact nativ
     await page.keyboard.up("w");
   }
   await expect.poll(async () => (await snapshot(page)).story.worldPosition!.z).not.toBe(before.z);
+  await page.screenshot({ path: "test-results/v4-first-person-desktop.png" });
+  await page.getByRole("button", { name: "Byt till tredjepersonsvy" }).click();
+  await expect(actualCanvas).toHaveAttribute("data-camera-perspective", "third");
   const compass = page.locator(".pig-compass");
   // A real canvas drag turns the avatar without sending it to the clicked terrain.
   const beforeBearing = Number(await compass.getAttribute("data-bearing"));
@@ -182,9 +191,10 @@ test("real game shovel edits the actual native world once and retains the exact 
     ),
   );
   let spot: null | { x: number; y: number; z: number } = null;
-  // Starting-pose fixture only: use a verified natural exposed patch, not a
-  // synthetic terrain edit or a privileged tool command. Actual E excavation
-  // and native persistence exercise the normal game from this saved pose.
+  let clickCell: CellCoord | null = null;
+  // Starting-pose fixture only: find a natural exposed patch, with a second
+  // visible diggable cell off the avatar's body. No injected edits or command.
+  // Both ordinary pointer and E excavation use the normal game from this pose.
   for (let d = 0; d < 55 && !spot; d++)
     for (let x = -d; x <= d && !spot; x++)
       for (let z = 220 - d; z <= 220 + d && !spot; z++) {
@@ -201,13 +211,50 @@ test("real game shovel edits the actual native world once and retains the exact 
         )
           continue;
         const pose = [x + 0.5, y + 0.001, z + 0.5] as const;
-        if (
-          avatarStandStatus(authority.sampleBase, pose) === "safe" &&
-          aimedCell(authority.sampleBase, pose, [0, 0, -1], authority, protectedIds, "shovel")
-        )
+        const eTarget = aimedCell(
+          authority.sampleBase,
+          pose,
+          [0, 0, -1],
+          authority,
+          protectedIds,
+          "shovel",
+        );
+        if (avatarStandStatus(authority.sampleBase, pose) !== "safe" || !eTarget) continue;
+        // These are actual visible exposed upper faces, not a test-only marker.
+        // Confirm that the ray from the default chase camera crosses only air.
+        const cameraOrigin = new Vector3(pose[0], pose[1] + 6.8, pose[2] + 12.5);
+        for (const [dx, dz] of [
+          [-2, -1],
+          [2, -1],
+          [-1, -2],
+          [1, -2],
+        ] as const) {
+          const top = authority.surfaceHeight(x + dx, z + dz);
+          const cell: CellCoord = [x + dx, top - 1, z + dz];
+          if (
+            cell.join(",") === eTarget.join(",") ||
+            !validDigTarget(authority.sampleBase, pose, cell, authority, protectedIds, "shovel")
+          )
+            continue;
+          const face = new Vector3(cell[0] + 0.5, top + 0.01, cell[2] + 0.5);
+          const steps = Math.ceil(cameraOrigin.distanceTo(face) / 0.05);
+          if (
+            !Array.from({ length: steps }, (_, i) =>
+              cameraOrigin.clone().lerp(face, i / steps),
+            ).every(
+              (p) =>
+                authority.sampleBase([Math.floor(p.x), Math.floor(p.y), Math.floor(p.z)]) ===
+                TerrainMaterial.Air,
+            )
+          )
+            continue;
           spot = { x: pose[0], y: pose[1], z: pose[2] };
+          clickCell = cell;
+          break;
+        }
       }
   expect(spot).not.toBeNull();
+  expect(clickCell).not.toBeNull();
   await page.evaluate(
     ({ record, position }) => {
       localStorage.setItem(
@@ -220,23 +267,78 @@ test("real game shovel edits the actual native world once and retains the exact 
   await page.reload();
   await continueGame(page);
   expect((await nativeWorld(page)).claims).toHaveLength(0);
-  await page.getByRole("button", { name: "Spade", exact: true }).click();
+  const spade = page.getByRole("button", { name: "Spade", exact: true });
+  const hacka = page.getByRole("button", { name: "Hacka", exact: true });
+  await expect(spade).toHaveAttribute("aria-keyshortcuts", "2");
+  await page.keyboard.press("3");
+  await expect(hacka).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("2");
+  await expect(spade).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: "Gräv", exact: true })).toBeEnabled({
     timeout: 60000,
+  });
+  // Project the known upper face using the actual public perspective camera
+  // geometry. A mouse gesture returning to its origin would have zero endpoint
+  // delta; it must still be suppressed after a real camera drag.
+  const canvas = page.locator("canvas");
+  const box = (await canvas.boundingBox())!;
+  const feet = (await snapshot(page)).story.worldPosition!;
+  const camera = new PerspectiveCamera(44, box.width / box.height, 0.1, 240);
+  camera.position.set(feet.x, feet.y + 6.8, feet.z + 12.5);
+  camera.lookAt(feet.x, feet.y + 1.65, feet.z - 9);
+  camera.updateMatrixWorld();
+  const cell = clickCell!;
+  const projected = new Vector3(cell[0] + 0.5, cell[1] + 1, cell[2] + 0.5).project(camera);
+  const x = box.x + ((projected.x + 1) * box.width) / 2;
+  const y = box.y + ((1 - projected.y) * box.height) / 2;
+  expect(x).toBeGreaterThan(box.x + 30);
+  expect(x).toBeLessThan(box.x + box.width - 30);
+  expect(y).toBeGreaterThan(box.y);
+  expect(y).toBeLessThan(box.y + box.height);
+  expect(
+    await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.tagName, { x, y }),
+  ).toBe("CANVAS");
+  await page.mouse.move(x, y);
+  await page.mouse.down({ button: "left" });
+  await page.mouse.move(x + 24, y, { steps: 3 });
+  await page.mouse.move(x, y, { steps: 3 });
+  await page.mouse.up({ button: "left" });
+  // Wait for the camera to settle back and confirm the authoritative world
+  // has not changed in response to that gesture.
+  await page.waitForTimeout(600);
+  expect((await nativeWorld(page)).claims).toHaveLength(0);
+  expect((await nativeWorld(page)).header.terrainRevision).toBe(0);
+  await page.mouse.click(x, y, { button: "left" });
+  await expect
+    .poll(async () => (await nativeWorld(page)).claims.length, { timeout: 60_000 })
+    .toBe(1);
+  const clicked = await nativeWorld(page);
+  expect(clicked.header.terrainRevision).toBe(1);
+  expect(clicked.claims[0].resourceId).toBe(authority.claimId(cell));
+  // Wait for a newly validated preview on the committed terrain revision;
+  // an old enabled button between IndexedDB commit and remesh is not proof.
+  await expect(page.locator(".terrain-tool-hud")).toHaveAttribute(
+    "data-tool-target-revision",
+    String(clicked.header.terrainRevision),
+    { timeout: 60_000 },
+  );
+  // Keep the original keyboard interaction covered in the same scenario.
+  await expect(page.getByRole("button", { name: "Gräv", exact: true })).toBeEnabled({
+    timeout: 60_000,
   });
   await page.keyboard.press("e");
   await expect
     .poll(async () => (await nativeWorld(page)).claims.length, { timeout: 60_000 })
-    .toBe(1);
+    .toBe(2);
   const after = await nativeWorld(page);
-  expect(after.header.terrainRevision).toBe(1);
-  expect(after.chunks.length).toBe(1);
+  expect(after.header.terrainRevision).toBe(2);
+  expect(after.chunks.length).toBeGreaterThanOrEqual(1);
   expect(Object.values(after.chunks[0].value.cells)).toContain(TerrainMaterial.Air);
   await page.reload();
   await continueGame(page);
   expect(await nativeWorld(page)).toEqual(after);
   await page.getByRole("button", { name: "Väska", exact: true }).click();
-  await expect(page.getByLabel("Jord, samlat antal")).toHaveText("1");
+  await expect(page.getByLabel("Jord, samlat antal")).toHaveText("2");
   await page.screenshot({ path: "test-results/v4-material-pouch.png" });
   expect(errors).toEqual([]);
 });
@@ -285,12 +387,32 @@ test.describe("real mobile", () => {
     await expectHudDisjoint(page, ".pig-touch-pad", ".pig-hud-bottom-right");
     await expectHudDisjoint(page, ".pig-hotbar", ".pig-hud-bottom-right");
     await expectHudTargets(page, ".pig-touch-actions button, .pig-hud-bottom-right button");
+    await expectHudTargets(page, ".pig-hotbar .game-tool-slot--compact");
+    const compactTools = page.locator(".pig-hotbar .game-tool-slot--compact");
+    await expect(compactTools).toHaveCount(4);
+    await page.getByRole("button", { name: "Fler verktyg", exact: true }).tap();
+    await expect(page.getByRole("button", { name: "Vissla på bilen", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Fler verktyg", exact: true }).tap();
+    await page.getByRole("button", { name: "Hacka", exact: true }).tap();
+    await expect(page.getByRole("button", { name: "Hacka", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await page.getByRole("button", { name: "Gå", exact: true }).tap();
+    await expect(page.getByRole("button", { name: "Gå", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     await page.setViewportSize({ width: 390, height: 844 });
     const original = await page.locator("canvas").evaluate((el) => {
       el.dataset.testIdentity = "original";
       return el.dataset.testIdentity;
     });
     expect(original).toBe("original");
+    const cameraToggle = page.getByRole("button", { name: "Byt till förstapersonsvy" });
+    await expectHudTargets(page, ".pig-camera-toggle");
+    await cameraToggle.tap();
+    await expect(page.locator("canvas")).toHaveAttribute("data-camera-perspective", "first");
     const before = (await snapshot(page)).story.worldPosition!;
     // This rotated seed now starts west of the farmhouse doorway. North
     // meets the real wall after 0.73m; take the clear south walkway instead.
@@ -313,6 +435,9 @@ test.describe("real mobile", () => {
     } finally {
       await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     }
+    await page.screenshot({ path: "test-results/v4-first-person-mobile.png" });
+    await page.getByRole("button", { name: "Byt till tredjepersonsvy" }).tap();
+    await expect(page.locator("canvas")).toHaveAttribute("data-camera-perspective", "third");
     // Actual mobile ground tap, not a React handler or directional pad.
     const beforeTap = (await snapshot(page)).story.worldPosition!;
     const surface = page.locator("canvas"),
@@ -340,6 +465,19 @@ test.describe("real mobile", () => {
     await expect(page.getByRole("dialog", { name: "Paus" })).toBeVisible();
     await page.getByRole("button", { name: "Fortsätt", exact: true }).tap();
     expect(await page.locator("canvas").evaluate((el) => el.dataset.testIdentity)).toBe("original");
+    const moved = await snapshot(page);
+    await page.getByRole("button", { name: "Paus", exact: true }).tap();
+    await page.getByRole("button", { name: "Fastnat? Återvänd hem", exact: true }).tap();
+    await ready(page);
+    await expect
+      .poll(async () => {
+        const current = (await snapshot(page)).story.worldPosition!;
+        return Math.hypot(current.x - before.x, current.z - before.z);
+      })
+      .toBeLessThan(0.25);
+    expect((await snapshot(page)).worldId).toBe(moved.worldId);
+    expect(await page.locator("canvas").evaluate((el) => el.dataset.testIdentity)).toBeUndefined();
+    await expect(page.getByText("Äppelgläntans gård", { exact: true })).toBeVisible();
     expect(errors).toEqual([]);
   });
 });

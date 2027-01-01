@@ -48,3 +48,29 @@ describe("terrain stream lifecycle", () => {
     expect(stream.status.resident).toBe(0);
   });
 });
+
+it("plans the same selected chunk window only when the center or retention changes", async () => {
+  let sampled = 0;
+  const worker = new InlineWorker();
+  const stream = new TerrainStream(spec, 3, [worker], () => {
+    sampled++;
+    return 0;
+  });
+  const journal = emptyJournal();
+  const keys = stream.requiredKeys([0.1, 0.1, 0.1]);
+  stream.refresh([0.2, 0.1, 0.1], journal);
+  // One follow-up plan after initial selection can incorporate retention.
+  const settledKeys = stream.requiredKeys([0.3, 0.1, 0.1]);
+  stream.refresh([0.3, 0.1, 0.1], journal);
+  expect(settledKeys).toEqual(keys);
+  const count = sampled;
+  for (let i = 0; i < 10; i++) {
+    expect(stream.requiredKeys([i + 0.5, 0.1, 0.1])).toBe(settledKeys);
+    stream.refresh([i + 0.5, 0.1, 0.1], journal);
+  }
+  expect(sampled).toBe(count);
+  expect(stream.requiredKeys([16.1, 0.1, 0.1])).not.toEqual(settledKeys);
+  expect(sampled).toBeGreaterThan(count);
+  await settle();
+  stream.dispose();
+});

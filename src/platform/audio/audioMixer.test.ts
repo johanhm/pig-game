@@ -164,8 +164,13 @@ describe("audio mixer", () => {
     expect(context.gains[context.gains.length - 1]?.gain.value).toBeLessThan(0.5);
     context.currentTime = 2;
     expect(mixer.play("trainWhistle")).toBe(false);
+    // A deliberate toot is independent of the ambient whistle cooldown.
+    expect(mixer.play("trainToot")).toBe(true);
+    context.currentTime = 2.2;
+    expect(mixer.play("trainToot")).toBe(false);
     mixer.setMuted(true);
     expect(context.live()).toHaveLength(0);
     expect(mixer.play("trainChuff")).toBe(false);
+    expect(mixer.play("trainToot")).toBe(false);
   });
 });

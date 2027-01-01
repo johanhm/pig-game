@@ -1,4 +1,9 @@
-import { advanceTrainSound, initialTrainSound, type TrainSoundCue } from "../shared/trainSound";
+import {
+  advanceTrainSound,
+  canTrainToot,
+  initialTrainSound,
+  type TrainSoundCue,
+} from "../shared/trainSound";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as T from "three";
@@ -92,6 +97,16 @@ export function ScenicSteamRailway({
   );
   useEffect(
     () => () => {
+      const maps = new Set<T.Texture>();
+      bridge.traverse((object) => {
+        if (
+          object instanceof T.Mesh &&
+          object.material instanceof T.MeshStandardMaterial &&
+          object.material.map
+        )
+          maps.add(object.material.map);
+      });
+      maps.forEach((map) => map.dispose());
       disposeModel(bridge);
     },
     [bridge],
@@ -114,15 +129,11 @@ export function ScenicSteamRailway({
     lastScan.current += delta;
     if (lastScan.current >= 0.35) {
       lastScan.current = 0;
-      // At least the centre/one approach has actual terrain triangles. Base
-      // pier lengths use sampled terrain at every footing; hide on edits.
-      const central = railway.points[Math.floor(railway.points.length / 2)];
+      // Any nearby route footing may be the first streamed terrain triangle.
+      // Checking each only on this bounded cadence keeps the entire oval visible
+      // when arriving at a station or lake from different directions.
       ready.current =
-        !!coverage &&
-        (coverage.supports([central.x, central.supportY, central.z]) ||
-          [railway.points[0], railway.points[railway.points.length - 1]].some((p) =>
-            coverage.supports([p.x, p.supportY, p.z]),
-          ));
+        !!coverage && railway.points.some((p) => coverage.supports([p.x, p.supportY, p.z]));
     }
     root.current.visible = near && ready.current && !excavated;
     const isPaused = paused();
@@ -173,14 +184,49 @@ export function ScenicSteamRailway({
       steamMaterials[i].opacity = (1 - age) * 0.63;
     }
   });
+  // One simple moving hitbox per visible car, shared by both model LODs.
+  // Never pick hidden/paused vehicles or a previous LOD. Clicks do not walk
+  // into the terrain behind the train, and orbit drags remain uninterrupted.
+  function clickBox(car: T.Group, i: number) {
+    return (
+      <mesh
+        name="steam-train-whistle-interaction"
+        position={[0, 1.55, 0]}
+        raycast={function (this: T.Mesh, raycaster, intersections) {
+          if (root.current?.visible && car.visible && !paused())
+            T.Mesh.prototype.raycast.call(this, raycaster, intersections);
+        }}
+        onClick={(event) => {
+          if (
+            !canTrainToot(
+              !!root.current?.visible && car.visible,
+              paused(),
+              event.nativeEvent.button,
+              event.delta,
+            )
+          )
+            return;
+          event.stopPropagation();
+          onSound?.("trainToot");
+        }}
+      >
+        <boxGeometry args={[2.45, i === 0 ? 3.2 : 2.85, 4.65]} />
+        <meshBasicMaterial visible={false} />
+      </mesh>
+    );
+  }
   return (
     <group name="scenic-steam-railway" ref={root} visible={false}>
       <primitive object={bridge} />
       {consist.map((car, i) => (
-        <primitive key={i} object={car} />
+        <primitive key={i} object={car}>
+          {clickBox(car, i)}
+        </primitive>
       ))}
       {distantConsist.map((car, i) => (
-        <primitive key={i + "far"} object={car} />
+        <primitive key={i + "far"} object={car}>
+          {clickBox(car, i)}
+        </primitive>
       ))}
       {steamMaterials.map((material, i) => (
         <mesh

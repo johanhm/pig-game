@@ -93,13 +93,22 @@ export class TerrainAimCache {
   private at = -Infinity;
   private tool: MiningTool | null = null;
   private cell: CellCoord | null = null;
+  private revision = -1;
   get(
     now: number,
     tool: MiningTool,
     compute: () => CellCoord | null,
     force = false,
+    revision = -1,
   ): CellCoord | null {
-    if (force || this.tool !== tool || now < this.at || now - this.at >= 0.1) {
+    if (
+      force ||
+      this.tool !== tool ||
+      this.revision !== revision ||
+      now < this.at ||
+      now - this.at >= 0.1
+    ) {
+      this.revision = revision;
       this.at = now;
       this.tool = tool;
       this.cell = compute();
@@ -109,6 +118,7 @@ export class TerrainAimCache {
   clear(): null {
     this.at = -Infinity;
     this.tool = null;
+    this.revision = -1;
     this.cell = null;
     return null;
   }

@@ -87,3 +87,13 @@ test("character and farm cues are distinct and available in the effect bank", as
     3,
   );
 });
+
+test("clicked steam train makes two clear separate whistle blasts", () => {
+  const rate = 22050;
+  const samples = renderEffect("trainToot", rate);
+  const window = (start: number, end: number) =>
+    samples.subarray(Math.floor(start * rate), Math.floor(end * rate));
+  assert(rms(window(0.13, 0.42)) > 0.12);
+  assert(rms(window(0.58, 0.73)) < 0.001);
+  assert(rms(window(0.88, 1.38)) > 0.12);
+});

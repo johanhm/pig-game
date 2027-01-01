@@ -145,6 +145,7 @@ export default function App() {
     retrySave,
   } = useGame();
   const [trafficOccupied, setTrafficOccupied] = useState(false);
+  const [recoveryVersion, setRecoveryVersion] = useState(0);
   const roadVehicleOccupied = !!state.worldVehicle?.occupied || trafficOccupied;
   const time = useWorldClock(state.gameIdentity);
   const { season, dayPhase, gameDay } = time;
@@ -175,6 +176,7 @@ export default function App() {
     setContextAlternatives(alternatives);
   }, []);
   const [webGlAvailable, setWebGlAvailable] = useState(true);
+  const [cameraPerspective, setCameraPerspective] = useState<"first" | "third">("third");
   const worldControls = useRef<WorldControlBridge | null>(null);
   const installControls = useCallback((controls: WorldControlBridge | null) => {
     worldControls.current = controls;
@@ -182,6 +184,7 @@ export default function App() {
   const rootPaused = menu !== "none";
   const [rocketFlight, setRocketFlight] = useState<RocketFlight | null>(null);
   const rocketActive = !!rocketFlight;
+  const rocketInputLease = useRef(false);
   const flightCell = rocketFlight ? rocketSceneryCell(rocketFlight.position) : null;
   const flightCellX = flightCell?.x;
   const flightCellZ = flightCell?.z;
@@ -530,21 +533,26 @@ export default function App() {
   }, [openWorkshopBuild, clearWorkshopTool]);
   const drillFocus = mining.port?.focusOverride;
   useLayoutEffect(() => {
+    // The full scenery/obstacle/animal planning view is much more expensive
+    // than accepting a 0.25m drill step. Refresh only by small planning cells.
+    // Camera, terrain streaming and interaction retain the exact drill pose.
+    const cell = drillFocus?.map((coordinate) => Math.floor(coordinate / 4) * 4 + 2);
     setMiningFocus((old) =>
-      drillFocus
-        ? old &&
-          Math.hypot(old.x - drillFocus[0], old.y - drillFocus[1], old.z - drillFocus[2]) < 0.3
+      cell
+        ? old && old.x === cell[0] && old.y === cell[1] && old.z === cell[2]
           ? old
-          : { x: drillFocus[0], y: drillFocus[1], z: drillFocus[2] }
+          : { x: cell[0], y: cell[1], z: cell[2] }
         : null,
     );
   }, [drillFocus]);
   const terrainPort: GameTerrainPort | null = terrain.port
     ? {
         ...terrain.port,
+        pending: terrain.port.pending || !!mining.view?.pending,
         onDig: (origin, cell, tool, ready) => {
           if (!mining.onDig(origin, cell, tool, ready))
             terrain.port?.onToolNotice("Vänta på terrängen…");
+          else terrain.invalidateToolTarget();
         },
       }
     : null;
@@ -573,6 +581,7 @@ export default function App() {
       notebookOpen ||
       !!storyReveal ||
       state.screen === "toilet" ||
+      rocketInputLease.current ||
       rocketActive ||
       farmOccupied ||
       farmController.readSession().occupied ||
@@ -636,6 +645,7 @@ export default function App() {
   }
 
   function handleRestart() {
+    rocketInputLease.current = false;
     setRocketFlight(null);
     signalInteraction();
     returnToTitle();
@@ -709,6 +719,7 @@ export default function App() {
       if (
         !dock ||
         dock.interactionId !== interactable.id ||
+        rocketInputLease.current ||
         !position ||
         roadVehicleOccupied ||
         rocketActive ||
@@ -740,6 +751,7 @@ export default function App() {
       }
       const flight = boardRocket(dock.dock, position, clearance);
       if (flight) {
+        rocketInputLease.current = true;
         dispatch({ type: "moveInWorld", position });
         setRocketFlight(flight);
         playPassiveEffect("click");
@@ -780,6 +792,44 @@ export default function App() {
         : runtime
           ? "saved"
           : "unknown";
+  function recoverHome() {
+    // Rebuild only the viewport, not the GameProvider or persisted adventure.
+    // This clears renderer-owned movement, vehicle leases and pending targets.
+    if (!ordinaryWorld || !generated) return;
+    activities.exit();
+    mining.recover();
+    farmController.recover();
+    rocketInputLease.current = false;
+    setRocketFlight(null);
+    setMiningFocus(null);
+    setTrafficOccupied(false);
+    setContextLabel(null);
+    setContextAlternatives(false);
+    terrain.setTool(null);
+    setVehicleEngineState({
+      active: false,
+      speedNormalized: 0,
+      throttleAmount: 0,
+      slipAmount: 0,
+      handbrake: false,
+      reversing: false,
+      brakeAmount: 0,
+    });
+    setMenu("none");
+    setMapOpen(false);
+    setNotebookOpen(false);
+    setInventoryOpen(false);
+    setConversationOpen(false);
+    dispatch({
+      type: "moveInWorld",
+      position: generated.scene.spawnPosition,
+      vehicle: state.worldVehicle?.occupied
+        ? { ...state.worldVehicle, occupied: false }
+        : undefined,
+    });
+    setRecoveryVersion((version) => version + 1);
+    playEffect("travel");
+  }
   function goBack() {
     setMenu(
       title || menu === "homePhone" || (menu === "farmDiary" && farmDiaryFromHud)
@@ -1026,6 +1076,7 @@ export default function App() {
       overlay = (
         <PauseMenu
           onResume={() => setMenu("none")}
+          onRecover={ordinaryWorld && generated ? recoverHome : undefined}
           onWardrobe={outfit ? () => setMenu("wardrobe") : undefined}
           onFarmDiary={
             farmRole && generated
@@ -1098,6 +1149,7 @@ export default function App() {
             { keys: "Dra med mus eller finger / I J K L", action: "Rotera kameran när du går" },
             { keys: "Mellanslag", action: "Hoppa" },
             { keys: "E / Enter", action: "Interagera eller använd verktyg" },
+            { keys: "1 / 2 / 3 / 4", action: "Gå / spade / hacka / bygg" },
             { keys: "F", action: "Förstoringsglas" },
             { keys: "R", action: "Tillbaka till säker plats" },
             { keys: "Skift", action: "Handbroms i Volvon" },
@@ -1148,43 +1200,54 @@ export default function App() {
         />
       );
   }
+  const buildAimActive = mining.mode === "build-aim";
   const tools: HudAction[] =
-    specialActivityActive || roadVehicleOccupied
+    (specialActivityActive && !buildAimActive) || roadVehicleOccupied
       ? []
       : [
           {
             label: "Gå",
+            keyHint: "1",
             icon: "tool.hand",
-            active: terrain.tool === null && !state.magnifierEnabled,
+            active: !buildAimActive && terrain.tool === null && !state.magnifierEnabled,
             onAction: () => {
+              if (buildAimActive) mining.closeModal();
               terrain.setTool(null);
               if (state.magnifierEnabled) runAction({ type: "toggleMagnifier" });
             },
           },
           {
             label: "Spade",
+            keyHint: "2",
             icon: "tool.shovel",
-            active: terrain.tool === "shovel",
+            active: !buildAimActive && terrain.tool === "shovel",
             onAction: () => {
+              if (buildAimActive) mining.closeModal();
               terrain.setTool("shovel");
               if (state.magnifierEnabled) runAction({ type: "toggleMagnifier" });
             },
           },
           {
             label: "Hacka",
+            keyHint: "3",
             icon: "tool.pickaxe",
-            active: terrain.tool === "pickaxe",
+            active: !buildAimActive && terrain.tool === "pickaxe",
             onAction: () => {
+              if (buildAimActive) mining.closeModal();
               terrain.setTool("pickaxe");
               if (state.magnifierEnabled) runAction({ type: "toggleMagnifier" });
             },
           },
           {
             label: "Bygg",
+            keyHint: "4",
             icon: "tool.build",
+            active: buildAimActive,
             onAction: () => {
+              if (buildAimActive) return;
+              if (!mining.startBuildAim()) return;
               terrain.setTool(null);
-              mining.startBuildAim();
+              if (state.magnifierEnabled) runAction({ type: "toggleMagnifier" });
             },
           },
           { label: "Samla trä", icon: "tool.hand", onAction: mining.harvestNearby },
@@ -1232,6 +1295,8 @@ export default function App() {
     avatarConfig &&
     playerPosition ? (
       <WorldViewport
+        key={recoveryVersion}
+        cameraPerspective={cameraPerspective}
         worldClock={time.clock}
         onClockCheckpoint={time.checkpoint}
         terrain={terrainPort}
@@ -1296,6 +1361,7 @@ export default function App() {
                     (!runtime || (terrainRead && readyStandingSurface(terrainRead, position)))
                   ) {
                     dispatch({ type: "moveInWorld", position });
+                    rocketInputLease.current = false;
                     setRocketFlight(null);
                     playEffect("travel");
                   }
@@ -1327,7 +1393,7 @@ export default function App() {
         }
         onUserGesture={signalInteraction}
         onTrafficPassBy={() => playPassiveEffect("trafficPassBy")}
-        onTrainSound={playPassiveEffect}
+        onTrainSound={(cue) => (cue === "trainToot" ? playEffect(cue) : playPassiveEffect(cue))}
         onAnimalCall={(species) => {
           const cue = animalCue(species);
           if (cue) playPassiveEffect(cue);
@@ -1370,10 +1436,25 @@ export default function App() {
         objective={notebook.stage?.objective ?? renderScene?.objective ?? getObjectiveText(state)}
         showObjective={!specialActivityActive && !roadVehicleOccupied}
         onPause={pause}
+        cameraPerspective={cameraPerspective}
+        onToggleCamera={() =>
+          setCameraPerspective((mode) => (mode === "first" ? "third" : "first"))
+        }
         onNotebook={
           specialActivityActive || roadVehicleOccupied ? undefined : () => setNotebookOpen(true)
         }
-        tools={tools}
+        tools={buildAimActive ? tools.slice(0, 4) : tools}
+        toolKeyboardEnabled={
+          owner === "none" &&
+          !rootPaused &&
+          !mapOpen &&
+          !inventoryOpen &&
+          !conversationOpen &&
+          !notebookOpen &&
+          !storyReveal &&
+          !roadVehicleOccupied &&
+          (buildAimActive || !specialActivityActive)
+        }
         context={
           !specialActivityActive && !roadVehicleOccupied && !terrain.tool && bedNearby
             ? {
@@ -1384,7 +1465,7 @@ export default function App() {
             : !specialActivityActive && !roadVehicleOccupied && (contextLabel || terrain.tool)
               ? {
                   label: terrain.tool ? "Gräv" : (contextLabel ?? "Interagera"),
-                  disabled: terrain.tool ? !terrain.toolReady : false,
+                  disabled: terrain.tool ? !terrain.toolReady || !!mining.view?.pending : false,
                   onAction: () => worldControls.current?.interact(),
                 }
               : undefined
@@ -1422,6 +1503,7 @@ export default function App() {
                 aim={mining.aim}
                 dig={mining.dig}
                 paused={miningExternallyPaused}
+                notice={mining.notice}
                 onAim={mining.changeAim}
                 onToggleDig={mining.toggleDig}
                 onScanner={mining.openScanner}
@@ -1491,6 +1573,7 @@ export default function App() {
     >
       <p
         className="terrain-tool-hud"
+        data-tool-target-revision={!mining.view?.pending ? (terrain.toolTargetRevision ?? "") : ""}
         hidden={
           terrain.status.ready &&
           mining.mode === "none" &&
@@ -1501,9 +1584,11 @@ export default function App() {
           <>
             {mining.notice || terrain.message}
             {terrain.tool && mining.mode === "none"
-              ? terrain.toolReady
-                ? " · Gul ruta: Gräv (E) eller tryck på marken."
-                : " · Gå närmare grävbar " + (terrain.tool === "shovel" ? "jord." : "sten.")
+              ? mining.view?.pending || terrain.port?.pending
+                ? " · Vänta på att terrängen uppdateras…"
+                : terrain.toolReady
+                  ? " · Vänsterklicka / tryck på marken för att gräva. E väljer gul ruta."
+                  : " · Gå närmare grävbar " + (terrain.tool === "shovel" ? "jord." : "sten.")
               : ""}
           </>
         ) : (

@@ -8,10 +8,12 @@ import { ConstructionArtwork } from "../scenery/constructionArtwork/Construction
  * intents, never create object state or modify terrain. */
 export function MiningWorldLayer({
   port,
+  hideDrillModel = false,
   focus,
   onDrillInteraction,
 }: {
   port: MiningRuntimePort;
+  hideDrillModel?: boolean;
   focus?: CoordinateTuple;
   onDrillInteraction?: () => void;
 }) {
@@ -19,11 +21,13 @@ export function MiningWorldLayer({
   const distance = focus ? Math.hypot(...port.pose.position.map((v, i) => v - focus[i])) : 0;
   return (
     <group name="mining-world-layer">
-      <MiningVehicleActor
-        pose={port.pose}
-        lod={distance < 24 ? "high" : distance < 55 ? "medium" : "low"}
-        onInteract={port.drill.occupied ? undefined : (onDrillInteraction ?? port.onBoard)}
-      />
+      <group visible={!hideDrillModel}>
+        <MiningVehicleActor
+          pose={port.pose}
+          lod={distance < 24 ? "high" : distance < 55 ? "medium" : "low"}
+          onInteract={port.drill.occupied ? undefined : (onDrillInteraction ?? port.onBoard)}
+        />
+      </group>
       {port.objects.flatMap((object) => {
         const built = decodeBuiltObject(object);
         if (!built || object.kind !== "placed") return [];

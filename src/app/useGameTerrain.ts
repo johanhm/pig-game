@@ -16,7 +16,22 @@ export function useGameTerrain(
   const [tool, setTool] = useState<MiningTool | null>(null);
   const [message, setMessage] = useState("");
   const [windowPending, setWindowPending] = useState(false);
-  const [targetReady, setTargetReady] = useState(false);
+  const [targetProof, setTargetProof] = useState<{ revision: number; tool: MiningTool } | null>(
+    null,
+  );
+  const onToolTarget = useCallback(
+    (ready: boolean, revision: number, targetTool: MiningTool | null) => {
+      setTargetProof((old) =>
+        ready && targetTool && revision >= 0
+          ? old?.revision === revision && old.tool === targetTool
+            ? old
+            : { revision, tool: targetTool }
+          : null,
+      );
+    },
+    [],
+  );
+  const invalidateToolTarget = useCallback(() => setTargetProof(null), []);
   const [status, setStatus] = useState({ ready: false, revision: -1, drawable: 0 });
   const desired = useRef<readonly string[]>([]),
     loaded = useRef(""),
@@ -106,7 +121,8 @@ export function useGameTerrain(
           onNeedChunks,
           onRead,
           onReady,
-          onToolTarget: setTargetReady,
+          pending: windowPending || !!view.pending,
+          onToolTarget,
           onToolNotice: setMessage,
         }
       : null;
@@ -119,7 +135,20 @@ export function useGameTerrain(
     pending: view?.pending ?? false,
     refreshSession,
     windowPending,
-    toolReady: !!tool && targetReady && !windowPending && !view?.pending,
+    invalidateToolTarget,
+    toolTargetRevision:
+      targetProof?.tool === tool &&
+      targetProof.revision === view?.header.terrainRevision &&
+      !windowPending &&
+      !view?.pending
+        ? targetProof.revision
+        : null,
+    toolReady:
+      !!tool &&
+      targetProof?.tool === tool &&
+      targetProof.revision === view?.header.terrainRevision &&
+      !windowPending &&
+      !view?.pending,
     claims: view?.resourceClaims.length ?? 0,
   };
 }

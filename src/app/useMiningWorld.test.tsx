@@ -1,3 +1,5 @@
+import { useGameTerrain } from "./useGameTerrain";
+import type { DrillInput } from "../domain/mining";
 import { farmhouseObstacleId } from "../domain/world/farmhouse";
 import { createMapCheckpoint, worldMapKey } from "../domain/world/mapDiscovery";
 import { act, renderHook } from "@testing-library/react";
@@ -395,4 +397,70 @@ it("preserves house construction protection without blocking precise walking ins
   expect(h.result.current.port?.walkBlockedCell(cell, farmhouseObstacleId)).toBe(false);
   await send(true);
   expect(h.result.current.port?.walkBlockedCell(cell, farmhouseObstacleId)).toBe(true);
+});
+
+it("turns stationary, defers vertical angle until throttle and resets controls on recall", async () => {
+  const f = await setup();
+  const h = renderHook(() => useMiningWorld(f.options));
+  const frame = async (input: DrillInput | null = null) =>
+    act(async () =>
+      h.result.current.port?.onFrame({
+        dt: 0.1,
+        feet: standoff,
+        readyRevisions: f.ready(),
+        input,
+      }),
+    );
+  await frame();
+  act(() => h.result.current.board());
+  expect(h.result.current.mode).toBe("drill");
+  const original = h.result.current.view!.drill;
+  const steering = {
+    direction: [Math.sin(0.2), 0, Math.cos(0.2)] as const,
+    throttle: 0 as const,
+    dig: false,
+  };
+  await frame(steering);
+  await frame(steering);
+  expect(h.result.current.view?.drill.position).toEqual(original.position);
+  expect(h.result.current.view?.drill.heading[0]).toBeCloseTo(Math.sin(0.2));
+  act(() => h.result.current.changeAim("down"));
+  expect(h.result.current.dig).toBe(true);
+  await frame(steering);
+  await frame(steering);
+  expect(h.result.current.view?.drill.heading[1]).toBe(0);
+  expect(f.session.view.header.terrainRevision).toBe(0);
+  act(() => h.result.current.requestRecall());
+  expect(h.result.current.aim).toBe("horizontal");
+  expect(h.result.current.dig).toBe(false);
+});
+
+it("never advertises a hand-tool target from an older committed terrain revision", async () => {
+  const f = await setup();
+  const h = renderHook(() => useGameTerrain(f.options.runtime, () => undefined));
+  act(() => h.result.current.setTool("shovel"));
+  act(() => h.result.current.port?.onToolTarget(true, 0, "shovel"));
+  expect(h.result.current.toolReady).toBe(true);
+  expect(h.result.current.toolTargetRevision).toBe(0);
+  act(() => h.result.current.invalidateToolTarget());
+  expect(h.result.current.toolReady).toBe(false);
+  const dug = await f.session.dig(
+    [standoff[0], standoff[1] + 1.08, standoff[2]],
+    lane.handTarget,
+    "shovel",
+    f.ready(),
+  );
+  expect(dug.committed).toBe(true);
+  act(() => h.result.current.refreshSession());
+  // A delayed renderer frame with old proof cannot re-enable the button
+  // between the durable commit and visible/logical occupancy refresh.
+  act(() => h.result.current.port?.onToolTarget(true, 0, "shovel"));
+  expect(h.result.current.toolReady).toBe(false);
+  expect(h.result.current.toolTargetRevision).toBeNull();
+  act(() => h.result.current.port?.onToolTarget(true, 1, "shovel"));
+  expect(h.result.current.toolReady).toBe(true);
+  expect(h.result.current.toolTargetRevision).toBe(1);
+  act(() => h.result.current.setTool("pickaxe"));
+  expect(h.result.current.toolReady).toBe(false);
+  expect(h.result.current.toolTargetRevision).toBeNull();
 });

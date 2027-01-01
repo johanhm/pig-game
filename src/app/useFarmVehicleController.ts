@@ -161,6 +161,23 @@ export function useFarmVehicleController({
     onExit(result.position);
     return true;
   };
+  const recover = () => {
+    const previous = current.current;
+    if (!previous.occupied) return;
+    setMessage("");
+    publish(
+      {
+        ...previous,
+        occupied: false,
+        speed: 0,
+        race:
+          previous.race?.phase === "running"
+            ? { ...previous.race, phase: "cancelled" }
+            : previous.race,
+      },
+      true,
+    );
+  };
   const reset = () => {
     if (!farmRoleRef.current) return;
     setMessage("");
@@ -177,6 +194,7 @@ export function useFarmVehicleController({
     commitFrame,
     intent,
     exit,
+    recover,
     reset,
   };
 }

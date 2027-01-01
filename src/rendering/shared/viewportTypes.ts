@@ -38,6 +38,7 @@ export interface WorldControlBridge {
   readonly whistle?: (target: WhistleTarget) => void;
 }
 export interface WorldViewportProps {
+  cameraPerspective?: "first" | "third";
   worldView: OpenWorldRenderView;
   terrain?: GameTerrainPort | null;
   miningPort?: MiningRuntimePort | null;

@@ -352,6 +352,57 @@ describe("actual generated V4 App composition", { timeout: 90000 }, () => {
     expect(screen.getByText("Äppelgläntans gård")).toBeVisible();
     expect(screen.getByTestId("render-boundary")).toBe(viewport);
   });
+  it("recovers a stranded character to the original farm without resetting detective progress", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await newAdventure(user, "Jennie");
+    const start = props().playerPosition;
+    interact("sol-npc-marta");
+    await user.click(await screen.findByRole("button", { name: /Vad hörde du vid fikat/i }));
+    expect(readyGame().story.detective?.evidenceIds).toContain("sol-echo");
+    await user.keyboard("{Escape}");
+    enter("tulpanfarmen");
+    const before = readyGame(),
+      previousViewport = screen.getByTestId("render-boundary");
+    await user.click(screen.getByRole("button", { name: "Paus" }));
+    await user.click(screen.getByRole("button", { name: "Fastnat? Återvänd hem" }));
+    await waitFor(() => expect(props().playerPosition).toEqual(start));
+    expect(readyGame().worldId).toBe(before.worldId);
+    expect(readyGame().story.detective?.evidenceIds).toEqual(before.story.detective?.evidenceIds);
+    expect(screen.getByText("Äppelgläntans gård")).toBeVisible();
+    expect(screen.getByTestId("render-boundary")).not.toBe(previousViewport);
+  });
+  it("acquires the flight input lease before the next Canvas render", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await newAdventure(user);
+    const dock = props().worldView.rocketDock!.dock;
+    acceptedPosition(dock.exitPosition);
+    const before = props();
+    expect(before.isWorldControlsPaused?.()).toBe(false);
+    const target = item("ow-starberry-rocket");
+    act(() => {
+      before.onInteractable(target, dock.exitPosition);
+      // React has not committed the rocket props yet, but the old
+      // renderer is already barred from ground input and persistence.
+      expect(before.rocketFlight).toBeNull();
+      expect(before.isWorldControlsPaused?.()).toBe(true);
+    });
+    expect(props().rocketFlight?.phase).toBe("aboard");
+  });
+  it("releases a stranded driver and retains the parked vehicle pose", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await newAdventure(user);
+    const start = props().playerPosition,
+      car = props().worldVehicle!;
+    act(() => props().onWorldVehicleChange(car.position, { ...car, occupied: true }));
+    await user.click(screen.getByRole("button", { name: "Paus" }));
+    await user.click(screen.getByRole("button", { name: "Fastnat? Återvänd hem" }));
+    expect(props().playerPosition).toEqual(start);
+    expect(readyGame().story.worldVehicle).toEqual({ ...car, occupied: false });
+    expect(screen.getByRole("button", { name: "Hoppa" })).toBeVisible();
+  });
   it("keeps Tulpanfarmen's cozy fountain interaction and transcript", async () => {
     const user = userEvent.setup();
     renderApp();

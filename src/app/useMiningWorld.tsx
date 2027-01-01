@@ -244,6 +244,7 @@ export function useMiningWorld(options: MiningWorldOptions) {
   const [driveChoice, setDriveChoice] = useState<DriveChoice | null>(null);
   const [uiFrame, setUiFrame] = useState<FrameHandle | null>(null);
   const readySignature = useRef("");
+  const previousReady = useRef<MiningRuntimeFrame["readyRevisions"] | null>(null);
   const [notice, setNotice] = useState("");
   useLayoutEffect(() => {
     live.current = controller;
@@ -350,10 +351,19 @@ export function useMiningWorld(options: MiningWorldOptions) {
     } else publish(controller);
     setNotice(statusText(result));
   }
+  function recover() {
+    if (!controller) return;
+    if (controller.drillState.occupied) controller.recoverToDock();
+    acquire(controller, "none");
+    setBuildChoice(null);
+    setDriveChoice(null);
+    setNotice("");
+  }
   function requestRecall() {
     if (!controller || !controller.drillState.occupied || controller.pending) return;
     if (currentMode(controller) === "scanner") acquire(controller, "drill");
     controller.requestRecall();
+    setDriveChoice({ controller, dig: false, aim: "horizontal" });
     publish(controller);
   }
   function openScanner() {
@@ -524,10 +534,16 @@ export function useMiningWorld(options: MiningWorldOptions) {
     ];
     const handle = { controller, frame: { ...incoming, dynamicObstacles: dynamic } };
     frame.current = handle;
-    const signature = Object.entries(incoming.readyRevisions)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([id, r]) => id + ":" + r)
-      .join("|");
+    // The collision cache publishes immutable readiness snapshots; no need
+    // to sort and stringify up to 48 keys every animation frame.
+    const signature =
+      previousReady.current === incoming.readyRevisions
+        ? readySignature.current
+        : Object.entries(incoming.readyRevisions)
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([id, r]) => id + ":" + r)
+            .join("|");
+    previousReady.current = incoming.readyRevisions;
     if (
       previous?.controller !== controller ||
       signature !== readySignature.current ||
@@ -574,14 +590,23 @@ export function useMiningWorld(options: MiningWorldOptions) {
       horizontalDirection.current?.controller === controller
         ? horizontalDirection.current.direction
         : controller.facility.heading;
+    // Merely selecting a drill angle does not force the chassis to pitch into
+    // the floor while stationary. Tilt when the player actually advances or
+    // reverses; steering alone pivots on the spot on level ground.
     const direction: CoordinateTuple =
-      aim === "up" ? [0, 1, 0] : aim === "down" ? [0, -1, 0] : planar;
+      base.throttle === 0 && (aim !== "horizontal" || Math.abs(current.heading[1]) > 0.01)
+        ? current.heading
+        : aim === "up"
+          ? [0, 1, 0]
+          : aim === "down"
+            ? [0, -1, 0]
+            : planar;
     const input: DrillInput = { ...base, direction, dig: dig || base.dig };
     run(controller, () => controller.tick(input, incoming.readyRevisions));
   }
   function changeAim(next: Aim) {
     if (controller && currentMode(controller) === "drill")
-      setDriveChoice({ controller, dig, aim: next });
+      setDriveChoice({ controller, dig: next === "horizontal" ? dig : true, aim: next });
   }
   function toggleDig() {
     if (controller && currentMode(controller) === "drill")
@@ -692,6 +717,7 @@ export function useMiningWorld(options: MiningWorldOptions) {
         : statusText(view?.status ?? "parked") || notice,
     board: onBoard,
     exit: onExit,
+    recover,
     requestRecall,
     openScanner,
     closeModal,

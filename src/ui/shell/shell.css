@@ -455,6 +455,10 @@ body:has(.pig-shell),
   gap: 7px;
   max-width: min(300px, calc(100% - 135px));
 }
+.pig-camera-toggle {
+  justify-self: start;
+  min-width: 44px;
+}
 .pig-location {
   display: flex;
   gap: 9px;

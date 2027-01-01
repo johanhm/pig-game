@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { advanceTrainSound, initialTrainSound, type TrainSoundCue } from "./trainSound";
+import {
+  advanceTrainSound,
+  canTrainToot,
+  initialTrainSound,
+  type TrainSoundCue,
+} from "./trainSound";
 
 describe("scenic train audio pacing", () => {
   it("chuffs in proportion to absolute rail travel and whistles sparingly", () => {
@@ -45,4 +50,14 @@ describe("scenic train audio pacing", () => {
     }
     expect(advanceTrainSound(state, 1000.2, 5, 0.1, true).cue).toBe("trainWhistle");
   });
+});
+
+it("only plays a deliberate primary click or tap on a visible active train", () => {
+  expect(canTrainToot(true, false, 0, 0)).toBe(true);
+  expect(canTrainToot(true, false, 0, 6)).toBe(true);
+  expect(canTrainToot(true, false, 0, 6.01)).toBe(false);
+  expect(canTrainToot(true, false, 2, 0)).toBe(false);
+  expect(canTrainToot(false, false, 0, 0)).toBe(false);
+  expect(canTrainToot(true, true, 0, 0)).toBe(false);
+  expect(canTrainToot(true, false, 0, NaN)).toBe(false);
 });

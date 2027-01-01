@@ -90,3 +90,9 @@ it("refreshes the display scan at most 10Hz and forces fresh scans on interactio
   cache.get(0.13, "pickaxe", compute);
   expect(calls).toBe(5);
 });
+
+it("does not reuse a visual aim from preceding terrain revision inside the throttle window", () => {
+  const cache = new TerrainAimCache();
+  expect(cache.get(0, "shovel", () => [0, 0, 0], false, 0)).toEqual([0, 0, 0]);
+  expect(cache.get(0.01, "shovel", () => null, false, 1)).toBeNull();
+});
