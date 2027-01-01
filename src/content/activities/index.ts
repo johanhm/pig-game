@@ -1,4 +1,11 @@
 import type { Season } from "../../domain/season";
+import {
+  gardenCropIds,
+  gardenPlots,
+  gardenTasks,
+  type GardenSession,
+  type GardenTask,
+} from "../../domain/activities/garden";
 import type { ActivityId } from "../../domain/activities";
 
 export interface ActivityText {
@@ -13,7 +20,7 @@ export interface ActivityText {
 export const activityText: Readonly<Record<ActivityId, ActivityText>> = {
   "seasonal-garden": {
     title: "Säsongsträdgården",
-    instruction: "Ta hand om de fyra odlingsbäddarna.",
+    instruction: "Sköt fruktträden, bären och grönsakslandet genom årets alla säsonger.",
   },
   fika: {
     title: "Fikakorgen",
@@ -51,30 +58,58 @@ export const activityText: Readonly<Record<ActivityId, ActivityText>> = {
 };
 
 export const gardenText: Readonly<
-  Record<Season, { title: string; instruction: string; steps: readonly string[]; success: string }>
+  Record<Season, { title: string; instruction: string; success: string }>
 > = {
   spring: {
     title: "Vårsådd",
-    instruction: "Så frön i varje bädd. Se små gröna skott titta fram!",
-    steps: ["Så frön"],
-    success: "Alla fyra bäddar är sådda!",
+    instruction:
+      "Beskär fruktträden, täck bärens jord och så grönsakerna. Vattna sedan där det behövs.",
+    success: "Trädgården är redo för sommaren!",
   },
   summer: {
     title: "Sommarens grönsaker",
-    instruction: "Vattna varje bädd och skörda sedan de mogna grönsakerna.",
-    steps: ["Vattna", "Skörda"],
-    success: "Sommarens skörd är i korgen!",
+    instruction:
+      "Vattna och stötta plantorna. Körsbär, bär, tomater, gurkor och ärtor är redo att plockas.",
+    success: "Sommarens sysslor är klara och skörden ligger i korgen!",
   },
   autumn: {
     title: "Höstens skörd",
-    instruction: "Plocka upp äpplena och kratta sedan bort löven i varje bädd.",
-    steps: ["Plocka äpplen", "Kratta löv"],
-    success: "Äpplen och löv är samlade inför vintern!",
+    instruction: "Plocka äpplen och päron, dra upp morötterna och städa sedan landet.",
+    success: "Höstskörden är bärgad och trädgården redo för vintern!",
   },
   winter: {
     title: "Vinterstädning",
-    instruction: "Skotta bort snön från varje odlingsbädd.",
-    steps: ["Skotta snö"],
-    success: "Trädgården är skottad och klar!",
+    instruction: "Skydda fruktträdens rötter och håll odlingsbäddarna fria från tung snö.",
+    success: "Trädgården får vila tryggt till våren!",
   },
 };
+const cropText = {
+  apple: ["Äppelträd", "🍎"],
+  pear: ["Päronträd", "🍐"],
+  cherry: ["Körsbärsträd", "🍒"],
+  strawberry: ["Jordgubbar", "🍓"],
+  "wild-strawberry": ["Smultron", "🍓"],
+  tomato: ["Tomater", "🍅"],
+  cucumber: ["Gurkor", "🥒"],
+  carrot: ["Morötter", "🥕"],
+  pea: ["Ärtor", "🫛"],
+} as const;
+const taskText: Readonly<Record<GardenTask, string>> = {
+  plant: "Så frön",
+  mulch: "Täck jorden",
+  water: "Vattna",
+  prune: "Beskär",
+  stake: "Bind upp",
+  harvest: "Skörda",
+  clear: "Rensa och kratta",
+  snow: "Skotta snö",
+};
+export function gardenCards(session: GardenSession) {
+  return gardenPlots.map((plot) => ({
+    plot,
+    name: cropText[gardenCropIds[plot]][0],
+    icon: cropText[gardenCropIds[plot]][1],
+    task: taskText[gardenTasks(session.season, plot)[session.plots[plot]!]],
+    harvest: session.harvest[plot]!,
+  }));
+}

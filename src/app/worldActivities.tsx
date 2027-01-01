@@ -63,7 +63,7 @@ function initial(gameIdentity: string | null, progress: ActivityProgress): Contr
   return {
     gameIdentity,
     board: createActivityState(progress),
-    garden: null,
+    garden: progress.garden ?? null,
     playground: false,
     resetVersion: 0,
     hud: null,
@@ -75,8 +75,7 @@ function reduce(state: ControllerState, command: Command): ControllerState {
     case "start":
       if (state.playground || state.board.active) return state;
       if (command.id === gardenId) {
-        const garden =
-          state.garden?.season === command.season ? state.garden : openGarden(command.season);
+        const garden = openGarden(command.season, state.garden);
         return { ...state, garden, board: { ...state.board, active: garden } };
       }
       return command.id === giantPlaygroundId
@@ -84,12 +83,17 @@ function reduce(state: ControllerState, command: Command): ControllerState {
         : { ...state, board: reduceActivity(state.board, { type: "enter", id: command.id }) };
     case "season": {
       if (state.garden?.season === command.season) return state;
-      const garden = openGarden(command.season);
+      const garden = openGarden(command.season, state.garden);
       return {
         ...state,
         garden,
-        board:
-          state.board.active?.id === gardenId ? { ...state.board, active: garden } : state.board,
+        board: {
+          ...state.board,
+          active: state.board.active?.id === gardenId ? garden : state.board.active,
+          progress: state.board.progress.garden
+            ? { ...state.board.progress, garden }
+            : state.board.progress,
+        },
       };
     }
     case "close":
@@ -138,7 +142,7 @@ export interface UseWorldActivitiesArgs {
   readonly layout?: GeneratedActivityLayout;
   readonly season?: Season;
 }
-/** Local app controller; only completed optional puzzle IDs are persisted, never active session or ball pose. */
+/** Local app controller; Completed puzzle IDs and garden chores/harvest persist; occupied boards and ball pose do not. */
 export function useWorldActivities({
   gameIdentity,
   worldView,
@@ -177,8 +181,7 @@ export function useWorldActivities({
     if (season) dispatch({ type: "season", season });
   }, [season, state.gameIdentity]);
   const gardenView = useMemo(
-    () =>
-      season ? (state.garden?.season === season ? state.garden : openGarden(season)) : undefined,
+    () => (season ? openGarden(season, state.garden) : undefined),
     [season, state.garden],
   );
   const composed = useMemo(

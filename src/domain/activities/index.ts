@@ -1,6 +1,7 @@
 import type { Season } from "../season";
 import {
   gardenId,
+  decodeGarden,
   openGarden,
   tendGarden,
   type GardenPlotIndex,
@@ -45,6 +46,7 @@ export type ActivitySession =
 export interface ActivityProgress {
   readonly schemaVersion: 1;
   readonly completed: readonly PuzzleId[];
+  readonly garden?: GardenSession;
 }
 export interface ActivityState {
   readonly progress: ActivityProgress;
@@ -106,7 +108,12 @@ export function decodeActivityProgress(value: unknown): ActivityProgress | null 
   )
     return null;
   const completed = value.completed;
-  return { schemaVersion: 1, completed: puzzleIds.filter((id) => completed.includes(id)) };
+  const garden = "garden" in value ? decodeGarden(value.garden) : null;
+  return {
+    schemaVersion: 1,
+    completed: puzzleIds.filter((id) => completed.includes(id)),
+    ...(garden ? { garden } : {}),
+  };
 }
 
 export function createActivityState(
@@ -115,10 +122,10 @@ export function createActivityState(
   return { progress, active: null };
 }
 
-function begin(id: ActivityId, season: Season = "spring"): ActivitySession {
+function begin(id: ActivityId, season: Season = "spring", garden?: GardenSession): ActivitySession {
   switch (id) {
     case gardenId:
-      return openGarden(season);
+      return openGarden(season, garden);
     case "toy-ball-target":
       return { id, ball: ballBoard.start, won: false };
     case "balance-scale":
@@ -179,7 +186,7 @@ function updateSession(state: ActivityState, active: ActivitySession): ActivityS
     progress:
       solved && "won" in active
         ? {
-            schemaVersion: 1,
+            ...state.progress,
             completed: puzzleIds.filter(
               (id) => id === active.id || state.progress.completed.includes(id),
             ),
@@ -191,21 +198,27 @@ function updateSession(state: ActivityState, active: ActivitySession): ActivityS
 export function reduceActivity(state: ActivityState, action: ActivityAction): ActivityState {
   if (action.type === "enter") {
     return state.active === null && isActivityId(action.id)
-      ? { ...state, active: begin(action.id, action.season) }
+      ? { ...state, active: begin(action.id, action.season, state.progress.garden) }
       : state;
   }
   const active = state.active;
   // Stale inputs from another toy cannot affect the current board.
   if (!active || active.id !== action.id) return state;
   if (action.type === "leave") return { ...state, active: null };
+  if (action.type === "reset" && active.id === gardenId) return state;
   if (action.type === "reset")
     return {
       ...state,
-      active: begin(active.id, active.id === gardenId ? active.season : undefined),
+      active: begin(active.id),
     };
   switch (action.type) {
-    case "tend":
-      return active.id === gardenId ? { ...state, active: tendGarden(active, action.plot) } : state;
+    case "tend": {
+      if (active.id !== gardenId) return state;
+      const garden = tendGarden(active, action.plot);
+      return garden === active
+        ? state
+        : { active: garden, progress: { ...state.progress, garden } };
+    }
     case "perform":
       return "performed" in active
         ? { ...state, active: { ...active, performed: !active.performed } }

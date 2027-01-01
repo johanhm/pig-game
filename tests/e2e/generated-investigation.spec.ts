@@ -174,6 +174,12 @@ function safeStand(
 }
 /** Key remains held until actual persisted movement reaches an axis goal.
  * Do not assume wall-clock duration equals simulation time under software GL. */
+async function waitForRenderedFrame(page: Page) {
+  // A wall-clock key tap can miss every render in slow software WebGL. Wait
+  // for a real browser frame while the hardware-style key event remains held.
+  // This does not mutate or advance the game clock artificially.
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+}
 async function pointWalk(page: Page, target: Vector3Like, tolerance = 0.7) {
   for (let attempt = 0; attempt < 35; attempt++) {
     const p = (await snapshot(page)).story.worldPosition!;
@@ -182,9 +188,10 @@ async function pointWalk(page: Page, target: Vector3Like, tolerance = 0.7) {
       dz = target.z - p.z;
     // The path planner emits cardinal turns. Use a single held key instead of
     // diagonal pulses that can cut the certified narrow corridor. A minor
-    // off-axis residual is corrected first if it matters for corridor clearance.
+    // off-axis residual is corrected first if it exceeds the 0.22m clearance
+    // between a centred 0.28m-radius avatar and a cell edge.
     const axis =
-      Math.min(Math.abs(dx), Math.abs(dz)) > 0.28 && Math.max(Math.abs(dx), Math.abs(dz)) > 1.1
+      Math.min(Math.abs(dx), Math.abs(dz)) > 0.22 && Math.max(Math.abs(dx), Math.abs(dz)) > 0.65
         ? Math.abs(dx) < Math.abs(dz)
           ? "x"
           : "z"
@@ -202,7 +209,10 @@ async function pointWalk(page: Page, target: Vector3Like, tolerance = 0.7) {
     await page.keyboard.down(key);
     try {
       if (short) {
-        await page.waitForTimeout(Math.max(55, Math.min(170, Math.abs(residual) * 180)));
+        await page.waitForTimeout(Math.max(35, Math.min(150, Math.abs(residual) * 145)));
+        // Slow SwiftShader runner frames may be hundreds of milliseconds
+        // apart. Never release a precision correction before a render tick.
+        await waitForRenderedFrame(page);
       } else {
         await expect
           .poll(
@@ -228,6 +238,7 @@ async function pointWalk(page: Page, target: Vector3Like, tolerance = 0.7) {
     // position settle before issuing another command, rather than burn through
     // all attempts in a single persistence interval.
     await page.waitForTimeout(300);
+    await waitForRenderedFrame(page);
   }
   throw Error(
     `Actual walking iteration budget exhausted aiming ${JSON.stringify(target)} from ${JSON.stringify((await snapshot(page)).story.worldPosition)}`,
@@ -450,6 +461,34 @@ async function gather(page: Page, bound: BoundTerrain, id: string) {
   }
   await act(page, item, card);
 }
+test("V4 short keyboard correction follows a rendered frame at the recorded narrow road turn", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const bound = await newGame(page, 20894);
+  // This is the exact *accepted* pose from the failed CI trace. Validate it
+  // with the same real collision oracle and use the explicit pose-only test
+  // fixture; the separate full journey must still traverse every route node.
+  const recorded = { x: -76.388, y: 12, z: -161.819 };
+  const initial = await snapshot(page);
+  const read = obstacleReader(bound, initial, actualView(bound, initial, recorded).view);
+  expect(avatarStandStatus(read, [recorded.x, recorded.y, recorded.z])).toBe("safe");
+  await poseOnly(page, recorded);
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+    const target = { x: -77.5, y: 12.001, z: -161.5 };
+    await pointWalk(page, target, 0.55);
+    expect(horizontal((await snapshot(page)).story.worldPosition!, target)).toBeLessThanOrEqual(
+      0.55,
+    );
+    expect((await snapshot(page)).story.detective).toEqual(initial.story.detective);
+  } finally {
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+    await cdp.detach();
+  }
+});
+
 test("V4 real generated hub to Solgläntan via normal keyboard path, physical track requires magnifier", async ({
   page,
 }, info) => {

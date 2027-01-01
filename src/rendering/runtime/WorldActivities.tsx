@@ -21,7 +21,7 @@ import {
 import { enterPlayground, initialPlayground } from "../../domain/playground/physics";
 import { PlaygroundGraphics } from "../scenery/playground/PlaygroundGraphics";
 import { advancePlaygroundFrame } from "../scenery/playground/playgroundFrame";
-import { gardenGeometry } from "../scenery/playground/gardenGeometry";
+import { gardenGeometry, gardenGlassGeometry } from "../scenery/playground/gardenGeometry";
 import type { GardenSession } from "../../domain/activities/garden";
 import { activityStationGeometry } from "../scenery/playground/activityStationGeometry";
 import { WorldHtmlLabel } from "../overlays/WorldHtmlLabel";
@@ -96,10 +96,30 @@ function ActivityStation({
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     parent.add(mesh);
+    const glass =
+      target.id === "seasonal-garden" && garden
+        ? new THREE.Mesh(
+            gardenGlassGeometry(),
+            new THREE.MeshStandardMaterial({
+              vertexColors: true,
+              roughness: 0.35,
+              transparent: true,
+              opacity: 0.2,
+              side: THREE.DoubleSide,
+              depthWrite: false,
+            }),
+          )
+        : null;
+    if (glass) parent.add(glass);
     return () => {
       parent.remove(mesh);
       geometry.dispose();
       material.dispose();
+      if (glass) {
+        parent.remove(glass);
+        glass.geometry.dispose();
+        glass.material.dispose();
+      }
     };
   }, [target.id, garden]);
   return (

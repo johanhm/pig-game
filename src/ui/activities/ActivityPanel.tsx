@@ -1,4 +1,10 @@
-import { gardenComplete, gardenPlots, gardenSteps } from "../../domain/activities/garden";
+import {
+  gardenComplete,
+  gardenPlots,
+  gardenPlotDone,
+  gardenTasks,
+  type GardenPlotIndex,
+} from "../../domain/activities/garden";
 import type { KeyboardEvent } from "react";
 import {
   ballBoard,
@@ -23,7 +29,13 @@ export interface ActivityPanelProps {
     readonly action?: string;
     readonly performed?: string;
     readonly success?: string;
-    readonly steps?: readonly string[];
+    readonly gardenCards?: readonly {
+      plot: GardenPlotIndex;
+      name: string;
+      icon: string;
+      task?: string;
+      harvest: number;
+    }[];
   };
   readonly onAction: (action: ActivityAction) => void;
 }
@@ -198,11 +210,11 @@ export function ActivityPanel({ view, onAction }: ActivityPanelProps) {
         </>
       )}
       {session.id === "seasonal-garden" && (
-        <section className="activity-garden" aria-label="Fyra odlingsbäddar">
+        <section className="activity-garden" aria-label="Fruktträd, bär och grönsaker">
           <div className="activity-garden-plots">
-            {gardenPlots.map((plot) => {
+            {view.gardenCards?.map(({ plot, name, icon, task, harvest }) => {
               const stage = session.plots[plot]!;
-              const done = stage === gardenSteps(session.season);
+              const done = gardenPlotDone(session, plot);
               return (
                 <GameButton
                   key={plot}
@@ -211,22 +223,12 @@ export function ActivityPanel({ view, onAction }: ActivityPanelProps) {
                   disabled={done}
                   onClick={() => onAction({ type: "tend", id: session.id, plot })}
                 >
-                  <span aria-hidden="true">
-                    {done
-                      ? "✓"
-                      : session.season === "spring"
-                        ? "🌱"
-                        : session.season === "summer"
-                          ? stage === 0
-                            ? "💧"
-                            : "🥕"
-                          : session.season === "autumn"
-                            ? stage === 0
-                              ? "🍎"
-                              : "🍂"
-                            : "❄️"}
+                  <span aria-hidden="true">{icon}</span>
+                  <strong>{name}</strong>
+                  <span>
+                    {done ? "✓ Klar" : task} · {stage}/{gardenTasks(session.season, plot).length}
                   </span>
-                  <strong>Bädd {plot + 1}</strong> {done ? "Klar" : view.steps?.[stage]}
+                  {harvest > 0 && <small>🧺 {harvest} korgar</small>}
                 </GameButton>
               );
             })}
@@ -234,8 +236,9 @@ export function ActivityPanel({ view, onAction }: ActivityPanelProps) {
           <p role="status">
             {gardenComplete(session)
               ? view.success
-              : `Färdiga bäddar: ${session.plots.filter((stage) => stage === gardenSteps(session.season)).length} av 4`}
+              : `Färdiga odlingar: ${gardenPlots.filter((plot) => gardenPlotDone(session, plot)).length} av ${gardenPlots.length}`}
           </p>
+          <p>🧺 Skördekorgar totalt: {session.harvest.reduce((sum, count) => sum + count, 0)}</p>
         </section>
       )}
       {"performed" in session && (

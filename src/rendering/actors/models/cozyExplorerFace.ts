@@ -2,6 +2,7 @@ import * as T from "three";
 import { type AvatarPalette, type AvatarStyle } from "./avatarStyle";
 import { part, sphere, type ModelMaterial } from "./geometry";
 import { ellipticLoft, taperedCurve, type EllipticRing } from "./sculptGeometry";
+import { threeStrandPlait } from "./plaitGeometry";
 
 /** A separate original adventure-character sculpt for the two named players.
  * Facial features sit on the continuous head surface, not on independent
@@ -301,8 +302,8 @@ function hairSculpt(
   const long = !!style.wavyHair,
     braided = long && (style.outfit ?? "work") === "work",
     capped = !long && style.workCap && (style.outfit ?? "work") === "work",
-    cols = 48,
-    rows = 18;
+    cols = braided ? 42 : 48,
+    rows = braided ? 15 : 18;
   const positions: number[] = [],
     uv: number[] = [],
     colors: number[] = [],
@@ -404,20 +405,24 @@ function hairSculpt(
       [0.206, -0.7, 0.237],
       [0.203, -0.79, 0.244],
       [0.202, -0.83, 0.243],
-    ] as const;
-    for (const sign of [-1, 1]) {
-      for (let strand = 0; strand < 3; strand++) {
-        const points: [number, number, number][] = spine.map(([x, y, z], i) => {
-          const t = i / (spine.length - 1);
-          const angle = (strand / 3 + t * 2.4) * Math.PI * 2;
-          const radius = 0.035 * (1 - 0.73 * t);
-          return [sign * (x + Math.sin(angle) * radius), y, z + Math.cos(angle) * radius * 0.72];
-        });
-        const sections = spine.map((_, i) => ({
-          width: i === spine.length - 1 ? 0.009 : 0.031 - i * 0.0026,
-          depth: i === spine.length - 1 ? 0.009 : 0.026 - i * 0.0022,
-        }));
-        part(head, `shoulder_braid_${sign}`, taperedCurve(points, sections, 18, 6), m.hair);
+    ] satisfies [number, number, number][];
+    const plaitMaterial = m.hair.clone();
+    plaitMaterial.name = "plaitHair";
+    plaitMaterial.color.set("#ffffff");
+    plaitMaterial.vertexColors = true;
+    for (const sign of [-1, 1] as const) {
+      for (const [strand, path] of threeStrandPlait(spine, sign).entries()) {
+        const geometry = taperedCurve(path.points, path.sections, 36, 5);
+        const position = geometry.getAttribute("position");
+        const fibers: number[] = [];
+        for (let i = 0; i < position.count; i++) {
+          const hair = base
+            .clone()
+            .lerp(highlights, 0.055 + strand * 0.085 + 0.07 * (0.5 + 0.5 * Math.sin(i * 1.31)));
+          fibers.push(hair.r, hair.g, hair.b);
+        }
+        geometry.setAttribute("color", new T.Float32BufferAttribute(fibers, 3));
+        part(head, `shoulder_plait_${sign}`, geometry, plaitMaterial);
       }
       part(
         head,

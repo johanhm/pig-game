@@ -153,11 +153,35 @@ test("garden task starts only nearby, preserves progress when leaving and resets
   expect(result.current.board?.session).toEqual(result.current.runtime?.garden);
   act(() => result.current.exit());
   rerender({ ...args, season: "winter" });
-  expect(result.current.runtime?.garden?.plots).toEqual([0, 0, 0, 0]);
+  expect(result.current.runtime?.garden?.plots).toEqual(Array(9).fill(0));
   expect(result.current.runtime?.world.targets.find((t) => t.id === garden.id)?.label).toBe(
     "Vinterstädning",
   );
   rerender({ ...args, season: "summer" });
-  expect(result.current.runtime?.garden?.plots).toEqual([0, 0, 0, 0]);
+  expect(result.current.runtime?.garden?.plots).toEqual(Array(9).fill(0));
   expect(loadActivityProgress(identity).completed).toEqual([]);
+});
+
+test("harvest baskets survive reload without reopening the garden or touching story and another world's save", () => {
+  saveActivityProgress(identity, { schemaVersion: 1, completed: ["toy-gate"] });
+  localStorage.setItem(STORAGE_KEY, "existing story snapshot");
+  const summer = { ...args, season: "summer" as const };
+  const { result, unmount } = renderHook(() => useWorldActivities(summer));
+  const target = result.current.runtime!.world.targets.find((t) => t.id === "seasonal-garden")!;
+  act(() => expect(result.current.tryStartNearest(target.approach, false)).toBe(true));
+  act(() => result.current.onBoardAction({ type: "tend", id: "seasonal-garden", plot: 2 }));
+  act(() => result.current.onBoardAction({ type: "tend", id: "seasonal-garden", plot: 2 }));
+  expect(loadActivityProgress(identity).garden?.harvest[2]).toBe(1);
+  expect(loadActivityProgress(identity).completed).toEqual(["toy-gate"]);
+  unmount();
+  const restored = renderHook(() => useWorldActivities(summer));
+  expect(restored.result.current.runtime?.garden?.plots[2]).toBe(2);
+  expect(restored.result.current.controlsPaused).toBe(false);
+  act(() => expect(restored.result.current.tryStartNearest(target.approach, false)).toBe(true));
+  act(() =>
+    restored.result.current.onBoardAction({ type: "tend", id: "seasonal-garden", plot: 2 }),
+  );
+  expect(loadActivityProgress(identity).garden?.harvest[2]).toBe(1);
+  expect(loadActivityProgress("test-game-beta").garden).toBeUndefined();
+  expect(localStorage.getItem(STORAGE_KEY)).toBe("existing story snapshot");
 });

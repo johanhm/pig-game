@@ -1,8 +1,9 @@
 import * as T from "three";
-import { sphere, part, joint, curve, cylinder, box, type Vec3 } from "./geometry";
+import { sphere, part, joint, curve, cylinder, box } from "./geometry";
 import { palette, type AvatarStyle, type AvatarPalette } from "./avatarStyle";
 import { ellipticLoft, taperedCurve, fineCurve } from "./sculptGeometry";
 import { humanFace } from "./humanFace";
+import { humanHand } from "./humanHand";
 import { humanWardrobe } from "./humanWardrobe";
 import { pajamaPrint } from "./pajamaPrint";
 import { batchModel } from "./geometry";
@@ -116,67 +117,6 @@ function boot(leg: T.Group, m: AvatarPalette, casual = false, pajamas = false) {
         m.dark,
       );
   }
-}
-function hand(arm: T.Group, m: AvatarPalette, s: number) {
-  part(
-    arm,
-    "palm",
-    ellipticLoft(
-      [
-        [-0.74, 0.043, 0.039, 0.016],
-        [-0.69, 0.084, 0.057, 0.015],
-        [-0.61, 0.087, 0.063, 0.008],
-        [-0.55, 0.062, 0.052, 0.006],
-      ],
-      14,
-    ),
-    m.skin,
-    [s * 0.059, 0, 0],
-  );
-  for (let i = 0; i < 4; i++) {
-    const x = s * 0.059 + (i - 1.5) * 0.043,
-      y = -0.71 - Math.sin(i * 0.8) * 0.015;
-    part(
-      arm,
-      "relaxed_finger",
-      taperedCurve(
-        [
-          [x, y, 0.019],
-          [x, y - 0.045, 0.029],
-          [x + s * 0.006, y - 0.084, 0.05],
-        ],
-        [
-          { width: 0.026, depth: 0.022 },
-          { width: 0.024, depth: 0.023 },
-          { width: 0.013, depth: 0.012 },
-        ],
-        5,
-        6,
-      ),
-      m.skin,
-    );
-  }
-  const thumbX = -s * 0.004;
-  const points: Vec3[] = [
-    [thumbX, -0.617, 0.037],
-    [thumbX - s * 0.033, -0.655, 0.065],
-    [thumbX - s * 0.017, -0.696, 0.084],
-  ];
-  part(
-    arm,
-    "opposed_thumb",
-    taperedCurve(
-      points,
-      [
-        { width: 0.039, depth: 0.03 },
-        { width: 0.031, depth: 0.025 },
-        { width: 0.019, depth: 0.016 },
-      ],
-      7,
-      8,
-    ),
-    m.skin,
-  );
 }
 /** Static companion pose: upholstered seat height remains independent of
  * the ordinary player's animation rig or saved outfit. */
@@ -355,7 +295,7 @@ export function humanAvatar(
     boot(leg, m, casual, !!pajamas);
   }
   humanWardrobe(root, m, style);
-  for (const s of [-1, 1]) {
+  for (const s of [-1, 1] as const) {
     const arm = joint(root, s < 0 ? "leftArm" : "rightArm", [s * 0.42, 1.82, 0]);
     const sleeve = part(
       arm,
@@ -410,7 +350,7 @@ export function humanAvatar(
       ),
       pajamas ? m.primary : m.accent,
     );
-    hand(arm, m, s);
+    humanHand(arm, m, s, style.lively ? 0.015 : 0.052);
     if (pose === "footbath") {
       arm.rotation.x = -0.52;
       arm.rotation.z = s * -0.14;

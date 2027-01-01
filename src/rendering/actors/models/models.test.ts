@@ -366,7 +366,7 @@ it("gathers Jennie's work hair into two braids and leaves every home outfit comp
   const [, primary, secondary, style] = variants[1]!;
   const work = createAvatarModel("human", primary, secondary, { ...style, outfit: "work" });
   const head = requireJoint(work, "head");
-  const braided = head.getObjectByName("hair_batch") as THREE.Mesh;
+  const braided = head.getObjectByName("plaitHair_batch") as THREE.Mesh;
   const positions = braided.geometry.getAttribute("position");
   const tips = [false, false];
   for (let i = 0; i < positions.count; i++) {
@@ -384,6 +384,7 @@ it("gathers Jennie's work hair into two braids and leaves every home outfit comp
     const model = createAvatarModel("human", primary, secondary, { ...style, outfit });
     const indoor = requireJoint(model, "head");
     expect(indoor.getObjectByName("sole_batch")).toBeUndefined();
+    expect(indoor.getObjectByName("plaitHair_batch")).toBeUndefined();
     const browOnly = indoor.getObjectByName("hair_batch") as THREE.Mesh;
     browOnly.geometry.computeBoundingBox();
     expect(browOnly.geometry.boundingBox!.min.y).toBeGreaterThan(0.08);

@@ -90,15 +90,14 @@ describe("activity panel with real domain actions", () => {
 test("garden cells work with native click and keyboard and announce real completion", async () => {
   const user = userEvent.setup();
   render(<Harness id="seasonal-garden" />);
-  for (let plot = 1; plot <= 4; plot++) {
-    const bed = screen.getByRole("button", { name: new RegExp(`Bädd ${plot} Så frön`) });
-    if (plot === 1) {
-      bed.focus();
-      await user.keyboard("{Enter}");
-    } else await user.click(bed);
+  const orchard = screen.getByRole("region", { name: "Fruktträd, bär och grönsaker" });
+  const apple = within(orchard).getByRole("button", { name: /Äppelträd Beskär/ });
+  apple.focus();
+  await user.keyboard("{Enter}");
+  expect(within(orchard).getByRole("button", { name: /Äppelträd Täck jorden/ })).toBeEnabled();
+  for (const button of within(orchard).getAllByRole("button")) {
+    while (!(button as HTMLButtonElement).disabled) await user.click(button);
   }
-  expect(
-    within(screen.getByRole("region", { name: "Fyra odlingsbäddar" })).getByRole("status"),
-  ).toHaveTextContent("Alla fyra bäddar är sådda!");
+  expect(within(orchard).getByRole("status")).toHaveTextContent("Trädgården är redo för sommaren!");
   expect(screen.getByLabelText("Lösta pussel")).toHaveTextContent("0");
 });
