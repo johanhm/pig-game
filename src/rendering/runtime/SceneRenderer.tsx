@@ -2188,6 +2188,8 @@ export function SceneRenderer({
         <WorldActivities
           {...activityRuntime}
           farmhouse={farmhouse}
+          spaCharacterId={character.id}
+          spaOutfit={avatarConfig.outfit}
           getPlayerPosition={() => ({
             ...toVectorLike(currentPositionRef.current),
             y: currentPositionRef.current.y + jumpHeightRef.current,

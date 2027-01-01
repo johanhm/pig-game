@@ -61,10 +61,11 @@ export function cozyExplorerFace(head: T.Group, m: AvatarPalette, style: AvatarS
       const jaw = (1 - smooth(y, jawLine - 0.03, jawLine + 0.025)) * smooth(z, -0.09, 0.08);
       c.lerp(copper, jaw * 0.93);
     } else {
-      // A restrained light compensation on the lower jaw keeps this clean
-      // skin region from reading as a beard under downward game lighting.
-      const jawFill = (1 - smooth(y, -0.265, -0.145)) * smooth(z, 0.025, 0.095);
-      c.multiplyScalar(1 + 0.1 * jawFill);
+      // Small, baked nose modelling keeps her features readable even under
+      // the deliberately even face lighting. It never reaches the lower jaw.
+      const bridge = Math.exp(-((x / 0.039) ** 2 + ((y + 0.006) / 0.075) ** 2));
+      const sides = Math.exp(-(((Math.abs(x) - 0.056) / 0.028) ** 2 + ((y + 0.041) / 0.04) ** 2));
+      c.multiplyScalar(1 + front * (0.17 * bridge - 0.085 * sides));
     }
     if (spa) {
       // A cream mask conforms to the real face, with natural open skin around
@@ -90,13 +91,25 @@ export function cozyExplorerFace(head: T.Group, m: AvatarPalette, style: AvatarS
   complexion.vertexColors = true;
   const face = part(head, "cozy_head", faceGeometry, complexion);
   if (!male) {
-    // Avoid harsh self-shadow from hair/collar on the small face mesh. Its
-    // diffuse normals still react to sun and ambient light, with a tiny soft
-    // fill for the sculpt's downward-facing chin. Johan keeps his original
-    // beard shading and each hand/neck material is untouched.
-    complexion.emissive.copy(spa ? mask : skin);
-    complexion.emissiveIntensity = 0.12;
-    complexion.bumpScale = 0.0007;
+    // A very gently lit portrait material is deliberate here: physically lit
+    // downward-facing jaw facets can resemble stubble at game scale. Retain
+    // the actual skin/mask vertex palette and blend in just enough scene light
+    // for the face to stay cohesive with her surroundings. The eyes, hair,
+    // clothes, hands, neck and Johan's beard remain normally shaded.
+    complexion.bumpMap = null;
+    complexion.bumpScale = 0;
+    const lightMix = 0.02,
+      portraitExposure = 1.25;
+    complexion.userData.portraitLightMix = lightMix;
+    complexion.userData.portraitExposure = portraitExposure;
+    complexion.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <opaque_fragment>",
+        `outgoingLight = mix(diffuseColor.rgb * ${portraitExposure}, outgoingLight, ${lightMix});
+#include <opaque_fragment>`,
+      );
+    };
+    complexion.customProgramCacheKey = () => "jennie-even-complexion-v2";
     face.receiveShadow = false;
   }
   const localFace = new T.Mesh(faceGeometry, complexion);

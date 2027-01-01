@@ -319,7 +319,16 @@ it("keeps Jennie's clean chin softly lit and adds a distinct bounded spa outfit"
     spaFace = getFace(spa),
     beard = getFace(johan);
   expect(face.receiveShadow).toBe(false);
-  expect(face.material.emissiveIntensity).toBeCloseTo(0.12);
+  expect(face.material.userData.portraitLightMix).toBe(0.02);
+  expect(face.material.customProgramCacheKey()).toBe("jennie-even-complexion-v2");
+  expect(spaFace.material.customProgramCacheKey()).toBe("jennie-even-complexion-v2");
+  expect(beard.material.customProgramCacheKey()).not.toBe("jennie-even-complexion-v2");
+  const shader = { fragmentShader: "#include <opaque_fragment>" };
+  face.material.onBeforeCompile(
+    shader as Parameters<THREE.MeshStandardMaterial["onBeforeCompile"]>[0],
+    {} as THREE.WebGLRenderer,
+  );
+  expect(shader.fragmentShader).toContain("mix(diffuseColor.rgb * 1.25, outgoingLight, 0.02)");
   expect(beard.receiveShadow).toBe(true);
   expect(beard.material.emissive.getHex()).toBe(0);
   const pos = face.geometry.getAttribute("position"),
@@ -330,6 +339,9 @@ it("keeps Jennie's clean chin softly lit and adds a distinct bounded spa outfit"
       expect(tint.getX(i)).toBeGreaterThanOrEqual(skin.r * 0.99);
       expect(tint.getY(i)).toBeGreaterThanOrEqual(skin.g * 0.99);
       expect(tint.getZ(i)).toBeGreaterThanOrEqual(skin.b * 0.99);
+      expect(tint.getX(i)).toBeLessThanOrEqual(skin.r * 1.01);
+      expect(tint.getY(i)).toBeLessThanOrEqual(skin.g * 1.01);
+      expect(tint.getZ(i)).toBeLessThanOrEqual(skin.b * 1.01);
     }
   }
   const spaMats = getModelMaterials(spa);

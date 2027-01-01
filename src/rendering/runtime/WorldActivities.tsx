@@ -3,7 +3,9 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { farmhouseGeometry } from "../scenery/playground/farmhouseGeometry";
 import type { FarmhouseLayout } from "../../domain/world/farmhouse";
-import type { Vector3Like } from "../../domain/model";
+import { createFootbathCompanion, showFootbathCompanion } from "../actors/models/footbathCompanion";
+import { disposeModel } from "../actors/models/geometry";
+import type { PlayerOutfit, Vector3Like } from "../../domain/model";
 import {
   activityHud,
   canStartWorldActivity,
@@ -26,12 +28,14 @@ import { WorldHtmlLabel } from "../overlays/WorldHtmlLabel";
 import { combinedPlaygroundInput, usePlaygroundKeyboard } from "./activityInput";
 export interface WorldActivitiesProps extends ActivityRuntimeProps {
   readonly farmhouse?: FarmhouseLayout;
+  readonly spaCharacterId?: string;
+  readonly spaOutfit?: PlayerOutfit;
   readonly getPlayerPosition: () => Vector3Like;
   readonly isVehicleOccupied: () => boolean;
   readonly onApproach: (nodeId: string) => void;
   readonly focusRef: MutableRefObject<Vector3Like | null>;
 }
-function Farmhouse({ layout }: { layout: FarmhouseLayout }) {
+function Farmhouse({ layout, footbath }: { layout: FarmhouseLayout; footbath: boolean }) {
   const host = useRef<THREE.Group>(null);
   useLayoutEffect(() => {
     const parent = host.current;
@@ -50,6 +54,16 @@ function Farmhouse({ layout }: { layout: FarmhouseLayout }) {
       material.dispose();
     };
   }, []);
+  useLayoutEffect(() => {
+    const parent = host.current;
+    if (!parent || !footbath) return;
+    const companion = createFootbathCompanion();
+    parent.add(companion);
+    return () => {
+      parent.remove(companion);
+      disposeModel(companion);
+    };
+  }, [footbath]);
   return (
     <group
       name="village-walk-in-farmhouse"
@@ -247,7 +261,10 @@ export function WorldActivities(props: WorldActivitiesProps) {
         return (
           <group key={target.id}>
             {target.id === "squeaky-drawer" && props.farmhouse ? (
-              <Farmhouse layout={props.farmhouse} />
+              <Farmhouse
+                layout={props.farmhouse}
+                footbath={showFootbathCompanion(props.spaCharacterId ?? "", props.spaOutfit)}
+              />
             ) : target.id !== giantPlaygroundId && !target.existingProp ? (
               <ActivityStation
                 target={target}

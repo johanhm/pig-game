@@ -178,7 +178,73 @@ function hand(arm: T.Group, m: AvatarPalette, s: number) {
     m.skin,
   );
 }
-export function humanAvatar(primary: string, secondary: string, style: AvatarStyle = {}) {
+/** Static companion pose: upholstered seat height remains independent of
+ * the ordinary player's animation rig or saved outfit. */
+function footbathLeg(leg: T.Group, m: AvatarPalette) {
+  part(
+    leg,
+    "rolled_trouser_leg",
+    taperedCurve(
+      [
+        [0, 0, -0.01],
+        [0, -0.035, 0.28],
+        [0, -0.1, 0.45],
+        [0, -0.27, 0.49],
+        [0, -0.42, 0.49],
+      ],
+      [
+        { width: 0.14, depth: 0.14 },
+        { width: 0.14, depth: 0.13 },
+        { width: 0.125, depth: 0.125 },
+        { width: 0.105, depth: 0.105 },
+        { width: 0.1, depth: 0.1 },
+      ],
+      20,
+      12,
+    ),
+    m.dark,
+  );
+  part(
+    leg,
+    "rolled_trouser_hem",
+    new T.TorusGeometry(0.103, 0.018, 6, 16),
+    m.dark,
+    [0, -0.41, 0.49],
+    [1, 1, 1],
+    [Math.PI / 2, 0, 0],
+  );
+  part(
+    leg,
+    "bare_calf",
+    ellipticLoft(
+      [
+        [-0.78, 0.068, 0.07, 0.49],
+        [-0.68, 0.081, 0.079, 0.49],
+        [-0.51, 0.094, 0.09, 0.49],
+        [-0.4, 0.091, 0.09, 0.49],
+      ],
+      14,
+    ),
+    m.skin,
+  );
+  part(leg, "bare_foot", sphere(16, 10), m.skin, [0, -0.795, 0.58], [0.103, 0.073, 0.18]);
+  for (let toe = 0; toe < 4; toe++)
+    part(
+      leg,
+      "bare_toes",
+      sphere(6, 4),
+      m.skin,
+      [-0.063 + toe * 0.042, -0.79, 0.73 - toe * 0.012],
+      [0.029, 0.029, 0.043],
+    );
+}
+
+export function humanAvatar(
+  primary: string,
+  secondary: string,
+  style: AvatarStyle = {},
+  pose: "standing" | "footbath" = "standing",
+) {
   const root = new T.Group();
   root.name = "AvatarRig";
   const workwear = style.lively && (style.outfit ?? "work") === "work";
@@ -193,6 +259,10 @@ export function humanAvatar(primary: string, secondary: string, style: AvatarSty
   );
   for (const s of [-1, 1]) {
     const leg = joint(root, s < 0 ? "leftLeg" : "rightLeg", [s * 0.172, 1.0, 0]);
+    if (pose === "footbath") {
+      footbathLeg(leg, m);
+      continue;
+    }
     const trouser = part(
       leg,
       "shaped_trouser_leg",
@@ -341,6 +411,10 @@ export function humanAvatar(primary: string, secondary: string, style: AvatarSty
       pajamas ? m.primary : m.accent,
     );
     hand(arm, m, s);
+    if (pose === "footbath") {
+      arm.rotation.x = -0.52;
+      arm.rotation.z = s * -0.14;
+    }
   }
   part(root, "neck", cylinder(0.102, 0.12, 0.23), m.skin, [0, 2.165, 0]);
   const head = joint(root, "head", [0, 2.54, 0.02]);
