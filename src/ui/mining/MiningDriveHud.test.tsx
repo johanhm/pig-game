@@ -60,3 +60,17 @@ it("independent held native sources release on cancellation, scanner, pause, unm
   unmount();
   expect(props.onDirection).toHaveBeenLastCalledWith("left", false);
 });
+it("supports dedicated keyboard shortcuts and ignores repeated or paused input", () => {
+  const props = callbacks();
+  const { rerender } = render(<MiningDriveHud {...props} />);
+  fireEvent.keyDown(window, { key: "2" });
+  expect(props.onAim).toHaveBeenLastCalledWith("down");
+  fireEvent.keyDown(window, { key: "3" });
+  expect(props.onAim).toHaveBeenLastCalledWith("up");
+  fireEvent.keyDown(window, { key: "b" });
+  fireEvent.keyDown(window, { key: "b", repeat: true });
+  expect(props.onToggleDig).toHaveBeenCalledTimes(1);
+  rerender(<MiningDriveHud {...props} paused />);
+  fireEvent.keyDown(window, { key: "1" });
+  expect(props.onAim).toHaveBeenCalledTimes(2);
+});

@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
-import { TerrainMaterial, type CellCoord } from "../terrain";
+import { createRawTerrainAuthority } from "./terrainAuthority";
+import { describe, expect, it, vi } from "vitest";
+import { TerrainMaterial, emptyJournal, chunkKey, splitCell, type CellCoord } from "../terrain";
 import {
+  TerrainCollisionCache,
   advanceTerrainAvatar,
   avatarStandStatus,
   createTerrainAvatar,
@@ -70,4 +72,37 @@ describe("actual voxel avatar occupancy", () => {
     expect(terrainCellFromFace([0, 2.4, -0.5], [-1, 0, 0])).toEqual([0, 2, -1]);
     expect(terrainCellFromFace([0, 0, 0], [0.2, 0.2, 0.2])).toBeNull();
   });
+});
+
+it("retains unchanged logical chunks and keeps readiness snapshots stable until residency or revision changes", () => {
+  const authority = createRawTerrainAuthority({ seed: 123, generatorVersion: 3 });
+  const spy = vi.spyOn(authority, "generateChunk");
+  const cache = new TerrainCollisionCache(authority);
+  const solid: CellCoord = [0, authority.surfaceHeight(0, 0) - 1, 0];
+  const neighbor: CellCoord = [16, solid[1], 0];
+  const a = chunkKey(splitCell(solid).chunk),
+    b = chunkKey(splitCell(neighbor).chunk);
+  const known = new Set([a, b]);
+  const journal = emptyJournal();
+  cache.update(journal, known, { [a]: 0, [b]: 0 });
+  cache.read(solid);
+  cache.read(neighbor);
+  const before = cache.readyRevisions;
+  expect(spy).toHaveBeenCalledTimes(2);
+  expect(cache.readyRevisions).toBe(before);
+  cache.read(solid);
+  expect(cache.readyRevisions).toBe(before);
+  const changed = authority.applyEdits(journal, [
+    { cell: solid, material: TerrainMaterial.Air },
+  ]).journal;
+  expect(changed.revision).toBe(1);
+  cache.update(changed, known, { [a]: 1, [b]: 1 });
+  expect(cache.readyRevisions).toEqual({ [b]: 1 });
+  cache.read(neighbor);
+  expect(spy).toHaveBeenCalledTimes(2);
+  expect(cache.read(solid)).toBe(TerrainMaterial.Air);
+  expect(spy).toHaveBeenCalledTimes(3);
+  cache.update(changed, known, { [a]: 0, [b]: 1 });
+  expect(cache.read(solid)).toBe("unready");
+  expect(cache.readyRevisions).toEqual({ [b]: 1 });
 });

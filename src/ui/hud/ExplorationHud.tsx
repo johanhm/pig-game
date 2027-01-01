@@ -9,6 +9,7 @@ export interface HudAction {
   readonly onAction: () => void;
   readonly active?: boolean;
   readonly disabled?: boolean;
+  readonly keyHint?: string;
 }
 export function ExplorationHud({
   character,
@@ -16,8 +17,11 @@ export function ExplorationHud({
   objective,
   showObjective = true,
   onPause,
+  cameraPerspective,
+  onToggleCamera,
   onNotebook,
   tools = [],
+  toolKeyboardEnabled = true,
   context,
   nextContext,
   modeHud,
@@ -30,8 +34,11 @@ export function ExplorationHud({
   objective: string;
   showObjective?: boolean;
   onPause: () => void;
+  cameraPerspective?: "first" | "third";
+  onToggleCamera?: () => void;
   onNotebook?: () => void;
   tools?: readonly HudAction[];
+  toolKeyboardEnabled?: boolean;
   context?: HudAction;
   nextContext?: () => void;
   modeHud?: ReactNode;
@@ -65,6 +72,21 @@ export function ExplorationHud({
             <strong>{objective}</strong>
           </button>
         )}
+        {onToggleCamera && (
+          <GameButton
+            type="button"
+            className="pig-button pig-camera-toggle"
+            aria-label={
+              cameraPerspective === "first"
+                ? "Byt till tredjepersonsvy"
+                : "Byt till förstapersonsvy"
+            }
+            aria-pressed={cameraPerspective === "first"}
+            onClick={onToggleCamera}
+          >
+            {cameraPerspective === "first" ? "1:a person" : "3:e person"}
+          </GameButton>
+        )}
       </div>
       <div className="pig-hud-top-right">
         <GameButton icon="menu.pause" type="button" className="pig-button" onClick={onPause}>
@@ -92,7 +114,7 @@ export function ExplorationHud({
       )}
       {tools.length > 0 && (
         <div className="pig-hotbar">
-          <ToolHotbar tools={tools} />
+          <ToolHotbar tools={tools} keyboardEnabled={toolKeyboardEnabled} />
         </div>
       )}
       <div className="pig-hud-right-column">

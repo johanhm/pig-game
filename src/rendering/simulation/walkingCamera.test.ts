@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   attachWalkingCameraInput,
+  followCameraPosition,
   initialWalkingCameraOrbit,
   rotateWalkingCamera,
   rotateWalkingVector,
@@ -31,6 +32,48 @@ describe("walking camera", () => {
     const upper = rotateWalkingCamera(orbit, 0, 100);
     expect(walkingCameraOffset(6.8, 12.5, upper).y).toBeLessThan(Math.hypot(6.8, 12.5));
     expect(upper.revision).toBe(1);
+  });
+
+  it("carries a walking or driving camera with its target even on a slow rendering frame", () => {
+    const offset = { x: 0, y: 6.8, z: 12.5 };
+    const position = { x: 10, y: 2, z: 20 };
+    for (const mode of ["walking", "vehicle:ow-volvo", "farm", "drill", "rocket"]) {
+      const initial = { mode, position };
+      const camera = followCameraPosition(position, null, initial, offset, 0.1, 1 / 60);
+      const moved = { mode, position: { x: 12, y: 2.5, z: 17 } };
+      expect(followCameraPosition(camera, initial, moved, offset, 0.1, 1 / 8)).toEqual({
+        x: 12,
+        y: 9.3,
+        z: 29.5,
+      });
+    }
+  });
+
+  it("smooths changed orbit framing equally over real time at different frame rates", () => {
+    const anchor = { mode: "walking", position: { x: 0, y: 0, z: 0 } };
+    const camera = { x: 0, y: 6.8, z: 12.5 };
+    const changed = { x: 12.5, y: 6.8, z: 0 };
+    const fast = Array.from({ length: 10 }).reduce<typeof camera>(
+      (pos) => followCameraPosition(pos, anchor, anchor, changed, 0.1, 1 / 60),
+      camera,
+    );
+    const slow = followCameraPosition(camera, anchor, anchor, changed, 0.1, 10 / 60);
+    expect(fast.x).toBeCloseTo(slow.x);
+    expect(fast.z).toBeCloseTo(slow.z);
+    expect(slow.x).toBeGreaterThan(0);
+    expect(slow.x).toBeLessThan(changed.x);
+  });
+
+  it("snaps to a distant recovery teleport and smoothly transitions to a different local subject", () => {
+    const old = { mode: "walking", position: { x: 0, y: 0, z: 0 } };
+    const offset = { x: 0, y: 6.8, z: 12.5 };
+    const recovered = { mode: "walking", position: { x: 120, y: 3, z: -100 } };
+    const next = followCameraPosition(offset, old, recovered, offset, 0.1, 1 / 60);
+    expect(next).toEqual({ x: 120, y: 9.8, z: -87.5 });
+    const closeVehicle = { mode: "vehicle:ow-volvo", position: { x: 122, y: 3, z: -100 } };
+    const transition = followCameraPosition(next, recovered, closeVehicle, offset, 0.1, 1 / 60);
+    expect(transition.x).toBeGreaterThan(next.x);
+    expect(transition.x).toBeLessThan(closeVehicle.position.x);
   });
 
   it("distinguishes tap from drag, ignores additional pointers, and suppresses only the drag click", () => {

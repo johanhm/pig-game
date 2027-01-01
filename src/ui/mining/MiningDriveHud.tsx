@@ -10,6 +10,7 @@ export interface MiningDriveHudProps {
   readonly aim: MiningDriveAim;
   readonly dig: boolean;
   readonly paused?: boolean;
+  readonly notice?: string;
   readonly onAim: (aim: MiningDriveAim) => void;
   readonly onToggleDig: () => void;
   readonly onScanner: () => void;
@@ -19,8 +20,8 @@ export interface MiningDriveHudProps {
 }
 const aims: readonly { value: MiningDriveAim; label: string; icon: GameIconName }[] = [
   { value: "horizontal", label: "Horisontellt", icon: "miner.drilltoggle" },
-  { value: "up", label: "Uppåt", icon: "touch.direction.north" },
   { value: "down", label: "Nedåt", icon: "touch.direction.south" },
+  { value: "up", label: "Uppåt", icon: "touch.direction.north" },
 ];
 const directions: readonly ModeDirection[] = [
   { direction: "up", label: "Kör framåt", icon: "vehicle.accelerate" },
@@ -36,6 +37,7 @@ export function MiningDriveHud({
   aim,
   dig,
   paused = false,
+  notice,
   onAim,
   onToggleDig,
   onScanner,
@@ -71,6 +73,31 @@ export function MiningDriveHud({
       release();
     };
   }, []);
+  useEffect(() => {
+    if (paused) return;
+    function shortcut(event: KeyboardEvent) {
+      if (
+        event.repeat ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        (event.target instanceof HTMLElement &&
+          (event.target.isContentEditable ||
+            /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)))
+      )
+        return;
+      const key = event.key.toLowerCase();
+      if (key === "b") {
+        event.preventDefault();
+        onToggleDig();
+      } else if (key === "1" || key === "2" || key === "3") {
+        event.preventDefault();
+        onAim(key === "1" ? "horizontal" : key === "2" ? "down" : "up");
+      }
+    }
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, [paused, onAim, onToggleDig]);
   function update(direction: DirectionalControl, source: number | string, active: boolean) {
     if (direction === "handbrake" || (paused && active)) return;
     const sources = held.current.get(direction) ?? new Set<number | string>();
@@ -108,13 +135,20 @@ export function MiningDriveHud({
             {selected.label}
           </span>
         </div>
-        <small>WASD / pilar · Gräv och sök efter fynd</small>
+        <small>
+          Håll framåt för att köra och borra. Sväng på stället. WASD / pilar · B: borr av/på
+        </small>
+        {notice && (
+          <small className="mining-drive-notice" role="status">
+            {notice}
+          </small>
+        )}
       </ModeStatus>
       {!paused && (
         <>
           <GamePanel motif="mole" className="mining-drive-console">
             <h3>
-              <GameIcon name="miner.depth" /> Borrens riktning
+              <GameIcon name="miner.depth" /> Borrens riktning · 1 / 2 / 3
             </h3>
             <div className="mining-drive-aims" role="group" aria-label="Borrens riktning">
               {aims.map((option) => (

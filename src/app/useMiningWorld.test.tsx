@@ -1,3 +1,4 @@
+import type { DrillInput } from "../domain/mining";
 import { farmhouseObstacleId } from "../domain/world/farmhouse";
 import { createMapCheckpoint, worldMapKey } from "../domain/world/mapDiscovery";
 import { act, renderHook } from "@testing-library/react";
@@ -395,4 +396,40 @@ it("preserves house construction protection without blocking precise walking ins
   expect(h.result.current.port?.walkBlockedCell(cell, farmhouseObstacleId)).toBe(false);
   await send(true);
   expect(h.result.current.port?.walkBlockedCell(cell, farmhouseObstacleId)).toBe(true);
+});
+
+it("turns stationary, defers vertical angle until throttle and resets controls on recall", async () => {
+  const f = await setup();
+  const h = renderHook(() => useMiningWorld(f.options));
+  const frame = async (input: DrillInput | null = null) =>
+    act(async () =>
+      h.result.current.port?.onFrame({
+        dt: 0.1,
+        feet: standoff,
+        readyRevisions: f.ready(),
+        input,
+      }),
+    );
+  await frame();
+  act(() => h.result.current.board());
+  expect(h.result.current.mode).toBe("drill");
+  const original = h.result.current.view!.drill;
+  const steering = {
+    direction: [Math.sin(0.2), 0, Math.cos(0.2)] as const,
+    throttle: 0 as const,
+    dig: false,
+  };
+  await frame(steering);
+  await frame(steering);
+  expect(h.result.current.view?.drill.position).toEqual(original.position);
+  expect(h.result.current.view?.drill.heading[0]).toBeCloseTo(Math.sin(0.2));
+  act(() => h.result.current.changeAim("down"));
+  expect(h.result.current.dig).toBe(true);
+  await frame(steering);
+  await frame(steering);
+  expect(h.result.current.view?.drill.heading[1]).toBe(0);
+  expect(f.session.view.header.terrainRevision).toBe(0);
+  act(() => h.result.current.requestRecall());
+  expect(h.result.current.aim).toBe("horizontal");
+  expect(h.result.current.dig).toBe(false);
 });

@@ -1,4 +1,10 @@
-import { chunkKey, type TerrainJournal, type TerrainSpec } from "../../../domain/terrain";
+import {
+  chunkKey,
+  splitCell,
+  VOXEL_SIZE,
+  type TerrainJournal,
+  type TerrainSpec,
+} from "../../../domain/terrain";
 import type { TerrainDescriptor } from "../../../domain/world/terrainDescriptor";
 import {
   sameTerrainIdentity,
@@ -27,6 +33,12 @@ export class TerrainStream {
   private readonly spec: TerrainIdentity;
   private readonly queue: MeshQueue<TerrainMeshJob, TerrainMeshResult>;
   private selected = new Map<string, TerrainStreamTarget>();
+  private planned: {
+    center: string;
+    previous: ReadonlyMap<string, TerrainStreamTarget>;
+    targets: readonly TerrainStreamTarget[];
+    required: readonly string[];
+  } | null = null;
   private readonly requested = new Map<string, { detail: MeshDetail; revision: number }>();
   private readonly failures = new Map<string, string>();
   private lastRevision = -1;
@@ -104,13 +116,26 @@ export class TerrainStream {
   retryFailed() {
     this.failures.clear();
   }
-  /** Query the full selected core plus six-face halo before streaming. */
-  requiredKeys(focus: readonly [number, number, number]): readonly string[] {
+  private plan(focus: readonly [number, number, number]) {
+    const center = chunkKey(
+      splitCell([
+        Math.floor(focus[0] / VOXEL_SIZE),
+        Math.floor(focus[1] / VOXEL_SIZE),
+        Math.floor(focus[2] / VOXEL_SIZE),
+      ]).chunk,
+    );
+    if (this.planned?.center === center && this.planned.previous === this.selected)
+      return this.planned;
     const previous = new Map(Array.from(this.selected, ([key, target]) => [key, target.detail]));
     const targets = planTerrainStream(focus, previous, this.capacity, this.surfaceHeight);
-    return [
+    const required = [
       ...new Set(targets.flatMap((target) => terrainMeshNeighbors(target.coord).map(chunkKey))),
     ].sort();
+    return (this.planned = { center, previous: this.selected, targets, required });
+  }
+  /** Query the full selected core plus six-face halo before streaming. */
+  requiredKeys(focus: readonly [number, number, number]): readonly string[] {
+    return this.plan(focus).required;
   }
   refresh(
     focus: readonly [number, number, number],
@@ -139,8 +164,7 @@ export class TerrainStream {
       }
     }
     this.lastRevision = journal.revision;
-    const previous = new Map(Array.from(this.selected, ([key, target]) => [key, target.detail]));
-    const targets = planTerrainStream(focus, previous, this.capacity, this.surfaceHeight);
+    const targets = this.plan(focus).targets;
     const selection = new Map(targets.map((target) => [target.key, target]));
     for (const key of this.selected.keys())
       if (!selection.has(key)) {
@@ -149,7 +173,11 @@ export class TerrainStream {
         this.requested.delete(key);
         this.failures.delete(key);
       }
-    this.selected = selection;
+    if (
+      selection.size !== this.selected.size ||
+      targets.some((target) => this.selected.get(target.key)?.detail !== target.detail)
+    )
+      this.selected = selection;
     for (const target of targets) {
       if (
         knownKeys &&
@@ -175,6 +203,7 @@ export class TerrainStream {
     this.queue.dispose();
     this.store.dispose();
     this.selected.clear();
+    this.planned = null;
     this.requested.clear();
     this.failures.clear();
   }

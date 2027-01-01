@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { starterSiteTemplates } from "../content/world/siteTemplates";
 import { createNewComposedTerrain, type TerrainIdentity } from "../domain/world/terrainAuthority";
 import {
@@ -130,6 +130,19 @@ it("boards actual composed dock, commits excavation without motion, rejects stal
   expect(f.controller.exit(f.ready())).toBe("exited");
   expect(f.controller.view.exitFeet).toEqual(lane.facility.standoff);
 });
+it("recovery releases a stranded drill even during excavation without losing committed claims", async () => {
+  const f = fixture();
+  await f.load();
+  expect(f.controller.board(lane.facility.standoff, f.ready())).toBe("boarded");
+  for (let i = 0; i < 28; i++) expect(await f.controller.tick(forward, f.ready())).toBe("moved");
+  const mining = f.controller.tick(down, f.ready());
+  f.controller.recoverToDock();
+  await mining;
+  expect(f.controller.drillState.occupied).toBe(false);
+  expect(f.controller.drillState.position).toEqual(lane.facility.center);
+  expect(f.snapshot().resourceClaims.length).toBeGreaterThan(0);
+  expect(f.controller.recallTarget).toBeUndefined();
+});
 it("fails closed after durable readback failure, reconciles full ledger without duplicate award", async () => {
   const f = fixture();
   await f.load();
@@ -207,4 +220,42 @@ it("nonterrain collider and protected support cannot be excavated, one full-ledg
   expect(await f.controller.replant(origin, treeId, f.ready())).toBe("removed");
   expect(f.snapshot().objects).toEqual([]);
   expect(f.snapshot().resourceClaims).toEqual([`tree.${treeId}`]);
+});
+
+it("reuses generated chunks across repeated driving ticks, invalidates on journal changes", async () => {
+  const f = fixture();
+  await f.load();
+  const generate = vi.spyOn(bound.authority, "generateChunk");
+  try {
+    expect(f.controller.board(lane.facility.standoff, f.ready())).toBe("boarded");
+    const initial = generate.mock.calls.length;
+    expect(initial).toBeGreaterThan(0);
+    for (let i = 0; i < 10; i++) expect(await f.controller.tick(forward, f.ready())).toBe("moved");
+    // All the movement fits the same small local voxel window, not 10 complete
+    // regenerations of the same terrain.
+    expect(generate.mock.calls.length).toBeLessThan(initial + 5);
+    for (let i = 10; i < 28; i++) expect(await f.controller.tick(forward, f.ready())).toBe("moved");
+    expect(await f.controller.tick(down, f.ready())).toBe("excavating");
+    generate.mockClear();
+    expect(await f.controller.tick(down, f.ready(0))).toBe("waiting-chunks");
+    expect(generate).not.toHaveBeenCalled();
+    await f.controller.tick(down, f.ready());
+    expect(generate).toHaveBeenCalled();
+  } finally {
+    generate.mockRestore();
+  }
+});
+
+it("preserves drill identity for an accepted supported idle tick", async () => {
+  const f = fixture();
+  await f.load();
+  expect(f.controller.board(lane.facility.standoff, f.ready())).toBe("boarded");
+  const parked = f.controller.drillState;
+  expect(
+    await f.controller.tick({ direction: parked.heading, throttle: 0, dig: false }, f.ready()),
+  ).toBe("parked");
+  expect(f.controller.drillState).toBe(parked);
+  expect(await f.controller.tick({ direction: parked.heading, throttle: 0, dig: false }, {})).toBe(
+    "waiting-chunks",
+  );
 });

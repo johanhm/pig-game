@@ -208,6 +208,7 @@ export const saveStatusText = (status: SaveStatus) =>
   ];
 export function PauseMenu({
   onResume,
+  onRecover,
   onSettings,
   onWardrobe,
   onFarmDiary,
@@ -217,6 +218,7 @@ export function PauseMenu({
   saveStatus,
 }: {
   onResume: () => void;
+  onRecover?: () => void;
   onSettings: () => void;
   onWardrobe?: () => void;
   onFarmDiary?: () => void;
@@ -237,6 +239,11 @@ export function PauseMenu({
         >
           Fortsätt
         </GameButton>
+        {onRecover && (
+          <GameButton className="pig-button" type="button" onClick={onRecover}>
+            Fastnat? Återvänd hem
+          </GameButton>
+        )}
         <GameButton icon="menu.settings" className="pig-button" type="button" onClick={onSettings}>
           Inställningar
         </GameButton>
@@ -387,6 +394,7 @@ export interface ControlHelp {
 export const walkControls: readonly ControlHelp[] = [
   { keys: "WASD / pilar / styrkors", action: "Gå" },
   { keys: "Dra i spelvärlden / J och L", action: "Rotera kameran" },
+  { keys: "1:a / 3:e person", action: "Byt mellan första- och tredjepersonsvy" },
   { keys: "Dra uppåt eller nedåt / I och K", action: "Luta kameran" },
   { keys: "Mellanslag", action: "Hoppa" },
   { keys: "Skift", action: "Spring" },

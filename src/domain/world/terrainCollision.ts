@@ -20,6 +20,7 @@ export class TerrainCollisionCache {
   private known: ReadonlySet<string> = new Set();
   private visual: Readonly<Record<string, number>> = {};
   private readonly cache = new Map<string, Uint8Array>();
+  private readySnapshot: Readonly<Record<string, number>> | null = null;
   constructor(private readonly authority: TerrainAuthority) {}
   update(
     journal: TerrainJournal,
@@ -28,11 +29,31 @@ export class TerrainCollisionCache {
   ) {
     if (this.journal && journal.revision < this.journal.revision)
       throw Error("Older collision terrain revision");
-    if (this.journal?.revision !== journal.revision) this.cache.clear();
+    const previous = this.journal;
+    if (previous?.revision !== journal.revision) this.readySnapshot = null;
     this.journal = journal;
     this.known = known;
     this.visual = visual;
-    for (const key of this.cache.keys()) if (!this.current(key)) this.cache.delete(key);
+    // A material chunk depends only on immutable base and its own sparse row.
+    // Reuse it even after excavation elsewhere, but require that the new
+    // authoritative window still knows the row and has current visual proof.
+    for (const key of this.cache.keys()) {
+      const oldRow = previous?.chunks[key],
+        newRow = journal.chunks[key];
+      const sameRow =
+        oldRow === newRow ||
+        (!!oldRow &&
+          !!newRow &&
+          oldRow.revision === newRow.revision &&
+          Object.keys(oldRow.cells).length === Object.keys(newRow.cells).length &&
+          Object.entries(oldRow.cells).every(
+            ([index, material]) => newRow.cells[index] === material,
+          ));
+      if (!this.current(key) || !sameRow) {
+        this.cache.delete(key);
+        this.readySnapshot = null;
+      }
+    }
   }
   private current(key: string): boolean {
     return (
@@ -51,6 +72,7 @@ export class TerrainCollisionCache {
     if (!coord) return null;
     const data = this.authority.generateChunk(coord, this.journal).materials;
     this.cache.set(key, data);
+    this.readySnapshot = null;
     if (this.cache.size > COLLISION_CAPACITY) this.cache.delete(this.cache.keys().next().value!);
     return data;
   }
@@ -83,17 +105,20 @@ export class TerrainCollisionCache {
         for (let z = a[2]; z <= b[2]; z++) this.materialChunk(chunkKey([x, y, z]));
   }
   get readyRevisions(): Readonly<Record<string, number>> {
-    return Object.fromEntries(
-      [...this.cache.keys()]
-        .filter((key) => this.current(key))
-        .map((key) => [key, this.journal!.revision]),
-    );
+    return (this.readySnapshot ??= Object.freeze(
+      Object.fromEntries(
+        [...this.cache.keys()]
+          .filter((key) => this.current(key))
+          .map((key) => [key, this.journal!.revision]),
+      ),
+    ));
   }
   get resident() {
     return this.cache.size;
   }
   clear() {
     this.cache.clear();
+    this.readySnapshot = null;
     this.journal = null;
     this.known = new Set();
     this.visual = {};

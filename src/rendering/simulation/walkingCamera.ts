@@ -34,6 +34,36 @@ export function walkingCameraOffset(
   );
 }
 
+// Carry the camera along with its subject, independent of rendering frame rate.
+export type FollowAnchor = { mode: string; position: Vector3Like };
+
+export function followCameraPosition(
+  camera: Vector3Like,
+  previous: FollowAnchor | null,
+  anchor: FollowAnchor,
+  offset: Vector3Like,
+  lerpAt60Hz: number,
+  deltaSeconds: number,
+): Vector3Like {
+  const target = anchor.position;
+  const goal = { x: target.x + offset.x, y: target.y + offset.y, z: target.z + offset.z };
+  if (!previous) return goal;
+  const dx = target.x - previous.position.x;
+  const dy = target.y - previous.position.y;
+  const dz = target.z - previous.position.z;
+  const continuous = previous.mode === anchor.mode;
+  // Teleports must immediately regain the subject rather than showing the old area.
+  if (Math.hypot(dx, dy, dz) > 14) return goal;
+  const alpha =
+    1 - Math.pow(1 - Math.max(0, Math.min(1, lerpAt60Hz)), Math.max(0, deltaSeconds) * 60);
+  // Only interpolate changes in framing/orbit; ordinary movement does not need
+  // a trailing spring. This also keeps low-FPS devices responsive.
+  const x = camera.x + (continuous ? dx : 0);
+  const y = camera.y + (continuous ? dy : 0);
+  const z = camera.z + (continuous ? dz : 0);
+  return { x: x + (goal.x - x) * alpha, y: y + (goal.y - y) * alpha, z: z + (goal.z - z) * alpha };
+}
+
 // R3F click handlers still own taps. Only a genuine canvas drag captures the
 // pointer, changes the view and suppresses the subsequent click.
 export function attachWalkingCameraInput(

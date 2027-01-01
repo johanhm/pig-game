@@ -480,119 +480,198 @@ function explorerKit(root: T.Group, m: AvatarPalette, wardrobe: AvatarStyle["war
   }
 }
 
-function kitchenApron(root: T.Group, m: AvatarPalette) {
-  // A light red-trimmed cotton apron with a gathered hem, wavy ruffles
-  // on the side edges and a gathered waist tie. Stay clear of moving knees.
-  panel(
-    root,
-    "white_apron_body",
-    [
-      [-0.18, 1.86],
-      [0.18, 1.86],
-      [0.185, 1.45],
-      [0.28, 1.13],
-      [0.32, 0.86],
-      [0.23, 0.82],
-      [-0.23, 0.82],
-      [-0.32, 0.86],
-      [-0.28, 1.13],
-      [-0.185, 1.45],
-    ],
-    m.white,
-    0.268,
-    0.035,
-  );
-  const pts: ShapePoint[] = [];
-  for (let i = 0; i <= 56; i++) {
-    const x = -0.324 + (0.648 * i) / 56;
-    pts.push([x, 0.795 - 0.04 * (0.5 + 0.5 * Math.sin((i * Math.PI) / 4))]);
-  }
-  pts.push([0.315, 0.874], [-0.315, 0.874]);
-  panel(root, "red_apron_ruffled_hem", pts, m.red, 0.284, 0.022);
-  for (const sign of [-1, 1]) {
-    const ruffle: ShapePoint[] = [];
-    for (let i = 0; i <= 40; i++) {
-      const t = i / 40;
-      const y = 1.86 - t * 1.001;
-      const x = 0.185 + 0.12 * Math.max(0, (t - 0.35) / 0.65);
-      ruffle.push([sign * (x + 0.009 + 0.025 * (0.5 + 0.5 * Math.sin((i * Math.PI) / 4))), y]);
+/** Sewn cloth surface with shared vertices so the folds catch the game lighting. */
+function apronSurface(
+  root: T.Group,
+  name: string,
+  mat: ModelMaterial,
+  rows: number,
+  columns: number,
+  point: (t: number, u: number) => Vec3,
+) {
+  const positions: number[] = [];
+  const uv: number[] = [];
+  const index: number[] = [];
+  for (let r = 0; r <= rows; r++) {
+    for (let c = 0; c <= columns; c++) {
+      positions.push(...point(r / rows, c / columns));
+      uv.push(c / columns, r / rows);
+      if (r && c) {
+        const k = r * (columns + 1) + c;
+        index.push(k - columns - 2, k, k - 1, k - columns - 2, k - columns - 1, k);
+      }
     }
-    ruffle.push([sign * 0.285, 0.86], [sign * 0.17, 1.45], [sign * 0.165, 1.86]);
-    panel(root, "red_apron_side_ruffle", ruffle, m.red, 0.283, 0.018);
-    panel(
-      root,
-      "apron_shoulder_strap",
-      [
-        [sign * 0.12, 1.84],
-        [sign * 0.172, 1.84],
-        [sign * 0.215, 2.025],
-        [sign * 0.17, 2.025],
-      ],
-      m.red,
-      0.224,
-      0.023,
-    );
   }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
+  geo.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+  geo.setIndex(index);
+  geo.computeVertexNormals();
+  return part(root, name, geo, mat);
+}
+
+// Two intersecting tinted threads make a miniature woven gingham repeat.
+let apronGinghamTexture: T.DataTexture | undefined;
+function ginghamCloth() {
+  const mat = surfaceMaterial("apronGingham", "#fff5e9", "canvas", 0.94, 0.004);
+  if (!apronGinghamTexture) {
+    const size = 16;
+    const pixels = new Uint8Array(size * size * 4);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const bands = Number(x < size / 2) + Number(y < size / 2);
+        const rgb = bands === 2 ? [181, 47, 42] : bands === 1 ? [225, 133, 126] : [255, 246, 232];
+        pixels.set([...rgb, 255], (y * size + x) * 4);
+      }
+    }
+    const texture = new T.DataTexture(pixels, size, size);
+    texture.name = "original-apron-gingham";
+    texture.colorSpace = T.SRGBColorSpace;
+    texture.wrapS = texture.wrapT = T.RepeatWrapping;
+    texture.repeat.set(2, 11);
+    texture.minFilter = T.LinearMipmapLinearFilter;
+    texture.magFilter = T.LinearFilter;
+    texture.generateMipmaps = true;
+    texture.needsUpdate = true;
+    apronGinghamTexture = texture;
+  }
+  mat.map = apronGinghamTexture;
+  mat.side = T.DoubleSide;
+  return mat;
+}
+
+function kitchenApron(root: T.Group, m: AvatarPalette) {
+  // A pinafore cut: a simple square bib, broad shoulder straps with gathered
+  // outer-edge frills and a generously pleated skirt sewn into the waistband.
+  // The skirt wraps around the hips but is open at the back for leg motion.
+  const cotton = surfaceMaterial("apronCotton", "#fff5e9", "canvas", 0.94, 0.003);
+  const ruby = m.red;
+  const gingham = ginghamCloth();
+  cotton.side = T.DoubleSide;
+  ruby.side = T.DoubleSide;
   panel(
     root,
-    "red_apron_waistband",
+    "white_apron_bib",
     [
-      [-0.22, 1.45],
-      [0.22, 1.45],
-      [0.235, 1.39],
-      [-0.235, 1.39],
+      [-0.208, 1.86],
+      [0.208, 1.86],
+      [0.21, 1.43],
+      [-0.21, 1.43],
     ],
-    m.red,
-    0.291,
-    0.022,
+    cotton,
+    0.273,
+    0.036,
   );
-  panel(
-    root,
-    "red_apron_pocket",
-    [
-      [-0.135, 1.28],
-      [0.135, 1.28],
-      [0.11, 1.04],
-      [0, 1.015],
-      [-0.11, 1.04],
-    ],
-    m.red,
-    0.294,
-    0.024,
-  );
-  seam(
-    root,
-    "pocket_white_stitch",
-    [
-      [-0.11, 1.26, 0.315],
-      [0, 1.26, 0.315],
-      [0.11, 1.26, 0.315],
-    ],
-    m.white,
-    0.007,
-  );
+
+  // The wave amplitude increases below the gathered waist. The hem has
+  // a gentle scallop from cloth folds, not a separate decorative ruffle.
+  const skirt = (t: number, u: number): Vec3 => {
+    const angle = (u - 0.5) * 2.56;
+    const phase = u * Math.PI * 16 + 0.32 * Math.sin(u * Math.PI * 4) + 0.23 * t;
+    const wave = Math.sin(phase);
+    const fullness = 0.008 + t * 0.021;
+    const rx = 0.309 + 0.165 * Math.pow(t, 0.59);
+    const rz = 0.249 + 0.103 * t;
+    return [
+      (rx + wave * fullness) * Math.sin(angle),
+      1.418 - t * 0.83 + wave * t * 0.009,
+      (rz + wave * fullness) * Math.cos(angle) + 0.033 + 0.1 * t,
+    ];
+  };
+  apronSurface(root, "gathered_apron_skirt", cotton, 6, 48, skirt);
+  apronSurface(root, "red_apron_hem_binding", ruby, 1, 48, (t, u) => {
+    const p = skirt(0.963 + t * 0.037, u);
+    p[2] += 0.004;
+    return p;
+  });
+  // A low-profile sewn pocket follows the skirt's cloth rather than a rigid box.
+  const pocketPoint = (t: number, u: number): Vec3 => {
+    const halfWidth = 0.18 - t * 0.015;
+    const p = skirt(0.255 + t * 0.29, 0.5 + (u * 2 - 1) * halfWidth);
+    p[2] += 0.014 + Math.sin(Math.PI * u) * Math.sin(Math.PI * t) * 0.009;
+    return p;
+  };
+  apronSurface(root, "apron_sewn_pocket", cotton, 4, 12, pocketPoint);
+  apronSurface(root, "red_apron_pocket_binding", ruby, 1, 12, (t, u) => {
+    const p = pocketPoint(t * 0.09, u);
+    p[2] += 0.003;
+    return p;
+  });
   part(
     root,
     "apron_waist_tie",
     ellipticLoft(
       [
-        [1.397, 0.308, 0.242, 0],
-        [1.45, 0.306, 0.242, 0],
+        [1.392, 0.316, 0.256, 0.015],
+        [1.465, 0.314, 0.256, 0.015],
       ],
       24,
     ),
     m.red,
   );
-  for (const s of [-1, 1])
+  apronSurface(root, "red_apron_waistband", ruby, 2, 20, (t, u) => {
+    const a = (u - 0.5) * 2.45;
+    return [(0.32 + t * 0.011) * Math.sin(a), 1.468 - t * 0.071, 0.267 * Math.cos(a) + 0.045];
+  });
+  for (const sign of [-1, 1]) {
+    const shoulderPath = new T.CatmullRomCurve3([
+      new T.Vector3(sign * 0.17, 1.82, 0.289),
+      new T.Vector3(sign * 0.202, 1.965, 0.213),
+      new T.Vector3(sign * 0.207, 2.055, 0.119),
+      new T.Vector3(sign * 0.198, 2.086, 0.005),
+      new T.Vector3(sign * 0.211, 2.045, -0.126),
+      new T.Vector3(sign * 0.226, 1.94, -0.211),
+      new T.Vector3(sign * 0.218, 1.74, -0.25),
+      new T.Vector3(sign * 0.19, 1.435, -0.25),
+    ]);
+    const strap = (t: number, u: number): Vec3 => {
+      const p = shoulderPath.getPointAt(t);
+      return [p.x + sign * (u - 0.5) * 0.096, p.y, p.z];
+    };
+    apronSurface(root, "broad_apron_shoulder_strap", cotton, 30, 2, strap);
+    const frill = (t: number, u: number): Vec3 => {
+      const along = 0.025 + t * 0.84;
+      const p = shoulderPath.getPointAt(along);
+      const tangent = shoulderPath.getTangentAt(along);
+      const normal = new T.Vector3(0, -tangent.z, tangent.y).normalize();
+      const pulse = Math.cos(t * Math.PI * 12);
+      const taper = Math.sin(Math.PI * t) ** 0.65;
+      // Wider, rounder scallops curve gently downward across the shoulder;
+      // each fold gathers at the strap and relaxes toward its outer edge.
+      const width = (0.131 + 0.023 * pulse) * taper;
+      const fold = (Math.sin(u * Math.PI * 0.72) * 0.035 + u * pulse * 0.027) * taper;
+      return [
+        p.x + sign * (0.044 + width * u),
+        p.y + normal.y * fold - u * u * 0.063 * taper,
+        p.z + normal.z * fold,
+      ];
+    };
+    apronSurface(root, "gathered_shoulder_volang", gingham, 48, 5, frill);
     part(
       root,
       "apron_bow_loop",
-      sphere(8, 6),
+      sphere(10, 6),
       m.red,
-      [s * 0.085, 1.42, -0.239],
-      [0.11, 0.05, 0.029],
-      [0, 0, s * 0.35],
+      [sign * 0.083, 1.423, -0.247],
+      [0.11, 0.05, 0.03],
+      [0, 0, sign * 0.35],
     );
+    panel(
+      root,
+      "apron_bow_tail",
+      [
+        [sign * 0.025, 1.418],
+        [sign * 0.087, 1.41],
+        [sign * 0.15, 1.2],
+        [sign * 0.103, 1.222],
+        [sign * 0.074, 1.193],
+      ],
+      m.red,
+      -0.268,
+      0.025,
+    );
+  }
+  part(root, "apron_bow_knot", sphere(8, 6), m.red, [0, 1.42, -0.271], [0.047, 0.04, 0.025]);
 }
 
 /** Two continuous flat woven straps from waistband, over shoulders, to the back. */
@@ -712,7 +791,7 @@ export function humanWardrobe(root: T.Group, m: AvatarPalette, style: AvatarStyl
         ],
         20,
       ),
-      m.accent,
+      style.outfit === "kitchen" ? m.primary : m.accent,
     );
     part(
       root,
@@ -724,7 +803,7 @@ export function humanWardrobe(root: T.Group, m: AvatarPalette, style: AvatarStyl
         ],
         20,
       ),
-      m.accent,
+      style.outfit === "kitchen" ? m.primary : m.accent,
     );
     if (style.outfit === "kitchen") kitchenApron(root, m);
     return;
