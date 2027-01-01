@@ -1,6 +1,10 @@
+import { TRAFFIC_LANE_OFFSET } from "./roadTraffic";
 import {
   canBoardTraffic,
   trafficBlocksStep,
+  pedestrianTrafficStep,
+  initialPedestrianTrafficYield,
+  TRAFFIC_VEHICLE_ID,
   trafficYieldFactor,
   trafficFollowFactor,
   TRAFFIC_SCALE,
@@ -57,4 +61,29 @@ it("compact car uses the same conservative terrain sweep and real safe exit, wit
     cell[1]! < 0 && Math.abs(cell[0]!) <= 1 ? TerrainMaterial.Stone : TerrainMaterial.Air;
   expect(solveVolvoGround(narrow, start, 0, [], undefined, 1.05, TRAFFIC_SCALE)).toBeTruthy();
   expect(solveVolvoGround(narrow, start, 0)).toBeNull();
+});
+
+it("two opposing stopped cars preserve the real pedestrian center corridor and allow a deliberate arcade squeeze", () => {
+  const cars = [
+    { ...car, position: pos(-TRAFFIC_LANE_OFFSET, 0) },
+    { ...car, id: "road:1", position: pos(TRAFFIC_LANE_OFFSET, 0), yaw: Math.PI },
+  ];
+  for (const x of [-0.28, 0, 0.28])
+    expect(trafficBlocksStep(cars, pos(x, 2), pos(x, 0))).toBe(false);
+  let memory = initialPedestrianTrafficYield;
+  for (let i = 0; i < 5; i++) {
+    const result = pedestrianTrafficStep(memory, [car], pos(0, 2), pos(0, 1.2), true, 0.1);
+    expect(result.blocked).toBe(i < 4);
+    memory = result.yield;
+  }
+  for (const solid of [
+    { ...car, stopped: false },
+    { ...car, id: TRAFFIC_VEHICLE_ID },
+  ])
+    expect(pedestrianTrafficStep(memory, [solid], pos(0, 2), pos(0, 1.2), true, 0.1).blocked).toBe(
+      true,
+    );
+  expect(pedestrianTrafficStep(memory, [car], pos(0, 2), pos(0, 1.2), false, 0.1).yield).toEqual(
+    initialPedestrianTrafficYield,
+  );
 });

@@ -50,7 +50,8 @@ import { WorldActivities } from "./WorldActivities";
 import { ScenicSteamRailway } from "./ScenicSteamRailway";
 import {
   canBoardTraffic,
-  trafficBlocksStep,
+  pedestrianTrafficStep,
+  initialPedestrianTrafficYield,
   trafficGroundObstacles,
   trafficVehicle,
   TRAFFIC_SCALE,
@@ -309,6 +310,7 @@ export function SceneRenderer({
   const [temporaryTraffic, setTemporaryTraffic] = useState<VehicleActorConfig | null>(null);
   const trafficVehicleRef = useRef<VehicleActorConfig | null>(null);
   const trafficCars = useRef<readonly LiveTrafficCar[]>([]);
+  const trafficPedestrianYield = useRef(initialPedestrianTrafficYield);
   const trafficClaimed = useRef<string | null>(null);
   const trafficCandidate = useRef<LiveTrafficCar | null>(null);
   const [trafficNearbyId, setTrafficNearbyId] = useState<string | null>(null);
@@ -1377,6 +1379,15 @@ export function SceneRenderer({
     const from = { x: before.feet[0], y: before.feet[1], z: before.feet[2] };
     const to = { x: moved.avatar.feet[0], y: moved.avatar.feet[1], z: moved.avatar.feet[2] };
     const parked = parkedTraffic();
+    const trafficStep = pedestrianTrafficStep(
+      trafficPedestrianYield.current,
+      parked ? [...trafficCars.current, parked] : trafficCars.current,
+      from,
+      to,
+      !!(x || z),
+      delta,
+    );
+    trafficPedestrianYield.current = trafficStep.yield;
     terrainAvatar.current =
       farmhouseBlocksStep(farmhouse, from, to) ||
       orchardBlocksStep(
@@ -1384,7 +1395,7 @@ export function SceneRenderer({
         from,
         to,
       ) ||
-      trafficBlocksStep(parked ? [...trafficCars.current, parked] : trafficCars.current, from, to)
+      trafficStep.blocked
         ? before
         : moved.avatar;
     if (terrainRecall.current) {

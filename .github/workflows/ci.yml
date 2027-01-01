@@ -180,7 +180,8 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-ubuntu-24.04-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('source/package-lock.json') }}
-      - run: npx playwright install --with-deps chromium
+      - name: Prepare and probe pinned Chromium
+        run: bash scripts/verification/prepare-chromium.sh
       # Publish the cache immediately after installation, before tests execute.
       - uses: actions/cache/save@v4
         if: steps.playwright-cache.outputs.cache-hit != 'true'
@@ -349,7 +350,8 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-ubuntu-24.04-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('source/package-lock.json') }}
-      - run: npx playwright install --with-deps chromium
+      - name: Prepare and probe pinned Chromium
+        run: bash scripts/verification/prepare-chromium.sh
       # Publish the cache immediately after installation, before tests execute.
       - uses: actions/cache/save@v4
         if: steps.playwright-cache.outputs.cache-hit != 'true'

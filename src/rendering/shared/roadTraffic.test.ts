@@ -6,6 +6,7 @@ import {
   trafficPose,
   trafficRoads,
   TRAFFIC_CAP,
+  TRAFFIC_LANE_OFFSET,
 } from "./roadTraffic";
 import type { NavigationNode } from "../../domain/model";
 
@@ -37,7 +38,7 @@ test("only complete existing wide roads permit bounded, opposite-direction ambie
     const p = trafficPose(road, t, 0);
     expect(p.x).toBeGreaterThan(1);
     expect(p.x).toBeLessThan(25);
-    expect(Math.abs(p.z)).toBeLessThanOrEqual(1);
+    expect(Math.abs(p.z)).toBeLessThanOrEqual(TRAFFIC_LANE_OFFSET + 1e-8);
   }
   expect(
     nearbyTrafficRoads(

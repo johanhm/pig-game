@@ -120,14 +120,16 @@ test("real seeded App drill travels and excavates canonical stone, scanner, reca
     await page.keyboard.up("w");
   }
   // The actual authored dock has a higher unprotected voxel step 2 m away.
-  // Mine forward to leave the protected pad, then change pitch in free terrain.
+  // Mine forward until the whole rotating hull clears the protected pad.
+  // For seed 12345 the downward sweep still intersects protected grade cells
+  // at 7.75 m; use a clear margin instead of relying on polling overshoot.
   await btn(page, "Gräv på").click();
   await page.keyboard.down("w");
   try {
     await expect
       .poll(async () => (await nativeWorld(page)).header.terrainRevision, { timeout: 60_000 })
       .toBeGreaterThan(0);
-    await expect.poll(distanceFromDock, { timeout: 80_000 }).toBeGreaterThan(7);
+    await expect.poll(distanceFromDock, { timeout: 80_000 }).toBeGreaterThan(9);
   } finally {
     await page.keyboard.up("w");
   }

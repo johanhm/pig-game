@@ -38,7 +38,13 @@ function penetration(car: LiveTrafficCar, p: Vector3Like) {
     z = p.z - car.position.z,
     c = Math.cos(car.yaw),
     s = Math.sin(car.yaw);
-  return Math.max(0, Math.min(0.95 - Math.abs(x * c - z * s), 1.4 - Math.abs(x * s + z * c)));
+  // Visible model half-width 0.575, half-length 1.05 and avatar radius 0.28.
+  const halfWidth = 0.575 + 0.28,
+    halfLength = 1.05 + 0.28;
+  return Math.max(
+    0,
+    Math.min(halfWidth - Math.abs(x * c - z * s), halfLength - Math.abs(x * s + z * c)),
+  );
 }
 /** An overlap can always be escaped, but walking cannot enter a visible car. */
 export function trafficBlocksStep(
@@ -47,6 +53,40 @@ export function trafficBlocksStep(
   to: Vector3Like,
 ): boolean {
   return cars.some((car) => penetration(car, to) > penetration(car, from) + 1e-6);
+}
+
+export interface PedestrianTrafficYield {
+  readonly blockingKey: string;
+  readonly seconds: number;
+}
+export const initialPedestrianTrafficYield: PedestrianTrafficYield = {
+  blockingKey: "",
+  seconds: 0,
+};
+/** Arcade escape from stopped ambient traffic only. A pedestrian deliberately
+ * pushing against a stopped NPC for a short interval may squeeze through; the
+ * road layer already hides cars at immediate player overlap. Ordinary moving
+ * traffic and a borrowed/parked player car remain physically solid. This is
+ * transient and never boards, relocates, duplicates or persists any car. */
+export function pedestrianTrafficStep(
+  previous: PedestrianTrafficYield,
+  cars: readonly LiveTrafficCar[],
+  from: Vector3Like,
+  to: Vector3Like,
+  walking: boolean,
+  dt: number,
+): { blocked: boolean; yield: PedestrianTrafficYield } {
+  const blockers = cars.filter((car) => trafficBlocksStep([car], from, to));
+  if (!blockers.length) return { blocked: false, yield: initialPedestrianTrafficYield };
+  if (!walking || blockers.some((car) => !car.stopped || car.id === TRAFFIC_VEHICLE_ID))
+    return { blocked: true, yield: initialPedestrianTrafficYield };
+  const blockingKey = blockers
+    .map((car) => car.id)
+    .sort()
+    .join("|");
+  const seconds =
+    (previous.blockingKey === blockingKey ? previous.seconds : 0) + Math.max(0, Math.min(dt, 0.1));
+  return { blocked: seconds < 0.5, yield: { blockingKey, seconds } };
 }
 export function trafficVehicle(base: VehicleActorConfig, car: LiveTrafficCar): VehicleActorConfig {
   return {

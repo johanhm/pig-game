@@ -180,6 +180,15 @@ async function waitForRenderedFrame(page: Page) {
   // This does not mutate or advance the game clock artificially.
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
 }
+class WalkingBlocked extends Error {
+  constructor(
+    readonly position: Vector3Like,
+    readonly axis: "x" | "z",
+    readonly sign: number,
+  ) {
+    super(`No directed walking progress at ${JSON.stringify(position)} along ${axis}`);
+  }
+}
 async function pointWalk(page: Page, target: Vector3Like, tolerance = 0.7) {
   for (let attempt = 0; attempt < 35; attempt++) {
     const p = (await snapshot(page)).story.worldPosition!;
@@ -214,22 +223,30 @@ async function pointWalk(page: Page, target: Vector3Like, tolerance = 0.7) {
         // apart. Never release a precision correction before a render tick.
         await waitForRenderedFrame(page);
       } else {
-        await expect
-          .poll(
-            async () => {
-              const q = (await snapshot(page)).story.worldPosition!;
-              return (
-                sign * (q[axis] - p[axis]) > 0.08 &&
-                (horizontal(q, target) <= tolerance || sign * (target[axis] - q[axis]) < 0.45)
-              );
-            },
-            {
-              timeout: 120_000,
-              intervals: [100, 200, 300],
-              message: `Actual held ${axis} movement from ${JSON.stringify(p)} to ${JSON.stringify(target)}`,
-            },
+        const started = Date.now();
+        let lastAdvance = started,
+          best = p[axis];
+        while (true) {
+          const q = (await snapshot(page)).story.worldPosition!;
+          if (
+            sign * (q[axis] - p[axis]) > 0.08 &&
+            (horizontal(q, target) <= tolerance || sign * (target[axis] - q[axis]) < 0.45)
           )
-          .toBe(true);
+            break;
+          if (sign * (q[axis] - best) > 0.08) {
+            best = q[axis];
+            lastAdvance = Date.now();
+          }
+          // Ambient cars now stop for an oncoming pedestrian and physically
+          // occupy the lane. Do not spend two minutes pushing into one. Take
+          // a real alternate walking route once progress has actually stalled.
+          if (Date.now() - lastAdvance > 10_000) throw new WalkingBlocked(q, axis, sign);
+          if (Date.now() - started > 120_000)
+            throw Error(
+              `Actual held ${axis} movement exceeded budget to ${JSON.stringify(target)}`,
+            );
+          await page.waitForTimeout(300);
+        }
       }
     } finally {
       await page.keyboard.up(key);
@@ -252,6 +269,7 @@ function detour(
   record: ReadyProceduralGame,
   target: Vector3Like,
   exact: boolean,
+  avoid: readonly WalkingBlocked[] = [],
 ): Vector3Like[] {
   const origin = record.story.worldPosition!;
   const read = obstacleReader(bound, record, actualView(bound, record, origin).view);
@@ -262,6 +280,16 @@ function detour(
   const find = (x: number, z: number): Vector3Like | null => {
     if (x < minX || x > maxX || z < minZ || z > maxZ) return null;
     const p = { x: x + 0.5, y: bound.authority.surfaceHeight(x, z) + 0.001, z: z + 0.5 };
+    if (
+      avoid.some(({ position, axis, sign }) => {
+        const cross = axis === "x" ? "z" : "x";
+        const forward = sign * (Math.floor(p[axis]) - Math.floor(position[axis]));
+        // Allow the occupied start cell and lateral/backward escape; steer to a
+        // parallel shoulder around a conservative short car-length corridor.
+        return forward >= 1 && forward <= 5 && Math.abs(p[cross] - position[cross]) < 1.65;
+      })
+    )
+      return null;
     return avatarStandStatus(read, [p.x, p.y, p.z]) === "safe" ? p : null;
   };
   const key = (p: Vector3Like) => `${p.x},${p.z}`;
@@ -334,12 +362,25 @@ function detour(
   return waypoints;
 }
 async function obstacleWalk(page: Page, bound: BoundTerrain, target: Vector3Like, exact = false) {
-  const record = await snapshot(page);
-  const waypoints = detour(bound, record, target, exact);
-  console.log("Physically validated local route", waypoints.length, waypoints);
-  for (const waypoint of waypoints)
-    if (horizontal((await snapshot(page)).story.worldPosition!, waypoint) > 0.55)
-      await pointWalk(page, waypoint, 0.55);
+  const avoid: WalkingBlocked[] = [];
+  for (let retries = 0; retries <= 5; retries++) {
+    const record = await snapshot(page);
+    const waypoints = detour(bound, record, target, exact, avoid);
+    console.log("Physically validated local route", waypoints.length, waypoints);
+    try {
+      for (const waypoint of waypoints)
+        if (horizontal((await snapshot(page)).story.worldPosition!, waypoint) > 0.55)
+          await pointWalk(page, waypoint, 0.55);
+      return;
+    } catch (error) {
+      if (!(error instanceof WalkingBlocked) || retries === 5) throw error;
+      // Route each genuine obstruction as a new short local detour, using the
+      // same actual terrain oracle as the original authored route. No pose
+      // fixture, teleport or traffic settings change is used in this journey.
+      console.log("Real walking obstacle; finding shoulder", error.position, error.axis);
+      avoid.push(error);
+    }
+  }
 }
 async function graphWalk(
   page: Page,

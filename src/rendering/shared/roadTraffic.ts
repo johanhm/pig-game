@@ -2,7 +2,8 @@ import type { NavigationNode, Vector3Like } from "../../domain/model";
 import type { PlannedTerrainScenery } from "../../domain/world/types";
 
 export const TRAFFIC_CAP = 6;
-export const TRAFFIC_LANE_OFFSET = 0.95;
+// Preserve an honest pedestrian corridor between the visible car bodies.
+export const TRAFFIC_LANE_OFFSET = 1.15;
 const END_MARGIN = 3;
 const SPEED = 2.4;
 const key = (x: number, z: number) => `${Math.floor(x)},${Math.floor(z)}`;
@@ -43,8 +44,8 @@ export function trafficRoads(
       for (let d = 0; d <= span + 0.01; d += 0.5) {
         const x = a.x + ux * d,
           z = a.z + uz * d;
-        const row = [-1.6, -0.95, 0, 0.95, 1.6].map((s) =>
-          heights.get(key(x + uz * s, z - ux * s)),
+        const row = [-1.7, -TRAFFIC_LANE_OFFSET, -0.35, 0, 0.35, TRAFFIC_LANE_OFFSET, 1.7].map(
+          (s) => heights.get(key(x + uz * s, z - ux * s)),
         );
         if (
           row.some((h) => h === undefined) ||

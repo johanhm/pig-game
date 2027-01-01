@@ -1,7 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   findReusableRun,
   requiredJobs,
@@ -246,4 +249,92 @@ test("the deployed workflow gate shell fails closed on every invalid outcome", a
     { ...reused, RUN_ID: "" },
   ])
     assert.notEqual(run(invalid), 0);
+});
+
+test("both real-browser gates use bounded Chromium preparation before any browser tests", async () => {
+  const workflow = await readFile(
+    new URL("../../.github/workflows/ci.yml", import.meta.url),
+    "utf8",
+  );
+  const browser = workflow.split("\n  browser:\n")[1].split("\n  gate:\n")[0];
+  const smoke = workflow.split("\n  smoke:\n")[1];
+  for (const [job, finalCommand] of [
+    [browser, "playwright test"],
+    [smoke, "pages-smoke.mjs check"],
+  ]) {
+    const prep = job.indexOf("bash scripts/verification/prepare-chromium.sh");
+    assert.ok(prep > job.indexOf("actions/cache/restore@v4"));
+    assert.ok(prep < job.indexOf("actions/cache/save@v4"));
+    assert.ok(prep < job.indexOf(finalCommand));
+  }
+  assert.doesNotMatch(workflow, /playwright install --with-deps/);
+});
+
+test("Chromium setup skips apt when healthy and only retries proven missing libraries", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "pig-ci-browser-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, "node_modules/.bin"), { recursive: true });
+  await mkdir(join(root, "bin"));
+  await writeFile(
+    join(root, "node_modules/.bin/playwright"),
+    `#!/bin/bash
+echo "$*" >>"$LOG"
+case "$1" in
+  install) exit "$INSTALL" ;;
+  install-deps) touch "$DEPS"; exit "$INSTALL_DEPS" ;;
+  *) exit 99 ;;
+esac
+`,
+    { mode: 0o755 },
+  );
+  await writeFile(
+    join(root, "bin/node"),
+    `#!/bin/bash
+cat >/dev/null
+echo probe >>"$LOG"
+if [ -f "$DEPS" ]; then exit "$REPROBE"; fi
+case "$PROBE" in
+  healthy) exit 0 ;;
+  missing) echo 'Host system is missing dependencies to run browsers' >&2; exit 1 ;;
+  linker) echo 'error while loading shared libraries: libexample.so' >&2; exit 1 ;;
+  unrelated) echo 'Browser closed unexpectedly' >&2; exit 1 ;;
+  *) exit 99 ;;
+esac
+`,
+    { mode: 0o755 },
+  );
+  const script = fileURLToPath(new URL("./prepare-chromium.sh", import.meta.url));
+  const run = async (overrides = {}) => {
+    const LOG = join(root, "calls");
+    const DEPS = join(root, "deps-installed");
+    await rm(LOG, { force: true });
+    await rm(DEPS, { force: true });
+    const result = spawnSync("bash", [script], {
+      cwd: root,
+      env: {
+        ...process.env,
+        PATH: join(root, "bin") + ":" + process.env.PATH,
+        LOG,
+        DEPS,
+        INSTALL: "0",
+        INSTALL_DEPS: "0",
+        PROBE: "healthy",
+        REPROBE: "0",
+        ...overrides,
+      },
+    });
+    return { status: result.status, calls: (await readFile(LOG, "utf8")).trim().split("\n") };
+  };
+  const noApt = ["install chromium", "probe"];
+  const withApt = ["install chromium", "probe", "install-deps chromium", "probe"];
+  assert.deepEqual(await run(), { status: 0, calls: noApt });
+  assert.deepEqual(await run({ PROBE: "missing" }), { status: 0, calls: withApt });
+  assert.deepEqual(await run({ PROBE: "linker" }), { status: 0, calls: withApt });
+  assert.deepEqual(await run({ PROBE: "unrelated" }), { status: 1, calls: noApt });
+  assert.deepEqual(await run({ INSTALL: "1" }), { status: 1, calls: ["install chromium"] });
+  assert.deepEqual(await run({ PROBE: "missing", INSTALL_DEPS: "1" }), {
+    status: 1,
+    calls: withApt.slice(0, -1),
+  });
+  assert.deepEqual(await run({ PROBE: "missing", REPROBE: "1" }), { status: 1, calls: withApt });
 });
