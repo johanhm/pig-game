@@ -1,3 +1,5 @@
+import { farmhouseBlocksStep, farmhouseForTarget } from "../../src/domain/world/farmhouse";
+import { orchardAppleId, orchardBlocksStep } from "../../src/domain/activities/orchard";
 import { materializePlannedFacilities } from "../../src/application/plannedWorldFacilities";
 import { activityStorageKey } from "../../src/platform/activityPersistence";
 import { expectHudDisjoint, expectHudTargets } from "./fixtures/hudGeometry";
@@ -276,6 +278,16 @@ function detour(
 ): Vector3Like[] {
   const origin = record.story.worldPosition!;
   const read = obstacleReader(bound, record, actualView(bound, record, origin).view);
+  const facilities = materializePlannedFacilities(bound.plan!);
+  const house = farmhouseForTarget(
+    facilities.activities.targets.find((t) => t.id === "squeaky-drawer"),
+  );
+  const orchard = facilities.activities.targets.find((t) => t.id === orchardAppleId);
+  const outside = { ...origin, x: origin.x + 1000, z: origin.z + 1000 };
+  const walkingStand = (p: Vector3Like) =>
+    avatarStandStatus(read, [p.x, p.y, p.z]) === "safe" &&
+    !farmhouseBlocksStep(house, outside, p) &&
+    !orchardBlocksStep(orchard, outside, p);
   const minX = Math.floor(Math.min(origin.x, target.x)) - 12,
     maxX = Math.ceil(Math.max(origin.x, target.x)) + 12;
   const minZ = Math.floor(Math.min(origin.z, target.z)) - 12,
@@ -293,7 +305,7 @@ function detour(
       })
     )
       return null;
-    return avatarStandStatus(read, [p.x, p.y, p.z]) === "safe" ? p : null;
+    return walkingStand(p) ? p : null;
   };
   const key = (p: Vector3Like) => `${p.x},${p.z}`;
   const start = find(Math.floor(origin.x), Math.floor(origin.z));
@@ -327,16 +339,22 @@ function detour(
     ]) {
       const next = find(Math.floor(p.x) + dx, Math.floor(p.z) + dz);
       if (!next || Math.abs(next.y - p.y) > 1.01) continue;
+      const middle = { x: (p.x + next.x) / 2, y: Math.min(p.y, next.y), z: (p.z + next.z) / 2 };
+      if (
+        farmhouseBlocksStep(house, p, middle) ||
+        farmhouseBlocksStep(house, middle, next) ||
+        orchardBlocksStep(orchard, p, middle) ||
+        orchardBlocksStep(orchard, middle, next)
+      )
+        continue;
       // Prefer corridors with room for real keyboard steering and persisted-pose
       // sampling lag. A safe voxel centre alone is not enough: at the edge of
       // a parked vehicle's collision cells, a 0.225 m lateral offset can stop
       // the 0.28 m-radius avatar. Keep narrow paths eligible, but prefer a
       // wider adjacent lane whenever available.
       const clearance = [p, next].every((point) =>
-        [-0.55, 0.55].every(
-          (offset) =>
-            avatarStandStatus(read, [point.x + dz * offset, point.y, point.z + dx * offset]) ===
-            "safe",
+        [-0.55, 0.55].every((offset) =>
+          walkingStand({ x: point.x + dz * offset, y: point.y, z: point.z + dx * offset }),
         ),
       );
       const k = key(next),
@@ -396,7 +414,10 @@ async function graphWalk(
     nodes = view.worldScene.navigationNodes,
     nearest = findNearestNodeId(nodes, origin),
     path = findShortestPath(nodes, nearest, item.navigationNodeId);
-  expect(path.nodeIds.length).toBeGreaterThan(0);
+  expect(path.nodeIds[0]).toBe("hub.east-walkway");
+  expect(path.nodeIds).toContain("hub.walkway");
+  expect(path.nodeIds).toContain("ow-start");
+  expect(path.distance).toBeGreaterThan(200);
   console.log("Actual navigation", item.id, path.nodeIds.length, path.distance);
   for (const id of path.nodeIds) {
     const node = nodes.find((n) => n.id === id)!;
@@ -541,6 +562,11 @@ test("V4 real generated hub to Solgläntan via normal keyboard path, physical tr
   page.on("pageerror", (e) => errors.push(e.message));
   const bound = await newGame(page, 20894);
   const before = await snapshot(page);
+  // A freshly selected character now starts at the real home farm. Do not
+  // use the old hub pose-only fixture or a shortened route for this test.
+  expect(
+    distance(before.story.worldPosition!, resolvePlannedInitialPose(bound.plan!).position),
+  ).toBeLessThan(0.2);
   const card = campaign.evidence.find((c) => c.id === "sol-hoofprints")!;
   const { item, view } = itemFor(bound, before, card),
     stand = safeStand(bound, before, item, view.worldScene.interactables);

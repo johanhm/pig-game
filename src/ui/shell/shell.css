@@ -822,11 +822,14 @@ body:has(.pig-shell),
 .pig-touch-right {
   grid-area: 2/3;
 }
+.pig-hud-right-column {
+  display: contents;
+}
 .pig-touch-actions {
   position: absolute;
   right: var(--safe-right);
   bottom: calc(var(--safe-bottom) + 102px);
-  display: grid;
+  display: none;
   gap: 6px;
 }
 @media (pointer: coarse) {
@@ -836,18 +839,36 @@ body:has(.pig-shell),
   /* The interaction target is separate from the three ordinary quick actions.
      Leave a full target and gutter above their stack, rather than overlay Hoppa. */
   .pig-touch-actions {
+    display: grid;
     bottom: calc(var(--safe-bottom) + 170px);
   }
 }
 @media (pointer: coarse) and (max-width: 620px) and (orientation: portrait) {
-  /* Leave a gutter above the actual 64px compact toolbelt and between
-     the right action column and the left directional pad on 320px screens. */
-  .pig-hud-bottom-right {
+  /* The farm can add or remove actions as the player walks between places.
+     Stack interaction and the other buttons in normal layout, not guessed
+     fixed offsets based on the number of farm actions. */
+  .pig-hud-right-column {
+    display: grid;
+    position: absolute;
+    right: var(--safe-right);
     bottom: calc(var(--safe-bottom) + 72px);
-    max-width: calc(50% - 6px);
+    width: max-content;
+    max-width: calc(50% - var(--safe-right) - 6px);
+    gap: 7px;
+    pointer-events: none;
   }
-  .pig-touch-actions {
-    bottom: calc(var(--safe-bottom) + 228px);
+  .pig-hud-right-column :is(.pig-hud-bottom-right, .pig-touch-actions) {
+    position: static;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .pig-hud-right-column .pig-touch-actions {
+    justify-self: end;
+  }
+  .pig-hud-right-column .game-button {
+    min-width: 44px;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   /* Context actions occupy the other column above the movement pad. This
      keeps them actionable if a marker is nearby while the quick stack is shown. */
@@ -862,9 +883,6 @@ body:has(.pig-shell),
     flex: 1 1 100%;
     min-width: 0;
     white-space: normal;
-  }
-  .pig-shell[data-large-text="true"] .pig-touch-actions {
-    bottom: calc(var(--safe-bottom) + 264px);
   }
 }
 @media (pointer: coarse) and (max-width: 360px) and (orientation: portrait) {

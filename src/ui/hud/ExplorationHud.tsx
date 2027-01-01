@@ -23,6 +23,7 @@ export function ExplorationHud({
   modeHud,
   help,
   extraActions = [],
+  onTouchInteract,
 }: {
   character: PlayerCharacter;
   location: string;
@@ -36,6 +37,7 @@ export function ExplorationHud({
   modeHud?: ReactNode;
   help?: ReactNode;
   extraActions?: readonly HudAction[];
+  onTouchInteract?: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   return (
@@ -93,32 +95,44 @@ export function ExplorationHud({
           <ToolHotbar tools={tools} />
         </div>
       )}
-      {(onNotebook || extraActions.length > 0) && (
-        <div className="pig-hud-bottom-right">
-          {onNotebook && (
+      <div className="pig-hud-right-column">
+        {onTouchInteract && (
+          <div className="pig-touch-actions">
             <GameButton
-              icon="detective.notebook"
-              type="button"
-              className="pig-button"
-              onClick={onNotebook}
-            >
-              Anteckningsbok
-            </GameButton>
-          )}
-          {extraActions.map((a) => (
-            <GameButton
-              icon={a.icon}
-              key={a.label}
-              type="button"
-              className="pig-button"
-              disabled={a.disabled}
-              onClick={a.onAction}
-            >
-              {a.label}
-            </GameButton>
-          ))}
-        </div>
-      )}
+              aria-label="Interagera"
+              icon="hud.context.interact"
+              variant="icon"
+              onClick={onTouchInteract}
+            />
+          </div>
+        )}
+        {(onNotebook || extraActions.length > 0) && (
+          <div className="pig-hud-bottom-right">
+            {onNotebook && (
+              <GameButton
+                icon="detective.notebook"
+                type="button"
+                className="pig-button"
+                onClick={onNotebook}
+              >
+                Anteckningsbok
+              </GameButton>
+            )}
+            {extraActions.map((a) => (
+              <GameButton
+                icon={a.icon}
+                key={a.label}
+                type="button"
+                className="pig-button"
+                disabled={a.disabled}
+                onClick={a.onAction}
+              >
+                {a.label}
+              </GameButton>
+            ))}
+          </div>
+        )}
+      </div>
       {help && <div className="pig-hud-help">{help}</div>}
       {modeHud && <div className="pig-mode-hud">{modeHud}</div>}
     </>

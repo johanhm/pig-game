@@ -10,10 +10,8 @@ const directions: readonly { label: string; direction: Direction; icon: GameIcon
 ];
 export function TouchMovement({
   onDirection,
-  onInteract,
 }: {
   onDirection: (direction: Direction, held: boolean) => void;
-  onInteract: () => void;
 }) {
   const pad = useRef<HTMLDivElement>(null);
   const inputs = useRef(new Map<string, Direction | null>());
@@ -89,14 +87,6 @@ export function TouchMovement({
             onBlur={() => update(`keyboard-${d.direction}`, null, true)}
           />
         ))}
-      </div>
-      <div className="pig-touch-actions">
-        <GameButton
-          aria-label="Interagera"
-          icon="hud.context.interact"
-          variant="icon"
-          onClick={onInteract}
-        />
       </div>
     </div>
   );

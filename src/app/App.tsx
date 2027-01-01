@@ -1398,6 +1398,11 @@ export default function App() {
             ? () => worldControls.current?.nextTarget()
             : undefined
         }
+        onTouchInteract={
+          !specialActivityActive && !roadVehicleOccupied
+            ? () => worldControls.current?.interact()
+            : undefined
+        }
         modeHud={
           <>
             {!specialActivityActive && (
@@ -1434,7 +1439,6 @@ export default function App() {
             {!specialActivityActive && !roadVehicleOccupied && (
               <TouchMovement
                 onDirection={(direction, held) => worldControls.current?.direction(direction, held)}
-                onInteract={() => worldControls.current?.interact()}
               />
             )}
           </>

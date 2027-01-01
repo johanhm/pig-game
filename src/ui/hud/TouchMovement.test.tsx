@@ -3,7 +3,7 @@ import { TouchMovement } from "./TouchMovement";
 
 test("slides between directions without leaving the first direction held", () => {
   const move = vi.fn();
-  render(<TouchMovement onDirection={move} onInteract={vi.fn()} />);
+  render(<TouchMovement onDirection={move} />);
   const up = screen.getByRole("button", { name: "Gå upp" });
   const right = screen.getByRole("button", { name: "Gå höger" });
   const hit = vi.fn(() => right);
@@ -27,7 +27,7 @@ test("slides between directions without leaving the first direction held", () =>
 
 test("multiple fingers on one button preserve movement until the last release, and blur clears it", () => {
   const move = vi.fn();
-  const { unmount } = render(<TouchMovement onDirection={move} onInteract={vi.fn()} />);
+  const { unmount } = render(<TouchMovement onDirection={move} />);
   const down = screen.getByRole("button", { name: "Gå ned" });
   vi.spyOn(down, "setPointerCapture").mockImplementation(() => {});
   fireEvent.pointerDown(down, { pointerId: 1, button: 0 });

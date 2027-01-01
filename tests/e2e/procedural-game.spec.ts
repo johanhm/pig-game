@@ -1,3 +1,6 @@
+import { materializePlannedFacilities } from "../../src/application/plannedWorldFacilities";
+import { farmhouseBlocksStep, farmhouseForTarget } from "../../src/domain/world/farmhouse";
+import { orchardAppleId, orchardBlocksStep } from "../../src/domain/activities/orchard";
 import { expectHudDisjoint, expectHudTargets } from "./fixtures/hudGeometry";
 import { prepareVolvoBoundary } from "./fixtures/volvoBoundary";
 import { resolvePlannedWorldLocation } from "../../src/application/plannedOpenWorldView";
@@ -272,13 +275,26 @@ test.describe("real mobile", () => {
     await expectHudDisjoint(page, ".pig-touch-pad", ".pig-hud-bottom-right");
     await expectHudDisjoint(page, ".pig-hotbar", ".pig-hud-bottom-right");
     await expectHudTargets(page, ".pig-touch-actions button, .pig-hud-bottom-right button");
+    // All dynamic farm actions must remain individually usable, including on
+    // narrower phones. No fixed-size stack may cover the interaction button.
+    await expect(
+      page.locator(".pig-hud-bottom-right").getByRole("button", { name: "Gårdsdagbok" }),
+    ).toBeVisible();
+    await page.setViewportSize({ width: 320, height: 720 });
+    await expectHudDisjoint(page, ".pig-touch-actions", ".pig-hud-bottom-right");
+    await expectHudDisjoint(page, ".pig-touch-pad", ".pig-hud-bottom-right");
+    await expectHudDisjoint(page, ".pig-hotbar", ".pig-hud-bottom-right");
+    await expectHudTargets(page, ".pig-touch-actions button, .pig-hud-bottom-right button");
+    await page.setViewportSize({ width: 390, height: 844 });
     const original = await page.locator("canvas").evaluate((el) => {
       el.dataset.testIdentity = "original";
       return el.dataset.testIdentity;
     });
     expect(original).toBe("original");
     const before = (await snapshot(page)).story.worldPosition!;
-    const pad = page.getByRole("button", { name: "Gå upp", exact: true }),
+    // This rotated seed now starts west of the farmhouse doorway. North
+    // meets the real wall after 0.73m; take the clear south walkway instead.
+    const pad = page.getByRole("button", { name: "Gå ned", exact: true }),
       box = await pad.boundingBox();
     expect(box).not.toBeNull();
     const client = await page.context().newCDPSession(page);
@@ -586,6 +602,19 @@ test("real map accepts world motion, true heading, safe public selection, touch 
       ? TerrainMaterial.Stone
       : raw;
   };
+  // Spawn now belongs to the home farm, not the old village hub entrance.
+  // The actual continuous building/plant collision must participate in this
+  // route decision too; the raw terrain alone falsely approves the east wall.
+  const facilities = materializePlannedFacilities(bound.plan!);
+  const house = farmhouseForTarget(
+    facilities.activities.targets.find((t) => t.id === "squeaky-drawer"),
+  );
+  const orchard = facilities.activities.targets.find((t) => t.id === orchardAppleId);
+  const feetPoint = (feet: readonly [number, number, number]) => ({
+    x: feet[0],
+    y: feet[1],
+    z: feet[2],
+  });
   const dx = original.x - car.position.x,
     dz = original.z - car.position.z;
   const directions = [
@@ -599,12 +628,17 @@ test("real map accepts world motion, true heading, safe public selection, touch 
     const known = new Set(before.map.discovery.surfaceOrder);
     let newCell = false;
     for (let i = 0; i < 180; i++) {
-      avatar = advanceTerrainAvatar(
+      const next = advanceTerrainAvatar(
         routeRead,
         avatar,
         { x: direction.x, z: direction.z, jump: false },
         1 / 60,
       ).avatar;
+      if (
+        !farmhouseBlocksStep(house, feetPoint(avatar.feet), feetPoint(next.feet)) &&
+        !orchardBlocksStep(orchard, feetPoint(avatar.feet), feetPoint(next.feet))
+      )
+        avatar = next;
       if (!known.has(mapCellKey(...mapCellAt({ x: avatar.feet[0], z: avatar.feet[2] }))))
         newCell = true;
     }
