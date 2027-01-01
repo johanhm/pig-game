@@ -15,6 +15,7 @@ export interface TimeTrialState {
   readonly elapsedMs: number;
   readonly cleared: number;
   readonly previous: Vector3Like;
+  readonly competition?: true;
 }
 const validPos = (p: Vector3Like) => [p.x, p.y, p.z].every(Number.isFinite);
 const validZone = (z: FarmZone) => validPos(z.center) && Number.isFinite(z.radius) && z.radius > 0;
@@ -37,6 +38,7 @@ export function validateTimeTrial(route: TimeTrialRoute): boolean {
 export function beginTimeTrial(
   route: TimeTrialRoute,
   vehicle: TractorObservation,
+  competition = false,
 ): TimeTrialState | null {
   if (
     !validateTimeTrial(route) ||
@@ -53,6 +55,7 @@ export function beginTimeTrial(
     elapsedMs: 0,
     cleared: 0,
     previous: { ...vehicle.pose.position },
+    ...(competition ? { competition: true as const } : {}),
   };
 }
 function crossed(a: Vector3Like, b: Vector3Like, zone: FarmZone) {

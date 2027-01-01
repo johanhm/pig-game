@@ -194,7 +194,17 @@ export function sampleWorldAtmosphere(seconds: number) {
   const dark = smooth(-elevation * 2.7);
   const atmosphereTint = mix(tint, rgb(0x253550), dark * 0.83);
   const sunVisible = unit((elevation + 0.03) * 15) * (1 - clouds * 0.88);
-  const moonVisible = unit((-elevation + 0.03) * 15) * (1 - clouds * 0.9);
+  // Only unobscured skies reveal celestial bodies. Crossfade through thin
+  // transitional haze; settled cloudy, overcast, rainy and snowy skies hide them.
+  const celestialVisibility = 1 - smooth(clouds / 0.18);
+  const moonVisible = dark * celestialVisibility;
+  const farmLights = smooth((-elevation + 0.05) * 4.5);
+  // The stylized night arc is lower than a real zenith so the moon stays
+  // within the usual horizon-facing third-person camera when viewed from its side.
+  const lunarY = Math.max(0.06, -elevation * 0.42);
+  const lunarX = Math.cos(angle) * 0.89,
+    lunarZ = 0.43;
+  const lunarScale = Math.sqrt(1 - lunarY * lunarY) / Math.hypot(lunarX, lunarZ);
   return {
     phase,
     season,
@@ -217,10 +227,12 @@ export function sampleWorldAtmosphere(seconds: number) {
     sunDirection: [-Math.cos(angle) * 0.89, elevation, -0.43] as const,
     sunVisible,
     moonVisible,
-    stars: dark * (1 - clouds * 0.95),
+    moonDirection: [lunarX * lunarScale, lunarY, lunarZ * lunarScale] as const,
+    stars: dark * celestialVisibility,
+    farmLights,
     aurora:
       dayCount % 2 === 0 && (season === "winter" || season === "autumn")
-        ? dark * Math.max(0, 1 - clouds * 2.8)
+        ? dark * celestialVisibility
         : 0,
   };
 }

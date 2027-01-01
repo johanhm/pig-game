@@ -12,6 +12,8 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { farmhouseGeometry } from "../scenery/playground/farmhouseGeometry";
 import type { FarmhouseLayout } from "../../domain/world/farmhouse";
+import { createGoldenTractorTrophy } from "../actors/farmVehicles/tractorTrophy";
+import { farmhouseWorld } from "../../domain/world/farmhouse";
 import { createFootbathCompanion, showFootbathCompanion } from "../actors/models/footbathCompanion";
 import { disposeModel } from "../actors/models/geometry";
 import type { PlayerOutfit, Vector3Like } from "../../domain/model";
@@ -76,6 +78,16 @@ function Farmhouse({ layout, footbath }: { layout: FarmhouseLayout; footbath: bo
       disposeModel(companion);
     };
   }, [footbath]);
+  useLayoutEffect(() => {
+    const parent = host.current;
+    if (!parent || !layout.tractorTrophy) return;
+    const trophy = createGoldenTractorTrophy();
+    parent.add(trophy);
+    return () => {
+      parent.remove(trophy);
+      disposeModel(trophy);
+    };
+  }, [layout.tractorTrophy]);
   return (
     <group
       name="village-walk-in-farmhouse"
@@ -349,6 +361,18 @@ export function WorldActivities(props: WorldActivitiesProps) {
                 onApproach={() => interact(target)}
               />
             ) : null}
+            {labelVisible && target.id === "squeaky-drawer" && props.farmhouse?.tractorTrophy && (
+              <WorldHtmlLabel
+                position={(() => {
+                  const p = farmhouseWorld(props.farmhouse, { x: -1.7, y: 1.88, z: -0.6 });
+                  return [p.x, p.y, p.z];
+                })()}
+                className="world-home-farm-sign"
+              >
+                <span>🏆 Gyllene traktorn</span>
+                <small>Grannracets segrare</small>
+              </WorldHtmlLabel>
+            )}
             {labelVisible && target.id === "squeaky-drawer" && props.farmhouse?.name && (
               <WorldHtmlLabel
                 position={[target.position.x, target.position.y + 3.2, target.position.z]}

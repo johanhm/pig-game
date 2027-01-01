@@ -115,6 +115,7 @@ export function toSaveData(state: GameState): SaveData {
     worldPosition: state.worldPosition,
     worldVehicle: state.worldVehicle,
     worldVehicles: state.worldVehicles,
+    worldRocket: state.worldRocket,
     detective: state.detective,
     pendingStoryStageId: state.pendingStoryStageId,
     selectedCharacterId: state.selectedCharacterId,
@@ -187,6 +188,13 @@ export function decodeSaveData(value: unknown): SaveData | null {
             }
           : null,
       worldVehicles: parseParkedFleet(parsed.worldVehicles),
+      worldRocket:
+        parsed.worldRocket &&
+        isVector3Like(parsed.worldRocket.position) &&
+        isVector3Like(parsed.worldRocket.exitPosition) &&
+        Number.isFinite(parsed.worldRocket.yaw)
+          ? parsed.worldRocket
+          : undefined,
       detective:
         parsed.detective &&
         Array.isArray(parsed.detective.completedStageIds) &&

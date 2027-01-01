@@ -1,4 +1,4 @@
-import { useMemo, useRef, type MutableRefObject } from "react";
+import { useEffect, useMemo, useRef, type MutableRefObject } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { dayPhaseAt, gameDayAt, type DayPhase, type Season } from "../../domain/season";
@@ -20,12 +20,18 @@ const cloudPositions = [
   [-82, 32, 34],
   [18, 38, 90],
 ] as const;
-function starPositions() {
-  const values = new Float32Array(150 * 3);
-  for (let i = 0; i < 150; i++) {
-    const yaw = seeded(i * 3 + 1) * Math.PI * 2;
-    const elevation = 0.07 + seeded(i * 3 + 2) * Math.PI * 0.43;
-    values.set(
+export const STAR_COUNT = 360;
+/** Uniformly scattered across the upper hemisphere, with enough low-altitude
+ * points to read from the normal gameplay camera and restrained tint variation. */
+export function starField() {
+  const positions = new Float32Array(STAR_COUNT * 3);
+  const colors = new Float32Array(STAR_COUNT * 3);
+  for (let i = 0; i < STAR_COUNT; i++) {
+    const yaw = seeded(i * 5 + 1) * Math.PI * 2;
+    const elevation = 0.035 + Math.asin(seeded(i * 5 + 2) * 0.98);
+    const brightness = 0.34 + 0.66 * seeded(i * 5 + 3) ** 1.65;
+    const tint = seeded(i * 5 + 4);
+    positions.set(
       [
         Math.cos(yaw) * Math.cos(elevation) * 130,
         Math.sin(elevation) * 130,
@@ -33,28 +39,59 @@ function starPositions() {
       ],
       i * 3,
     );
+    colors.set([brightness * (0.82 + tint * 0.18), brightness * 0.9, brightness], i * 3);
   }
-  return values;
+  return { positions, colors };
+}
+function starlightAlpha() {
+  const n = 16,
+    bytes = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      const d = Math.hypot(((x + 0.5) / n) * 2 - 1, ((y + 0.5) / n) * 2 - 1);
+      const value = Math.round(255 * Math.exp(-d * d * 3.6) * Math.max(0, 1 - d));
+      bytes.set([value, value, value, 255], (y * n + x) * 4);
+    }
+  const texture = new THREE.DataTexture(bytes, n, n);
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
 }
 /** Small low-poly aurora curtain with transparent, glowing color bands. */
 function auroraRibbon() {
   const vertices: number[] = [];
   const colors: number[] = [];
-  function point(i: number, h: number) {
-    const x = -74 + i * 4.6,
-      y = 12 + Math.sin(i * 0.43) * 5 + h * 14,
-      z = -100 + Math.cos(i * 0.32) * 9;
+  // One additive mesh: two layered curtains, gently folded and tapered into
+  // the sky. Black additive vertices fade transparently without postprocessing.
+  function point(i: number, h: number, layer: number) {
+    const t = i / 31;
+    const x = -74 + i * 4.6;
+    const y = 12 + Math.sin(i * 0.43 + layer) * 5 + h * (15 + layer * 4) + layer * 4;
+    const z = -100 + Math.cos(i * 0.32 + layer) * 9 + layer * 10;
     vertices.push(x, y, z);
-    colors.push(0.06 + h * 0.28, 0.75 - h * 0.43, 0.4 + h * 0.48);
+    const fade = Math.sin(t * Math.PI) ** 0.65 * Math.sin(h * Math.PI) ** 0.6;
+    const vertical = Math.sin(h * Math.PI * 0.75) * 0.8;
+    const shimmer = 0.8 + 0.2 * Math.sin(i * 1.65 + layer);
+    const strength = fade * shimmer * (layer === 0 ? 1 : 0.55);
+    colors.push(
+      (0.05 + vertical * 0.26) * strength,
+      (0.82 - vertical * 0.48) * strength,
+      (0.35 + vertical * 0.5) * strength,
+    );
   }
-  for (let i = 0; i < 31; i++) {
-    point(i, 0);
-    point(i + 1, 0);
-    point(i, 1);
-    point(i, 1);
-    point(i + 1, 0);
-    point(i + 1, 1);
-  }
+  for (let layer = 0; layer < 2; layer++)
+    for (let i = 0; i < 31; i++)
+      for (let j = 0; j < 5; j++) {
+        const a = j / 5,
+          b = (j + 1) / 5;
+        point(i, a, layer);
+        point(i + 1, a, layer);
+        point(i, b, layer);
+        point(i, b, layer);
+        point(i + 1, a, layer);
+        point(i + 1, b, layer);
+      }
   return { positions: new Float32Array(vertices), colors: new Float32Array(colors) };
 }
 function updatePrecipitation(values: Float32Array, count: number, time: number, snow: boolean) {
@@ -108,6 +145,10 @@ export function WorldAtmosphere({
   const sunMaterial = useRef<THREE.MeshBasicMaterial>(null),
     moonMaterial = useRef<THREE.MeshBasicMaterial>(null);
   const starMaterial = useRef<THREE.PointsMaterial>(null);
+  const starMesh = useRef<THREE.Points>(null);
+  const auroraMesh = useRef<THREE.Mesh>(null);
+  const rainMesh = useRef<THREE.LineSegments>(null),
+    snowMesh = useRef<THREE.Points>(null);
   const cloudMaterials = useRef<(THREE.MeshBasicMaterial | null)[]>([]);
   const auroraMaterial = useRef<THREE.MeshBasicMaterial>(null);
   const rainMaterial = useRef<THREE.LineBasicMaterial>(null),
@@ -116,7 +157,9 @@ export function WorldAtmosphere({
     snowAttr = useRef<THREE.BufferAttribute>(null);
   const rainValues = useMemo(() => new Float32Array(RAIN_COUNT * 6), []);
   const snowValues = useMemo(() => new Float32Array(SNOW_COUNT * 3), []);
-  const stars = useMemo(starPositions, []);
+  const stars = useMemo(starField, []);
+  const starAlpha = useMemo(starlightAlpha, []);
+  useEffect(() => () => starAlpha.dispose(), [starAlpha]);
   const ribbon = useMemo(auroraRibbon, []);
   useFrame((state, delta) => {
     clock.current = advanceWorldClock(
@@ -138,6 +181,10 @@ export function WorldAtmosphere({
       onSeasonChange?.(s.season);
     }
     const phase = dayPhaseAt(s.phase);
+    const canvas = state.gl.domElement;
+    const celestial = s.stars > 0.005 && s.moonVisible > 0.005 ? "visible" : "hidden";
+    if (canvas.dataset.skyWeather !== s.weather) canvas.dataset.skyWeather = s.weather;
+    if (canvas.dataset.skyCelestial !== celestial) canvas.dataset.skyCelestial = celestial;
     if (lastDayPhase.current !== phase) {
       clockBoundary = true;
       lastDayPhase.current = phase;
@@ -210,13 +257,20 @@ export function WorldAtmosphere({
     skyGroup.current?.position.set(focus.x, focus.y, focus.z);
     const [sx, sy, sz] = s.sunDirection;
     sunDisk.current?.position.set(sx * 120, sy * 120, sz * 120);
-    moonDisk.current?.position.set(-sx * 120, -sy * 120, -sz * 120);
+    const [mx, my, mz] = s.moonDirection;
+    moonDisk.current?.position.set(mx * 120, my * 120, mz * 120);
     if (sunMaterial.current) {
       sunMaterial.current.opacity = s.sunVisible;
       color(sunMaterial.current.color, s.sun);
     }
+    if (sunDisk.current) sunDisk.current.visible = s.sunVisible > 0.005;
+    if (moonDisk.current) moonDisk.current.visible = s.moonVisible > 0.005;
+    if (starMesh.current) starMesh.current.visible = s.stars > 0.005;
+    if (auroraMesh.current) auroraMesh.current.visible = s.aurora > 0.005;
+    if (rainMesh.current) rainMesh.current.visible = s.rain > 0.005;
+    if (snowMesh.current) snowMesh.current.visible = s.snow > 0.005;
     if (moonMaterial.current) moonMaterial.current.opacity = s.moonVisible;
-    if (starMaterial.current) starMaterial.current.opacity = s.stars * 0.9;
+    if (starMaterial.current) starMaterial.current.opacity = s.stars * 0.96;
     for (const material of cloudMaterials.current)
       if (material) {
         material.opacity = s.clouds * 0.78;
@@ -285,14 +339,17 @@ export function WorldAtmosphere({
             depthWrite={false}
           />
         </mesh>
-        <points frustumCulled={false}>
+        <points ref={starMesh} frustumCulled={false}>
           <bufferGeometry>
-            <bufferAttribute attach="attributes-position" args={[stars, 3]} />
+            <bufferAttribute attach="attributes-position" args={[stars.positions, 3]} />
+            <bufferAttribute attach="attributes-color" args={[stars.colors, 3]} />
           </bufferGeometry>
           <pointsMaterial
             ref={starMaterial}
-            color="#eaf4ff"
-            size={0.35}
+            color="#f0f6ff"
+            vertexColors
+            alphaMap={starAlpha}
+            size={0.95}
             sizeAttenuation
             transparent
             opacity={0}
@@ -300,7 +357,7 @@ export function WorldAtmosphere({
             depthWrite={false}
           />
         </points>
-        <mesh frustumCulled={false}>
+        <mesh ref={auroraMesh} frustumCulled={false}>
           <bufferGeometry>
             <bufferAttribute attach="attributes-position" args={[ribbon.positions, 3]} />
             <bufferAttribute attach="attributes-color" args={[ribbon.colors, 3]} />
@@ -332,7 +389,7 @@ export function WorldAtmosphere({
             </mesh>
           </group>
         ))}
-        <lineSegments frustumCulled={false}>
+        <lineSegments ref={rainMesh} frustumCulled={false}>
           <bufferGeometry>
             <bufferAttribute
               ref={rainAttr}
@@ -349,7 +406,7 @@ export function WorldAtmosphere({
             depthWrite={false}
           />
         </lineSegments>
-        <points frustumCulled={false}>
+        <points ref={snowMesh} frustumCulled={false}>
           <bufferGeometry>
             <bufferAttribute
               ref={snowAttr}

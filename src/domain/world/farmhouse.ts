@@ -9,6 +9,7 @@ export type FarmhouseZone = "indoor" | "kitchen";
 export interface FarmhouseLayout {
   readonly origin: Vector3Like;
   readonly name?: string;
+  readonly tractorTrophy?: boolean;
   readonly yaw: number;
   readonly bounds: WorldBounds;
 }

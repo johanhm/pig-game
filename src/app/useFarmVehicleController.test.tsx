@@ -9,7 +9,9 @@ test("publishes accepted tractor stop even inside the HUD throttle and flushes a
   const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
   const onSnapshot = vi.fn();
   try {
-    const { result } = renderHook(() => useFarmVehicleController({ onExit: vi.fn(), onSnapshot }));
+    const { result } = renderHook(() =>
+      useFarmVehicleController({ characterId: "johan", onExit: vi.fn(), onSnapshot }),
+    );
     const site = result.current.site;
     const pose = farmBoardStandoff(site, result.current.session)!;
     act(() => {
@@ -49,4 +51,30 @@ test("publishes accepted tractor stop even inside the HUD throttle and flushes a
   } finally {
     clock.mockRestore();
   }
+});
+
+test("a detective character cannot board or mutate the farm tractor, even with a stale resident callback", () => {
+  const snapshot = vi.fn();
+  const { result, rerender } = renderHook(
+    ({ characterId }) =>
+      useFarmVehicleController({ characterId, onExit: vi.fn(), onSnapshot: snapshot }),
+    { initialProps: { characterId: "johan" } },
+  );
+  const stale = result.current.board;
+  const before = result.current.readSession();
+  const pose = farmBoardStandoff(result.current.site, before)!;
+  for (const characterId of ["hamna", "henny", "stella", "ture"]) {
+    rerender({ characterId });
+    expect(result.current.worldData.interactions).toEqual([]);
+    act(() => {
+      expect(result.current.board(pose, true)).toBe(false);
+      expect(stale(pose, true)).toBe(false);
+      result.current.intent("start-race");
+      result.current.reset();
+    });
+    expect(result.current.readSession()).toEqual(before);
+    expect(snapshot).not.toHaveBeenCalled();
+  }
+  rerender({ characterId: "jennie" });
+  act(() => expect(result.current.board(pose, true)).toBe(true));
 });

@@ -2,6 +2,7 @@ import { WorldHtmlLabel } from "../overlays/WorldHtmlLabel";
 import { useRef, useState, type ReactNode } from "react";
 import { useFrame } from "@react-three/fiber";
 import type { FarmVehicleLayerPort } from "../../domain/farmActivity/worldSession";
+import { NeighborRaceGhosts } from "../actors/farmVehicles/NeighborRaceGhosts";
 import { FarmTractor, FarmTrailer, HayBale } from "../actors/farmVehicles/FarmVehicles";
 import {
   createFarmLocalVehicle,
@@ -142,6 +143,9 @@ export function FarmVehicleLayer(props: FarmVehicleLayerPort & { driver?: ReactN
             Start / mål
           </WorldHtmlLabel>
         ))}
+      {session.race?.competition && session.race.phase === "running" && (
+        <NeighborRaceGhosts route={site.raceRoute} readSession={readSession} />
+      )}
       <FarmTractor
         state={vehicle}
         lod={lod}

@@ -38,7 +38,11 @@ test.each([12345, 20894])(
       atKitchen: false,
       atOrchard: false,
     });
-    expect(homeSideQuestContext(world, spawn.position, read)).toBeNull();
+    expect(homeSideQuestContext(world, spawn.position, read)).toEqual({
+      here: "home",
+      atKitchen: false,
+      atOrchard: false,
+    });
     expect(
       homeSideQuestContext(world, { ...orchard.position, y: orchard.position.y - 3 }, read),
     ).toBeNull();

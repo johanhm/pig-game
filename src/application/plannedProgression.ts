@@ -34,7 +34,9 @@ export function createPlannedGameRules(plan: StarterSitePlan) {
       action: Parameters<typeof rules.gameReducer>[1],
     ) {
       const next = rules.gameReducer(state, action);
-      return action.type === "startGame" ? { ...next, worldVehicle: initial.volvo } : next;
+      return action.type === "startGame"
+        ? { ...next, worldPosition: initial.position, worldVehicle: initial.volvo }
+        : next;
     },
   };
 }

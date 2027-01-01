@@ -77,10 +77,13 @@ describe("real generated V4 world map read model", () => {
     ).toThrow();
   });
   it("records actual accepted avatar movement and renders only visited road patches", () => {
-    let avatar = createTerrainAvatar([spawn.x, spawn.y + 0.001, spawn.z]),
+    const hub = plan.sites.find((s) => s.record.roleId === "hub")!;
+    // This test specifically inspects the actual road survey along the hub entrance.
+    // New games now begin at the farm courtyard, off this road track.
+    const roadStart = hub.entry;
+    let avatar = createTerrainAvatar([roadStart.x, roadStart.y + 0.001, roadStart.z]),
       discovery = createMapDiscovery(key);
-    const hub = plan.sites.find((s) => s.record.roleId === "hub")!,
-      dx = hub.exit.x - hub.entry.x,
+    const dx = hub.exit.x - hub.entry.x,
       dz = hub.exit.z - hub.entry.z,
       n = Math.hypot(dx, dz);
     for (let i = 0; i < 220; i++) {
@@ -101,7 +104,9 @@ describe("real generated V4 world map read model", () => {
         sites: actualMapSites(generated),
       });
     }
-    expect(Math.hypot(avatar.feet[0] - spawn.x, avatar.feet[2] - spawn.z)).toBeGreaterThan(8);
+    expect(Math.hypot(avatar.feet[0] - roadStart.x, avatar.feet[2] - roadStart.z)).toBeGreaterThan(
+      8,
+    );
     const view = buildWorldMapView({
       ...options,
       discovery,

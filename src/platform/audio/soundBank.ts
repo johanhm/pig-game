@@ -15,6 +15,7 @@ export const EFFECTS = [
   "trafficPassBy",
   "trainChuff",
   "trainWhistle",
+  "playerWhistle",
   "horn",
   "shadowRustle",
   "pigRustle",
@@ -100,6 +101,7 @@ const durations: Record<EffectId, number> = {
   trafficPassBy: 1.45,
   trainChuff: 0.38,
   trainWhistle: 1.05,
+  playerWhistle: 0.75,
   horn: 0.44,
   shadowRustle: 0.63,
   pigRustle: 0.62,
@@ -129,6 +131,7 @@ const peaks: Record<EffectId, number> = {
   trafficPassBy: 0.35,
   trainChuff: 0.36,
   trainWhistle: 0.45,
+  playerWhistle: 0.4,
   horn: 0.65,
   shadowRustle: 0.42,
   pigRustle: 0.64,
@@ -253,6 +256,13 @@ function effectAt(id: EffectId, t: number, n: NoiseSample, variation: number) {
           n.mid * 0.1 +
           n.grain * 0.06)
       );
+    }
+    case "playerWhistle": {
+      const chirp = (u: number) =>
+        osc(pitch * (860 * u + 650 * u * u - 380 * u * u * u)) +
+        0.07 * osc(2 * pitch * (860 * u + 650 * u * u - 380 * u * u * u)) +
+        0.04 * n.grain;
+      return pulse(t, 0.02, 0.28, 0.035) * chirp(t) + pulse(t, 0.35, 0.36, 0.025) * chirp(t - 0.35);
     }
     case "horn":
       return (

@@ -1,3 +1,8 @@
+import {
+  neighborRaceRivals,
+  neighborRacePlacement,
+  neighborRaceWon,
+} from "../../domain/farmActivity/neighborRace";
 import { useLayoutEffect, useRef, type PointerEvent } from "react";
 import type { DeliveryState } from "../../domain/farmActivity/tow";
 import type { TimeTrialState } from "../../domain/farmActivity/timeTrial";
@@ -27,7 +32,8 @@ const keyDirection = (key: string): Direction | undefined =>
       shift: "handbrake",
     }) as Record<string, Direction | undefined>
   )[key.toLowerCase()];
-export type FarmActivityIntent = "attach" | "detach" | "load" | "deliver" | "start-race";
+export type FarmActivityIntent =
+  "attach" | "detach" | "load" | "deliver" | "start-race" | "start-neighbor-race";
 /** Standalone activity input. A world integration with an existing keyboard owner
  * can instead provide the same structurally typed VehicleControls directly. */
 export function useFarmDrivingInput(active = true) {
@@ -94,6 +100,7 @@ export function FarmActivityControls({
   delivery,
   race,
   checkpointCount,
+  winningRaceMs,
   input,
   onIntent,
   onExit,
@@ -103,6 +110,7 @@ export function FarmActivityControls({
   delivery: DeliveryState;
   race: TimeTrialState | null;
   checkpointCount: number;
+  winningRaceMs?: number;
   input: ReturnType<typeof useFarmDrivingInput>;
   onIntent: (intent: FarmActivityIntent) => void;
   onExit?: () => void;
@@ -157,9 +165,42 @@ export function FarmActivityControls({
               : "Frivillig tidtagning på gårdens bana."}
           </span>
         </p>
+        {race?.competition && race.phase !== "cancelled" && (
+          <section className="farm-race-rivals" aria-label="Grannarnas spökvarv">
+            <strong>Grannracet</strong>
+            <small>Kör mot grannarnas spökvarv. Ingen fysisk kollision.</small>
+            <ul>
+              {neighborRaceRivals.map(({ id, finishMs }) => (
+                <li key={id}>
+                  <span>
+                    {id === "kvallsviken"
+                      ? "Kvällsviken"
+                      : id === "granbacka"
+                        ? "Granbacka"
+                        : "Tulpanfarmen"}
+                  </span>
+                  <span>
+                    {Math.min(100, Math.floor((race.elapsedMs / finishMs) * 100))}% ·{" "}
+                    {finishMs / 1000} s
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         {race?.phase === "finished" && (
           <p role="status">
             <GameIcon name="race.finish" /> Målgång! Alla portar passerade.
+            {race.competition &&
+              (neighborRaceWon(race)
+                ? " Du vann grannracet! En gyllene traktor står hemma på gården."
+                : ` Du kom på plats ${neighborRacePlacement(race)} av 4. Prova gärna igen!`)}
+          </p>
+        )}
+        {winningRaceMs !== undefined && (
+          <p className="farm-race-trophy">
+            🏆 Gyllene traktorn · Bästa seger:{" "}
+            {(winningRaceMs / 1000).toLocaleString("sv-SE", { maximumFractionDigits: 1 })} s
           </p>
         )}
         {race?.phase === "cancelled" && <p role="status">Tidtagningen avbröts. Du kan börja om.</p>}
@@ -213,6 +254,13 @@ export function FarmActivityControls({
           onClick={() => onIntent("start-race")}
         >
           Starta tidtagning
+        </GameButton>
+        <GameButton
+          icon="race.finish"
+          disabled={race?.phase === "running" || !!delivery.trailer.attachedTo}
+          onClick={() => onIntent("start-neighbor-race")}
+        >
+          Grannracet
         </GameButton>
         {onExit && (
           <GameButton icon="hud.context.exit" onClick={onExit}>

@@ -1,3 +1,4 @@
+import { canDoFarmChores } from "../domain/farmRoles";
 import { orchardAppleId } from "../domain/activities/orchard";
 import {
   appleHarvestReady,
@@ -217,6 +218,7 @@ function reduce(state: ControllerState, command: Command): ControllerState {
   }
 }
 export interface UseWorldActivitiesArgs {
+  readonly characterId: unknown;
   readonly gameIdentity: string | null;
   readonly worldView: OpenWorldRenderView | null;
   readonly scene: WorldLevelConfig | null;
@@ -228,13 +230,12 @@ export interface UseWorldActivitiesArgs {
   readonly day?: number;
   readonly dayPhase?: DayPhase;
   readonly animateOrchard?: boolean;
-  readonly orchardCharacterId?: string;
   readonly onWorkshop?: () => boolean;
-  readonly sideQuestRole?: unknown;
   readonly sideQuestContext?: HomeQuestContext | null;
 }
 /** Local app controller; Completed puzzle IDs and garden chores/harvest persist; occupied boards and ball pose do not. */
 export function useWorldActivities({
+  characterId,
   gameIdentity,
   worldView,
   scene,
@@ -247,13 +248,16 @@ export function useWorldActivities({
   dayPhase = "morning",
   onWorkshop,
   animateOrchard = false,
-  orchardCharacterId,
-  sideQuestRole,
   sideQuestContext,
 }: UseWorldActivitiesArgs) {
   const [state, dispatch] = useReducer(reduce, undefined, () =>
     initial(gameIdentity, loadActivityProgress(gameIdentity)),
   );
+  const farmRole = canDoFarmChores(characterId);
+  const farmRoleRef = useRef(farmRole);
+  useLayoutEffect(() => {
+    farmRoleRef.current = farmRole;
+  }, [farmRole]);
   const [storageError, setStorageError] = useState(false);
   // React DOM and R3F reconcile in separate roots. The synchronous lease is
   // authoritative even while the other root still displays an older mode.
@@ -277,12 +281,12 @@ export function useWorldActivities({
       setStorageError(!saveActivityProgress(state.gameIdentity, state.board.progress));
   }, [synchronized, state.gameIdentity, state.board.progress]);
   useEffect(() => {
-    if (season) dispatch({ type: "season", season });
-  }, [season, state.gameIdentity]);
+    if (farmRole && season) dispatch({ type: "season", season });
+  }, [farmRole, season, state.gameIdentity]);
   useEffect(() => {
-    if (synchronized && day !== undefined)
+    if (farmRole && synchronized && day !== undefined)
       dispatch({ type: "board", action: { type: "next-care-day", day } });
-  }, [day, synchronized, state.gameIdentity]);
+  }, [farmRole, day, synchronized, state.gameIdentity]);
   const mushroomView = useMemo(
     () => mushroomPatch(state.board.progress.care?.day ?? 1, state.board.progress.mushrooms),
     [state.board.progress.care?.day, state.board.progress.mushrooms],
@@ -305,13 +309,14 @@ export function useWorldActivities({
     ? composed?.activities.targets.find((t) => t.id === selected)
     : undefined;
   const allowed =
+    farmRole &&
     synchronized &&
     !!activityStorageKey(gameIdentity) &&
     playable &&
     !blocked &&
     !vehicle?.occupied;
   const selectedAllowed = isHomeSideQuest(selected)
-    ? !!sideQuestContext && isProposalRole(sideQuestRole)
+    ? !!sideQuestContext && isProposalRole(characterId)
     : !!selectedTarget && !!composed && !vehicleBlocksActivity(composed.activities, selectedTarget);
   const activeId = allowed && selectedAllowed ? selected : null;
   useLayoutEffect(() => {
@@ -323,20 +328,22 @@ export function useWorldActivities({
   }, [synchronized, selected, allowed, selectedAllowed]);
   const openSideQuests = useCallback(() => {
     if (
+      !farmRoleRef.current ||
       !allowed ||
       activeId ||
       inputOwner.current !== null ||
       !sideQuestContext ||
-      !isProposalRole(sideQuestRole)
+      !isProposalRole(characterId)
     )
       return false;
     inputOwner.current = sideQuestHubId;
-    dispatch({ type: "start-side-quest", role: sideQuestRole, context: sideQuestContext });
+    dispatch({ type: "start-side-quest", role: characterId, context: sideQuestContext });
     return true;
-  }, [allowed, activeId, sideQuestContext, sideQuestRole]);
+  }, [allowed, activeId, sideQuestContext, characterId]);
   const tryStart = useCallback(
     (id: WorldActivityId, position: Vector3Like, occupied: boolean, asksJohan = false) => {
       if (
+        !farmRoleRef.current ||
         !allowed ||
         activeId ||
         inputOwner.current !== null ||
@@ -347,8 +354,8 @@ export function useWorldActivities({
       // Workshop directly hands off to the existing authoritative build tool,
       // not a second board/session or construction implementation.
       if (id === workshopId) return onWorkshop?.() ?? false;
-      // Human avatars climb physically; all other orchard visits and species
-      // retain the same accessible garden panel without granting extra stock.
+      // Farm residents can pick physically; non-harvest visits use the
+      // same accessible garden panel without granting extra stock.
       const actual =
         id === orchardAppleId && (!animateOrchard || !appleHarvestReady(gardenView))
           ? gardenId
@@ -359,7 +366,7 @@ export function useWorldActivities({
         id: actual,
         season: season ?? "spring",
         phase: dayPhase,
-        orchardMode: orchardPickMode(orchardCharacterId, asksJohan),
+        orchardMode: orchardPickMode(farmRole ? characterId : undefined, asksJohan),
       });
       return true;
     },
@@ -372,7 +379,8 @@ export function useWorldActivities({
       onWorkshop,
       animateOrchard,
       gardenView,
-      orchardCharacterId,
+      farmRole,
+      characterId,
     ],
   );
   const tryStartNearest = useCallback(
@@ -388,19 +396,34 @@ export function useWorldActivities({
       inputOwner.current = null;
       dispatch({ type: "close" });
     }, []),
-    reset = useCallback(() => dispatch({ type: "reset-playground" }), []),
-    onHud = useCallback((hud: PlaygroundHud) => dispatch({ type: "hud", hud }), []),
-    onTouchInput = useCallback((input: PlaygroundInput) => dispatch({ type: "touch", input }), []),
+    reset = useCallback(() => {
+      if (farmRoleRef.current) dispatch({ type: "reset-playground" });
+    }, []),
+    onHud = useCallback((hud: PlaygroundHud) => {
+      if (farmRoleRef.current) dispatch({ type: "hud", hud });
+    }, []),
+    onTouchInput = useCallback((input: PlaygroundInput) => {
+      if (farmRoleRef.current) dispatch({ type: "touch", input });
+    }, []),
     onBoardAction = useCallback((action: ActivityAction) => {
+      if (
+        !farmRoleRef.current ||
+        !inputOwner.current ||
+        action.type === "enter" ||
+        action.type === "next-care-day"
+      )
+        return;
       if (action.type === "leave" && inputOwner.current === action.id) inputOwner.current = null;
       dispatch({ type: "board", action });
     }, []);
   const completeOrchard = useCallback((run: number) => {
-    if (inputOwner.current !== orchardAppleId || orchardRun.current !== run) return;
+    if (!farmRoleRef.current || inputOwner.current !== orchardAppleId || orchardRun.current !== run)
+      return;
     inputOwner.current = null;
     dispatch({ type: "finish-orchard", run });
   }, []);
   const resetOptionalProgress = useCallback(() => {
+    if (!farmRoleRef.current) return;
     inputOwner.current = null;
     const cleared = clearActivityProgress(gameIdentity);
     setStorageError(!cleared);
@@ -416,7 +439,7 @@ export function useWorldActivities({
         sharedTreePlanted: state.board.progress.sharedTree?.stage === 3,
         activeId,
         orchardMode: state.orchardMode,
-        orchardCanHelp: orchardCharacterId === "jennie",
+        orchardCanHelp: characterId === "jennie",
         discoveryEnabled: allowed && !activeId,
         resetVersion: state.resetVersion,
         touchInput: state.touchInput,

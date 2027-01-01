@@ -1,3 +1,5 @@
+import type { WhistleTarget } from "../../domain/world/whistle";
+import type { RocketParking } from "../../domain/model";
 import type { PetCompanion } from "../../domain/petCompanion";
 import type { TrainSoundCue } from "./trainSound";
 import type { FarmhouseLayout } from "../../domain/world/farmhouse";
@@ -33,6 +35,7 @@ export interface WorldControlBridge {
   readonly interact: () => void;
   readonly nextTarget: () => void;
   readonly getPlayerPosition?: () => Vector3Like;
+  readonly whistle?: (target: WhistleTarget) => void;
 }
 export interface WorldViewportProps {
   worldView: OpenWorldRenderView;
@@ -81,6 +84,7 @@ export interface WorldViewportProps {
     "focusPosition" | "interaction" | "onInteractableClick" | "onLocalPose"
   >;
   rocketFlight?: RocketFlight | null;
+  onParkRocket?: (parking: RocketParking) => void;
   rocketHud?: ReactNode;
   onTrafficPassBy?: () => void;
   onTrainSound?: (cue: TrainSoundCue) => void;

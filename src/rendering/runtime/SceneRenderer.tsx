@@ -1,3 +1,15 @@
+import {
+  whistleSites,
+  whistleCarRoute,
+  whistleRocketFrame,
+  horizontalDistance,
+  type WhistleTarget,
+} from "../../domain/world/whistle";
+import {
+  flatTerrainFootprintSupported,
+  readyStandingSurface,
+} from "../../domain/world/facilitySurface";
+import type { RocketParking } from "../../domain/model";
 import { orchardPickMode, type OrchardRemovedFruit } from "../../domain/activities/orchardPicking";
 import {
   orchardAppleId,
@@ -42,6 +54,7 @@ import {
   recallTerrainAvatar,
   terrainCellFromFace,
 } from "../../domain/world/terrainCollision";
+import { FarmLightingLayer } from "../scenery/FarmLightingLayer";
 import { WorldAtmosphere } from "../scenery/WorldAtmosphere";
 import type { MutableRefObject } from "react";
 import { CHUNK_SIZE, TerrainMaterial, type CellCoord } from "../../domain/terrain";
@@ -144,6 +157,7 @@ export function SceneRenderer({
   tryStartNearestActivity,
   farmVehicle,
   rocketFlight,
+  onParkRocket,
   onAnimalPopulation,
   onAnimalCall,
   onTrafficPassBy,
@@ -373,6 +387,20 @@ export function SceneRenderer({
       miningKeys.current = { up: false, down: false, left: false, right: false };
   }, [miningPort?.mode, miningInputPaused]);
   const rocketOccupied = !!rocketFlight;
+  const whistleRun = useRef<
+    | null
+    | {
+        kind: "car";
+        id: string;
+        path: readonly VolvoGroundPose[];
+        elapsed: number;
+        original: VolvoGroundPose;
+        start: Vector3Like;
+      }
+    | { kind: "rocket"; parking: RocketParking; start: Vector3Like; highY: number; elapsed: number }
+  >(null);
+  const rocketMotion = useRef<Vector3Like | null>(null);
+  const [rocketCalling, setRocketCalling] = useState(false);
   const previousRocketOccupied = useRef(rocketOccupied);
   useLayoutEffect(() => {
     if (previousRocketOccupied.current !== rocketOccupied) {
@@ -605,10 +633,179 @@ export function SceneRenderer({
     // renderer still has the old occupied pose until its commit/layout effect.
     // Keep walking/persistence paused over that gap (and on the way in).
     return (
+      !!whistleRun.current ||
       farmOccupied ||
       !!farmVehicle?.readSession().occupied ||
       (isWorldControlsPaused?.() ?? controlsPaused)
     );
+  }
+  function whistleVehicleClear(p: Vector3Like, radius: number, exclude?: string) {
+    return (
+      Object.entries(vehicleStatesRef.current).every(
+        ([id, v]) =>
+          id === exclude || horizontalDistance(p, toVectorLike(v.position)) > radius + 2.6,
+      ) &&
+      trafficCars.current.every((v) => horizontalDistance(p, v.position) > radius + 2) &&
+      animalPositions.current.every(
+        (a) => horizontalDistance(p, a.position) > radius + animalSpeciesSpecs[a.species].radius,
+      )
+    );
+  }
+  function summon(target: WhistleTarget) {
+    if (
+      !terrainController ||
+      !terrain ||
+      !terrainAvatar.current.grounded ||
+      worldControlsPaused() ||
+      activeVehicleIdRef.current ||
+      rocketFlight
+    )
+      return;
+    const player = toVectorLike(currentPositionRef.current);
+    const read = terrainController.read;
+    const notice = (message: string) => terrain.onToolNotice(message);
+    if (target === "car") {
+      const id = worldVehicle?.vehicleId ?? "ow-volvo";
+      const config = vehicleById.get(id),
+        car = vehicleStatesRef.current[id];
+      if (!config || !car) {
+        notice("Ingen parkerad bil att vissla på.");
+        return;
+      }
+      const old = vehicleGroundPose(car);
+      if (horizontalDistance(player, old.position) < 5) {
+        notice("Bilen står redan alldeles i närheten.");
+        return;
+      }
+      const solve = (p: Vector3Like, yaw: number, previous: VolvoGroundPose) => {
+        if (
+          horizontalDistance(p, player) < 3.8 ||
+          !whistleVehicleClear(p, 1.4, id) ||
+          (worldView.rocketDock && horizontalDistance(p, worldView.rocketDock.dock.position) < 3.6)
+        )
+          return null;
+        return sweepVolvoGround(
+          read,
+          previous,
+          { position: p, yaw },
+          terrainObstacles,
+          (cell) => !!miningPort?.walkBlockedCell(cell, id),
+          config.clearanceHeight,
+          vehicleScale(id),
+        );
+      };
+      for (const site of whistleSites(player)) {
+        if (
+          !boundsContains(scene.bounds, site.position) ||
+          !whistleVehicleClear(site.position, 1.5, id)
+        )
+          continue;
+        let origin = old;
+        const local = horizontalDistance(old.position, player) <= 24;
+        if (!local) {
+          // Off-screen car travels to the edge of the loaded neighborhood; its entire visible arrival is supported and unobstructed.
+          const dx = site.position.x - player.x,
+            dz = site.position.z - player.z,
+            len = Math.hypot(dx, dz);
+          const entry = {
+            x: site.position.x + (dx / len) * 5,
+            y: site.position.y,
+            z: site.position.z + (dz / len) * 5,
+          };
+          if (!boundsContains(scene.bounds, entry) || !whistleVehicleClear(entry, 1.5, id))
+            continue;
+          const ground = solveVolvoGround(
+            read,
+            { position: entry, yaw: site.yaw },
+            entry.y,
+            terrainObstacles,
+            (cell) => !!miningPort?.walkBlockedCell(cell, id),
+            config.clearanceHeight,
+            vehicleScale(id),
+          );
+          if (!ground) continue;
+          origin = ground;
+        }
+        const path = whistleCarRoute(origin, site.position, solve);
+        if (!path) continue;
+        whistleRun.current = { kind: "car", id, path, elapsed: 0, original: old, start: player };
+        applyVehicleGround(car, path[0]!);
+        notice("Vissel! Bilen kommer och parkerar i närheten.");
+        break;
+      }
+    } else {
+      const dock = worldView.rocketDock;
+      if (!dock || !onParkRocket) return;
+      if (horizontalDistance(dock.dock.position, player) < 5) {
+        notice("Raketen står redan alldeles i närheten.");
+        return;
+      }
+      for (const site of whistleSites(player)) {
+        const p = site.position;
+        if (!boundsContains(scene.bounds, p) || !whistleVehicleClear(p, 1.8)) continue;
+        const exit = {
+          x: p.x + Math.sin(site.yaw) * 2.5,
+          y: p.y,
+          z: p.z + Math.cos(site.yaw) * 2.5,
+        };
+        const b = { minX: p.x - 1.6, maxX: p.x + 1.6, minZ: p.z - 1.6, maxZ: p.z + 1.6 };
+        if (
+          !readyStandingSurface(read, exit) ||
+          !flatTerrainFootprintSupported(read, b, Math.round(p.y), 6)
+        )
+          continue;
+        if (
+          terrainObstacles.some(
+            (o) =>
+              o.bounds.minX < b.maxX &&
+              o.bounds.maxX > b.minX &&
+              o.bounds.minZ < b.maxZ &&
+              o.bounds.maxZ > b.minZ,
+          )
+        )
+          continue;
+        let blocked = false;
+        for (let x = Math.floor(b.minX); x < Math.ceil(b.maxX); x++)
+          for (let z = Math.floor(b.minZ); z < Math.ceil(b.maxZ); z++)
+            for (let y = Math.round(p.y); y < Math.round(p.y) + 6; y++)
+              if (miningPort?.walkBlockedCell([x, y, z], dock.dock.entityId)) blocked = true;
+        if (blocked) continue;
+        const start = dock.dock.position;
+        let highY = Math.max(start.y, p.y) + 32;
+        for (let i = 0; i <= 32; i++)
+          highY = Math.max(
+            highY,
+            terrain.authority.surfaceHeight(
+              Math.floor(start.x + ((p.x - start.x) * i) / 32),
+              Math.floor(start.z + ((p.z - start.z) * i) / 32),
+            ) + 32,
+          );
+        whistleRun.current = {
+          kind: "rocket",
+          parking: {
+            position: { ...p, y: Math.round(p.y) },
+            exitPosition: { ...exit, y: Math.round(exit.y) },
+            yaw: site.yaw,
+          },
+          start,
+          highY,
+          elapsed: 0,
+        };
+        rocketMotion.current = start;
+        setRocketCalling(true);
+        notice("Vissel! Stjärnbärsraketen kommer ned och landar i närheten.");
+        break;
+      }
+    }
+    if (!whistleRun.current) {
+      notice("Ingen säker plats att parkera här. Prova på en öppen yta.");
+      return;
+    }
+    setWaypoints([]);
+    movementTargetRef.current = null;
+    pendingInteractionRef.current = null;
+    clearDirectionalControls();
+    setIsKeyboardMoving(false);
   }
   function requestJump() {
     if (worldControlsPaused() || scene.kind === "reveal" || activeVehicleIdRef.current) {
@@ -636,6 +833,7 @@ export function SceneRenderer({
     return id === TRAFFIC_VEHICLE_ID ? TRAFFIC_SCALE : 1;
   }
   function enterVehicle(vehicle: VehicleActorConfig): boolean {
+    if (whistleRun.current) return false;
     const vehicleState = vehicleStatesRef.current[vehicle.id];
     if (!vehicleState) {
       return false;
@@ -945,6 +1143,7 @@ export function SceneRenderer({
 
   const inputHandlersRef = useRef({
     requestJump,
+    summon,
     shiftGear,
     setDirectionalControl,
     syncFootMovementState,
@@ -961,6 +1160,7 @@ export function SceneRenderer({
   useLayoutEffect(() => {
     inputHandlersRef.current = {
       requestJump,
+      summon,
       shiftGear,
       setDirectionalControl,
       syncFootMovementState,
@@ -979,6 +1179,7 @@ export function SceneRenderer({
     if (!onControlBridge) return;
     onControlBridge({
       getPlayerPosition: () => toVectorLike(currentPositionRef.current),
+      whistle: (target) => inputHandlersRef.current.summon(target),
       direction: (direction, held) => {
         if (inputHandlersRef.current.miningPort?.mode === "drill") {
           if (!inputHandlersRef.current.miningInputPaused || !held)
@@ -1410,6 +1611,59 @@ export function SceneRenderer({
     if (!playerGroupRef.current) {
       return;
     }
+    const run = whistleRun.current;
+    if (run && !controlsPaused && !document.hidden) {
+      run.elapsed += Math.min(Math.max(0, delta), 0.12);
+      if (run.kind === "car") {
+        const state = vehicleStatesRef.current[run.id];
+        const index = Math.min(run.path.length - 1, Math.floor(run.elapsed * 14));
+        const p = run.path[index]!;
+        if (!state || !whistleVehicleClear(p.position, 1.4, run.id)) {
+          whistleRun.current = null;
+          if (state)
+            onWorldVehicleChange(toVectorLike(currentPositionRef.current), {
+              position: toVectorLike(state.position),
+              rotationY: state.rotationY,
+              occupied: false,
+              ...fleetVehicleId(run.id),
+            });
+          terrain?.onToolNotice("Bilen stannade tryggt när vägen blockerades.");
+          return;
+        }
+        if (state) {
+          applyVehicleGround(state, p);
+          state.wheelSpin += delta * 5;
+        }
+        if (index === run.path.length - 1) {
+          whistleRun.current = null;
+          onWorldVehicleChange(toVectorLike(currentPositionRef.current), {
+            position: p.position,
+            rotationY: p.yaw,
+            occupied: false,
+            ...fleetVehicleId(run.id),
+          });
+          terrain?.onToolNotice("Bilen har kommit! Du kan gå fram och hoppa in.");
+        }
+      } else {
+        const t = Math.min(1, run.elapsed / 5.5);
+        rocketMotion.current = whistleRocketFrame(run.start, run.parking.position, t, run.highY);
+        if (t === 1) {
+          if (!whistleVehicleClear(run.parking.position, 1.8)) {
+            whistleRun.current = null;
+            rocketMotion.current = null;
+            setRocketCalling(false);
+            terrain?.onToolNotice(
+              "Landningsplatsen blev blockerad. Raketen återvänder till sin tidigare plats.",
+            );
+            return;
+          }
+          onParkRocket?.(run.parking);
+          whistleRun.current = null;
+          setRocketCalling(false);
+          terrain?.onToolNotice("Raketen har landat! Gå fram och stig ombord.");
+        }
+      }
+    }
     const parked = parkedTraffic();
     if (
       parked &&
@@ -1505,6 +1759,15 @@ export function SceneRenderer({
             "vehicle",
           );
         }
+        if (worldView.rocketDock && !rocketFlight && !rocketCalling)
+          actorVolume(
+            worldView.rocketDock.dock.entityId,
+            worldView.rocketDock.dock.position,
+            1.25,
+            1.25,
+            3.8,
+            "vehicle",
+          );
         if (farmVehicle) {
           const farm = farmVehicle.readSession();
           for (const [id, pose, kind] of [
@@ -2525,6 +2788,15 @@ export function SceneRenderer({
           queueMovement(interactable.navigationNodeId, interactable)
         }
       />
+      {worldView.plannedTerrain && (
+        <FarmLightingLayer
+          view={worldView}
+          house={farmhouse}
+          coverage={terrainController?.visualCoverage}
+          clock={atmosphereClock}
+          getFocus={() => rocketFlight?.position ?? toVectorLike(currentPositionRef.current)}
+        />
+      )}
       {worldView.plannedTerrain?.scenicRailway && (
         <ScenicSteamRailway
           railway={worldView.plannedTerrain.scenicRailway}
@@ -2576,7 +2848,10 @@ export function SceneRenderer({
         <DockedRocket
           position={worldView.rocketDock.dock.position}
           yaw={worldView.rocketDock.yaw}
+          motion={rocketCalling ? rocketMotion : undefined}
+          airborne={rocketCalling}
           onInteract={() => {
+            if (whistleRun.current) return;
             const item = scene.interactables.find(
               (item) => item.id === worldView.rocketDock?.interactionId,
             );

@@ -283,7 +283,7 @@ describe("actual generated V4 App composition", { timeout: 90000 }, () => {
       await newAdventure(user, name);
       expect(readyGame().story.selectedCharacterId).toBe(id);
       expect(props().character.id).toBe(id);
-      expect(screen.getByText("Önkis landsväg")).toBeVisible();
+      expect(screen.getByText("Äppelgläntans gård")).toBeVisible();
       expect(props().worldView.plannedTerrain).toBeTruthy();
       expect(readyStandingSurface(read, props().playerPosition)).toBe(true);
       expect(screen.queryByRole("button", { name: /Res till/ })).not.toBeInTheDocument();
@@ -349,7 +349,7 @@ describe("actual generated V4 App composition", { timeout: 90000 }, () => {
     expect(props().scene.interactables.some((t) => t.id === "sol-return-gate")).toBe(false);
     acceptedPosition(hub);
     expect(readyGame().story.checkpoint.activeSceneId).toBe("overworld");
-    expect(screen.getByText("Önkis landsväg")).toBeVisible();
+    expect(screen.getByText("Äppelgläntans gård")).toBeVisible();
     expect(screen.getByTestId("render-boundary")).toBe(viewport);
   });
   it("keeps Tulpanfarmen's cozy fountain interaction and transcript", async () => {
@@ -510,7 +510,11 @@ describe("actual generated V4 App composition", { timeout: 90000 }, () => {
     await newAdventure(user);
     const target = props().activityRuntime!.world.targets.find((t) => t.id === "toy-ball-target")!;
     expect(target).toBeDefined();
-    act(() => expect(props().tryStartNearestActivity?.(props().playerPosition, false)).toBe(false));
+    act(() =>
+      expect(props().activityRuntime?.onStart(target.id, props().playerPosition, false)).toBe(
+        false,
+      ),
+    );
     acceptedPosition(target.approach);
     act(() => expect(props().tryStartNearestActivity?.(target.approach, false)).toBe(true));
     expect(props().isWorldControlsPaused?.()).toBe(true);

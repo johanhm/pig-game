@@ -327,3 +327,18 @@ it("saves and restores exactly one optional named pet without altering the adven
   ).toBeUndefined();
   expect(decodeSaveData(toSaveData(state))?.petCompanion).toBeUndefined();
 });
+
+test("whistled rocket parking persists without changing the existing player and fleet pose", async () => {
+  const { decodeSaveData } = await import("./storage");
+  const state = {
+    ...defaultGameState,
+    selectedCharacterId: "johan" as const,
+    worldRocket: { position: { x: 5, y: 3, z: 8 }, exitPosition: { x: 7, y: 3, z: 8 }, yaw: 1 },
+  };
+  const saved = toSaveData(state);
+  expect(decodeSaveData(saved)?.worldRocket).toEqual(state.worldRocket);
+  expect(
+    decodeSaveData({ ...saved, worldRocket: { ...state.worldRocket, yaw: NaN } })?.worldRocket,
+  ).toBeUndefined();
+  expect(createInitialState(decodeSaveData(saved)).worldRocket).toEqual(state.worldRocket);
+});

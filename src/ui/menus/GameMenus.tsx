@@ -1,3 +1,4 @@
+import { canDoFarmChores } from "../../domain/farmRoles";
 import { useEffect, useRef, useState } from "react";
 import type {
   PlayerCharacter,
@@ -142,7 +143,16 @@ export function NewAdventureMenu({
                 </button>
               ))}
             </div>
-            {selected && <p className="pig-character-intro">{selected.intro}</p>}
+            {selected && (
+              <p className="pig-character-intro">
+                {selected.intro}{" "}
+                <strong>
+                  {canDoFarmChores(selected.id)
+                    ? "Gårdsliv och detektiväventyr."
+                    : "Detektiväventyr. Gårdssysslorna sköts av Jennie och Johan."}
+                </strong>
+              </p>
+            )}
           </>
         ) : (
           <div className="pig-seed-form">

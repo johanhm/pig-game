@@ -17,7 +17,8 @@ describe("day/night and weather", () => {
     expect(midnight.sunIntensity).toBeLessThan(noon.sunIntensity);
     expect(midnight.hemisphere).toBeGreaterThan(0.45);
     expect(dawn.sunDirection[0]).toBeLessThan(sunset.sunDirection[0]);
-    expect(midnight.stars).toBeGreaterThan(0);
+    expect(midnight.farmLights).toBeGreaterThan(0.9);
+    expect(noon.farmLights).toBe(0);
     expect(sampleWorldAtmosphere(2 * GAME_DAY_SECONDS + 25).phase).toBeCloseTo(
       sampleWorldAtmosphere(25).phase,
     );
@@ -53,6 +54,28 @@ describe("day/night and weather", () => {
     expect(visible.length).toBeGreaterThan(0);
     expect(visible.every((s) => s.stars > 0.5 && s.clouds < 0.2)).toBe(true);
     expect(sampleWorldAtmosphere(0.2 * GAME_DAY_SECONDS).aurora).toBe(0);
+  });
+  it("hides moon, stars and aurora under all settled clouds and precipitation, but lights paths", () => {
+    const samples = Array.from({ length: 1800 }, (_, i) => sampleWorldAtmosphere(i));
+    const clearNight = samples.find(
+      (s) => s.weather === "clear" && s.clouds === 0 && s.farmLights === 1 && s.phase < 0.1,
+    );
+    expect(clearNight?.moonVisible).toBeGreaterThan(0.9);
+    expect(clearNight?.stars).toBeGreaterThan(0.9);
+    for (const kind of ["cloudy", "overcast", "rain", "snow"] as const) {
+      const nights = samples.filter(
+        (s) => s.weather === kind && s.clouds >= 0.18 && s.farmLights === 1,
+      );
+      expect(nights.length).toBeGreaterThan(0);
+      expect(nights.every((s) => s.moonVisible === 0 && s.stars === 0 && s.aurora === 0)).toBe(
+        true,
+      );
+    }
+    expect(
+      samples
+        .filter((s) => s.farmLights === 0)
+        .every((s) => s.aurora === 0 && s.moonVisible === 0 && s.stars === 0),
+    ).toBe(true);
   });
   it("shares four seasons and gradually applies winter cover without topology changes", () => {
     expect([0, 1, 2, 3, 4].map((i) => seasonAt(i * SEASON_SECONDS))).toEqual([

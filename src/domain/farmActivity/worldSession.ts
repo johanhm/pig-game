@@ -17,7 +17,8 @@ import {
   TRACTOR_HITCH,
   TRAILER_HITCH,
 } from "./tow";
-import type { TimeTrialRoute, TimeTrialState } from "./timeTrial";
+import { advanceTimeTrial, type TimeTrialRoute, type TimeTrialState } from "./timeTrial";
+import { neighborRaceWon, validWinningRaceMs } from "./neighborRace";
 
 export interface FarmVehicleSite {
   readonly vehicleId: string;
@@ -36,6 +37,8 @@ export interface FarmVehicleSession {
   readonly tractor: FarmVehiclePose;
   readonly delivery: DeliveryState;
   readonly race: TimeTrialState | null;
+  /** Best successful neighbor lap; a trophy is earned once per adventure. */
+  readonly winningRaceMs?: number;
   readonly occupied: boolean;
   readonly speed: number;
 }
@@ -206,7 +209,10 @@ export function acceptFarmFrame(
   // A frame cannot invent an activity or cargo transition; explicit commands own them.
   if (
     !session.race !== !activity.race ||
-    (session.race && activity.race && session.race.routeId !== activity.race.routeId)
+    (session.race &&
+      activity.race &&
+      (session.race.routeId !== activity.race.routeId ||
+        session.race.competition !== activity.race.competition))
   )
     return session;
   if (
@@ -223,8 +229,28 @@ export function acceptFarmFrame(
     near(session.tractor.position, observation.pose.position, 0)
   )
     return session;
+  // Only a genuine running competitor lap advancing from its final expected
+  // gate into a completed finish can award or improve the unique trophy.
+  const victory =
+    session.race?.phase === "running" &&
+    session.race.cleared === site.raceRoute.checkpoints.length - 1 &&
+    activity.race?.cleared === site.raceRoute.checkpoints.length &&
+    activity.race.elapsedMs > session.race.elapsedMs &&
+    activity.race.elapsedMs - session.race.elapsedMs <= 100.000001 &&
+    neighborRaceWon(activity.race) &&
+    advanceTimeTrial(
+      session.race,
+      site.raceRoute,
+      observation,
+      (activity.race.elapsedMs - session.race.elapsedMs) / 1000,
+    ).phase === "finished";
+  const winningRaceMs =
+    victory && activity.race
+      ? Math.min(session.winningRaceMs ?? Number.POSITIVE_INFINITY, activity.race.elapsedMs)
+      : session.winningRaceMs;
   return {
     ...session,
+    ...(winningRaceMs !== undefined ? { winningRaceMs } : {}),
     tractor: observation.pose,
     speed: observation.speed,
     delivery: activity.delivery,
@@ -308,7 +334,17 @@ export function decodeFarmVehicleSession(
       phase: r.phase === "running" ? "cancelled" : r.phase,
       elapsedMs: r.elapsedMs,
       cleared: r.cleared,
+      ...(r.competition === true ? { competition: true as const } : {}),
     };
   }
-  return { tractor, delivery, race, occupied: false, speed: 0 };
+  // Absent field is the existing V1 save contract. Invalid optional trophy
+  // metadata never creates a reward or threatens the player's old tractor save.
+  return {
+    tractor,
+    delivery,
+    race,
+    occupied: false,
+    speed: 0,
+    ...(validWinningRaceMs(raw.winningRaceMs) ? { winningRaceMs: raw.winningRaceMs } : {}),
+  };
 }

@@ -11,6 +11,7 @@ export function FarmVehicleHud({
       delivery={controller.session.delivery}
       race={controller.session.race}
       checkpointCount={controller.site.raceRoute.checkpoints.length}
+      winningRaceMs={controller.session.winningRaceMs}
       input={controller.input}
       message={controller.message}
       speed={controller.session.speed}

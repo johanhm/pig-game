@@ -1,3 +1,4 @@
+import { canDoFarmChores } from "../domain/farmRoles";
 import { HomePhoneMenu } from "../ui/menus/HomePhoneMenu";
 import { PetCompanionMenu } from "../ui/menus/PetCompanionMenu";
 import { farmhouseForTarget, farmhouseReady, farmhouseZone } from "../domain/world/farmhouse";
@@ -318,7 +319,9 @@ export default function App() {
   );
   const [farmRecoveryPending, setFarmRecoveryPending] = useState(!!farmInitial?.wasOccupied);
   const [farmStorageError, setFarmStorageError] = useState(false);
+  const farmRole = canDoFarmChores(state.selectedCharacterId);
   const farmController = useFarmVehicleController({
+    characterId: state.selectedCharacterId,
     initial: farmInitial?.session,
     paused: rootPaused,
     layout: generated?.farmVehicle,
@@ -397,7 +400,7 @@ export default function App() {
       ? homeSideQuestContext(generated, state.worldPosition, terrainRead)
       : null;
   const activities = useWorldActivities({
-    sideQuestRole: state.selectedCharacterId,
+    characterId: state.selectedCharacterId,
     sideQuestContext,
     onWorkshop,
     gameIdentity: state.gameIdentity,
@@ -407,7 +410,6 @@ export default function App() {
     playable: ordinaryWorld && !farmRecoveryPending,
     layout: generated?.activities,
     animateOrchard: character?.avatarStyle === "human",
-    orchardCharacterId: character?.id,
     season,
     ...{ day: gameDay, dayPhase },
     blocked:
@@ -426,19 +428,24 @@ export default function App() {
     activities.runtime?.world.targets.find((target) => target.id === "squeaky-drawer"),
     homeFarmName,
   );
-  const farmhouse = farmhouseReady(farmhouseCandidate, terrainRead)
-    ? farmhouseCandidate
+  const farmhouse =
+    farmhouseReady(farmhouseCandidate, terrainRead) && farmhouseCandidate
+      ? { ...farmhouseCandidate, tractorTrophy: farmController.session.winningRaceMs !== undefined }
+      : undefined;
+  const room = farmRole
+    ? farmhouseZone(
+        farmhouse,
+        state.worldPosition,
+        Boolean(roadVehicleOccupied || farmOccupied || rocketActive),
+      )
     : undefined;
-  const room = farmhouseZone(
-    farmhouse,
-    state.worldPosition,
-    Boolean(roadVehicleOccupied || farmOccupied || rocketActive),
-  );
-  const bedNearby = nearHomeBed(
-    farmhouse,
-    state.worldPosition,
-    Boolean(roadVehicleOccupied || farmOccupied || rocketActive),
-  );
+  const bedNearby =
+    farmRole &&
+    nearHomeBed(
+      farmhouse,
+      state.worldPosition,
+      Boolean(roadVehicleOccupied || farmOccupied || rocketActive),
+    );
   const morning = nextMorning(time.clock.current);
   const bedSleepAllowed = morning !== null;
   const bedSleepLabel =
@@ -449,6 +456,7 @@ export default function App() {
         : "Sov till morgonen";
   const useBed = () => {
     if (
+      !farmRole ||
       rootPaused ||
       mapOpen ||
       inventoryOpen ||
@@ -1020,7 +1028,7 @@ export default function App() {
           onResume={() => setMenu("none")}
           onWardrobe={outfit ? () => setMenu("wardrobe") : undefined}
           onFarmDiary={
-            generated
+            farmRole && generated
               ? () => {
                   setFarmDiaryFromHud(false);
                   setMenu("farmDiary");
@@ -1050,14 +1058,14 @@ export default function App() {
           onBack={goBack}
         />
       );
-    if (menu === "farmDiary" && generated)
+    if (menu === "farmDiary" && farmRole && generated)
       overlay = (
         <FarmDiary
           view={buildFarmDiaryView(activities.progress, season, gameDay, dayPhase)}
           onBack={goBack}
         />
       );
-    if (menu === "homePhone")
+    if (menu === "homePhone" && farmRole)
       overlay = <HomePhoneMenu onHangUp={() => setMenu("none")} season={season} />;
     if (menu === "companion")
       overlay = (
@@ -1180,6 +1188,28 @@ export default function App() {
             },
           },
           { label: "Samla trä", icon: "tool.hand", onAction: mining.harvestNearby },
+          ...(runtime && webGlAvailable
+            ? [
+                {
+                  label: "Vissla på bilen",
+                  icon: "tool.hand" as const,
+                  onAction: () => {
+                    terrain.setTool(null);
+                    playEffect("playerWhistle");
+                    worldControls.current?.whistle?.("car");
+                  },
+                },
+                {
+                  label: "Vissla på raketen",
+                  icon: "tool.hand" as const,
+                  onAction: () => {
+                    terrain.setTool(null);
+                    playEffect("playerWhistle");
+                    worldControls.current?.whistle?.("rocket");
+                  },
+                },
+              ]
+            : []),
           ...(state.screen === "farm" && sceneHasTracks
             ? [
                 {
@@ -1244,6 +1274,7 @@ export default function App() {
         animalPlan={animalPlan}
         petCompanion={state.petCompanion}
         rocketFlight={rocketFlight}
+        onParkRocket={(parking) => dispatch({ type: "parkRocket", parking })}
         rocketHud={
           rocketFlight ? (
             <>
@@ -1431,7 +1462,7 @@ export default function App() {
                 ...(room
                   ? [{ label: "Ring mamma och pappa", onAction: () => setMenu("homePhone") }]
                   : []),
-                ...(generated && homeFarmLocationName(generated, state.worldPosition)
+                ...(farmRole && generated && homeFarmLocationName(generated, state.worldPosition)
                   ? [
                       {
                         label: "Gårdsdagbok",

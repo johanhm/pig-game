@@ -1,3 +1,5 @@
+import { materializePlannedFacilities } from "../../src/application/plannedWorldFacilities";
+import { activityStorageKey } from "../../src/platform/activityPersistence";
 import { expectHudDisjoint, expectHudTargets } from "./fixtures/hudGeometry";
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
@@ -29,6 +31,7 @@ import { avatarStandStatus } from "../../src/domain/world/terrainCollision";
 import { createPlannedGameRules } from "../../src/application/plannedProgression";
 import {
   canReachPlannedInteraction,
+  resolvePlannedInitialPose,
   selectPlannedOpenWorldView,
 } from "../../src/application/plannedOpenWorldView";
 import { findNearestNodeId, findShortestPath } from "../../src/domain/navigation";
@@ -57,10 +60,10 @@ async function ready(page: Page) {
     timeout: 120_000,
   });
 }
-async function newGame(page: Page, requestedSeed = seed) {
+async function newGame(page: Page, requestedSeed = seed, characterName = "Johan") {
   await page.goto("./");
   await page.getByRole("button", { name: "Nytt äventyr" }).click();
-  await page.getByRole("button", { name: /Johan/i }).click();
+  await page.getByRole("button", { name: new RegExp(characterName, "i") }).click();
   await page.getByRole("button", { name: "Nästa" }).click();
   await page.getByLabel("Världsfrö").fill(String(requestedSeed));
   await page.getByRole("button", { name: "Börja", exact: true }).click();
@@ -599,4 +602,75 @@ test("V4 all six stages using actual generated safe pose-only setup and normal c
   }
   expect((await progress(page)).completedStageIds).toHaveLength(6);
   expect(errors).toEqual([]);
+});
+
+test("nonresident Hamna starts at Äppelgläntan, cannot use farm chores, and collects real detective evidence", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const bound = await newGame(page, 12345, "Hamna");
+  const initial = await snapshot(page);
+  expect(initial.story.selectedCharacterId).toBe("hamna");
+  expect(
+    distance(initial.story.worldPosition!, resolvePlannedInitialPose(bound.plan!).position),
+  ).toBeLessThan(0.2);
+  await expect(page.getByRole("button", { name: "Gårdsdagbok" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Sidouppdrag" })).toHaveCount(0);
+  const house = materializePlannedFacilities(bound.plan!).activities.targets.find(
+    (t) => t.id === "squeaky-drawer",
+  )!;
+  expect(
+    avatarStandStatus(bound.authority.sampleBase, [
+      house.approach.x,
+      house.approach.y + 0.001,
+      house.approach.z,
+    ]),
+  ).toBe("safe");
+  await poseOnly(page, house.approach);
+  await expect(page.locator(".world-activity-marker")).toHaveCount(0);
+  await page.keyboard.press("e");
+  await expect(page.getByRole("button", { name: "Tillbaka till gården" })).toHaveCount(0);
+  expect(
+    await page.evaluate((key) => localStorage.getItem(key!), activityStorageKey(initial.worldId)),
+  ).toBeNull();
+  const card = campaign.evidence.find((c) => c.id === "sol-hoofprints")!;
+  const { item, view } = itemFor(bound, await snapshot(page), card);
+  const stand = safeStand(bound, await snapshot(page), item, view.worldScene.interactables);
+  await poseOnly(page, stand);
+  await act(page, item, card);
+  expect((await snapshot(page)).story.selectedCharacterId).toBe("hamna");
+  expect((await progress(page)).evidenceIds).toContain(card.id);
+  await page.goto("./", { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: /^Fortsätt/ }).click();
+  await ready(page);
+  expect((await snapshot(page)).story.selectedCharacterId).toBe("hamna");
+  expect((await progress(page)).evidenceIds).toContain(card.id);
+  expect(errors).toEqual([]);
+});
+
+test("resident Jennie starts at Äppelgläntan and opens an actual local household chore", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const bound = await newGame(page, 12345, "Jennie");
+  const initial = await snapshot(page);
+  expect(initial.story.selectedCharacterId).toBe("jennie");
+  expect(
+    distance(initial.story.worldPosition!, resolvePlannedInitialPose(bound.plan!).position),
+  ).toBeLessThan(0.2);
+  await expect(page.getByRole("button", { name: "Gårdsdagbok" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sidouppdrag" })).toBeVisible();
+  const house = materializePlannedFacilities(bound.plan!).activities.targets.find(
+    (t) => t.id === "squeaky-drawer",
+  )!;
+  await poseOnly(page, house.approach);
+  await page.keyboard.press("e");
+  await expect(page.getByRole("button", { name: "Tillbaka till gården" })).toBeVisible({
+    timeout: 30000,
+  });
+  expect((await snapshot(page)).story.detective).toEqual(initial.story.detective);
+  await page.getByRole("button", { name: "Tillbaka till gården" }).click();
+  expect((await snapshot(page)).story.selectedCharacterId).toBe("jennie");
 });

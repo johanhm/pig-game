@@ -1,8 +1,9 @@
+import { canDoFarmChores } from "./farmRoles";
 import type { FarmhouseZone } from "./world/farmhouse";
 import type { PlayerOutfit, Screen, WardrobeMode } from "./model";
 
 export function canChangeOutfit(characterId: unknown): characterId is "johan" | "jennie" {
-  return characterId === "johan" || characterId === "jennie";
+  return canDoFarmChores(characterId);
 }
 export function normalizeWardrobeMode(value: unknown, characterId?: unknown): WardrobeMode {
   if (value === "spa" && characterId === "jennie") return "spa";

@@ -1,3 +1,4 @@
+import { homeFarmStart } from "../content/world/homeFarm";
 import { scenicRailway } from "../domain/world/scenicRailway";
 import type {
   GameState,
@@ -163,7 +164,7 @@ function staticLayout(plan: StarterSitePlan) {
 export function resolvePlannedInitialPose(plan: StarterSitePlan) {
   const data = staticLayout(requireMountainPlan(plan));
   return {
-    position: data.semantic.hub.entry,
+    position: relocateAuthoredPosition(data.semantic.hub, homeFarmStart),
     volvo: {
       position: data.starterVolvo.position,
       rotationY: data.starterVolvo.rotationY,
@@ -541,7 +542,18 @@ export function selectPlannedOpenWorldView(
       "overworld",
     );
   }
-  const { rocketDock } = d.facilities;
+  const baseRocket = d.facilities.rocketDock;
+  const rocketDock = state.worldRocket
+    ? {
+        ...baseRocket,
+        yaw: state.worldRocket.yaw,
+        dock: {
+          ...baseRocket.dock,
+          position: state.worldRocket.position,
+          exitPosition: state.worldRocket.exitPosition,
+        },
+      }
+    : baseRocket;
   addNavigationNode(navigation, {
     id: rocketBoardNodeId,
     position: rocketDock.dock.exitPosition,
@@ -689,7 +701,7 @@ export function selectPlannedOpenWorldView(
     subtitle: "Berg, dalar och gårdar i en sammanhängande värld",
     objective: "Utforska gårdarna till fots eller med Volvon.",
     bounds: infiniteOverworldBounds,
-    spawnPosition: d.semantic.hub.entry,
+    spawnPosition: relocateAuthoredPosition(d.semantic.hub, homeFarmStart),
     navigationNodes,
     interactables,
     npcActors: d.semantic.regions.flatMap((r) => r.globalScene.npcActors),

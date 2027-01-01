@@ -188,6 +188,7 @@ export function createGameRules(catalog: GameCatalog) {
       worldPosition: location.position,
       worldRegionId: location.regionId,
       worldVehicles: saveData.worldVehicles,
+      worldRocket: saveData.worldRocket,
       worldVehicle: vehicle
         ? { ...vehicle, position: catalog.worldLocation(vehicle.position).position }
         : null,
@@ -287,6 +288,30 @@ export function createGameRules(catalog: GameCatalog) {
         return { ...state, petCompanion: pet };
       }
 
+      case "parkRocket": {
+        if (state.screen !== "farm" && state.screen !== "overworld") return state;
+        const { position, exitPosition, yaw } = action.parking;
+        if (
+          ![
+            position.x,
+            position.y,
+            position.z,
+            exitPosition.x,
+            exitPosition.y,
+            exitPosition.z,
+            yaw,
+          ].every(Number.isFinite)
+        )
+          return state;
+        return {
+          ...state,
+          worldRocket: {
+            position: catalog.worldLocation(position).position,
+            exitPosition: catalog.worldLocation(exitPosition).position,
+            yaw,
+          },
+        };
+      }
       case "moveInWorld": {
         if (state.screen !== "farm" && state.screen !== "overworld") return state;
         if (![action.position.x, action.position.y, action.position.z].every(Number.isFinite))

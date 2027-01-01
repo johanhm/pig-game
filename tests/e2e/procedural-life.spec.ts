@@ -121,6 +121,68 @@ async function pressUntil(page: Page, key: string, assertion: () => Promise<void
   }
 }
 
+for (const [label, seconds, weather, celestial, lit] of [
+  ["day", 36, "clear", "hidden", false],
+  ["clear-night", 1048, "clear", "visible", true],
+  ["rain-night", 126, "rain", "hidden", true],
+] as const) {
+  test(`grounded farm lanterns and celestial sky: ${label}`, async ({ page }) => {
+    test.setTimeout(180_000);
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    const { initial, bound, facilities } = await newGame(page);
+    const house = farmhouseForTarget(
+      facilities.activities.targets.find((t) => t.id === "squeaky-drawer"),
+    )!;
+    const point = farmhouseWorld(house, { x: 0, y: 0, z: 1.75 });
+    const canvas = page.locator("canvas");
+    const key = worldClockStorageKey(initial.worldId)!;
+    await page.addInitScript(
+      ({ key, seconds, label }) => {
+        const once = "test-farm-light-" + label;
+        if (!sessionStorage.getItem(once)) {
+          localStorage.setItem(key, String(seconds));
+          sessionStorage.setItem(once, "yes");
+        }
+      },
+      { key, seconds, label },
+    );
+    await distantWalkingCheckpoint(page, point, bound);
+    await expect(page.locator(".world-canvas-shell")).toHaveAttribute(
+      "data-farmhouse-ready",
+      "true",
+    );
+    await expect(canvas).toHaveAttribute("data-sky-weather", weather);
+    await expect(canvas).toHaveAttribute("data-sky-celestial", celestial);
+    await expect
+      .poll(async () => Number(await canvas.getAttribute("data-farm-lantern-count")))
+      .toBeGreaterThanOrEqual(2);
+    await expect(canvas).toHaveAttribute("data-farm-light-count", lit ? /^[12]$/ : "0");
+    // Turn the actual camera to face the farmhouse entrance and lower its
+    // normal orbit to allow the horizon and sky into the same screenshot.
+    const deltaX = -Math.atan2(Math.sin(house.yaw), Math.cos(house.yaw)) / 0.008;
+    await page.mouse.move(600, 340);
+    await page.mouse.down();
+    await page.mouse.move(600 + deltaX, 250, { steps: 10 });
+    await page.mouse.up();
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `test-results/v4-farm-light-${label}.png` });
+    if (label === "clear-night") {
+      // The clear-night clock deliberately puts the lowered moon in the eastern
+      // sky. Turn a little farther with the ordinary camera input to frame it.
+      await page.mouse.move(600, 340);
+      await page.mouse.down();
+      await page.mouse.move(690, 340, { steps: 8 });
+      await page.mouse.up();
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: "test-results/v4-farm-light-clear-night-sky.png" });
+    }
+    expect((await snapshot(page)).link).toEqual(initial.link);
+    expect((await snapshot(page)).story.detective).toEqual(initial.story.detective);
+    expect(errors).toEqual([]);
+  });
+}
+
 test("generated V4 countryside displays a bounded moving Nordic wildlife population", async ({
   page,
 }) => {
@@ -968,5 +1030,48 @@ test("Jennie asks fictional Johan to climb and thanks him safely on the ground",
   await ready(page);
   expect(await harvest()).toBe(1);
   expect((await snapshot(page)).story.selectedCharacterId).toBe("jennie");
+  expect(errors).toEqual([]);
+});
+
+test("whistle brings parked car and rocket to a safe nearby spot without moving the player", async ({
+  page,
+}) => {
+  test.setTimeout(180000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const { initial, bound } = await newGame(page);
+  // Authored grade on the distant farm: original fleet/dock remain unchanged.
+  const point = relocateAuthoredPosition(plannedSite(bound.plan!, "solglantan"), {
+    x: 35,
+    y: 0,
+    z: -62,
+  });
+  await distantWalkingCheckpoint(page, point, bound);
+  const before = await snapshot(page);
+  await page.getByRole("button", { name: "Vissla på bilen", exact: true }).click();
+  await expect(page.getByText(/Bilen har kommit!/)).toBeVisible({ timeout: 45000 });
+  const car = await snapshot(page);
+  expect(distance(car.story.worldPosition!, point)).toBeLessThan(0.02);
+  expect(distance(car.story.worldVehicle!.position, point)).toBeGreaterThan(3.8);
+  expect(distance(car.story.worldVehicle!.position, point)).toBeLessThanOrEqual(12.01);
+  expect(car.story.worldVehicle!.occupied).toBe(false);
+  expect(car.story.worldVehicle!.position).not.toEqual(before.story.worldVehicle!.position);
+  await page.screenshot({ path: "test-results/v4-whistle-car.png" });
+  await page.getByRole("button", { name: "Vissla på raketen", exact: true }).click();
+  await expect(page.getByText(/Raketen har landat!/)).toBeVisible({ timeout: 45000 });
+  const rocket = await snapshot(page);
+  expect(rocket.story.worldRocket).toBeTruthy();
+  expect(distance(rocket.story.worldRocket!.position, point)).toBeGreaterThan(4.99);
+  expect(distance(rocket.story.worldRocket!.position, point)).toBeLessThanOrEqual(12.01);
+  expect(rocket.story.worldVehicle).toEqual(car.story.worldVehicle);
+  expect(rocket.story.worldPosition).toEqual(car.story.worldPosition);
+  expect(rocket.link).toEqual(initial.link);
+  expect(rocket.story.detective).toEqual(initial.story.detective);
+  await page.screenshot({ path: "test-results/v4-whistle-rocket.png" });
+  await page.reload();
+  await page.getByRole("button", { name: /^Fortsätt/ }).click();
+  await ready(page);
+  expect((await snapshot(page)).story.worldRocket).toEqual(rocket.story.worldRocket);
+  expect((await snapshot(page)).story.worldVehicle).toEqual(car.story.worldVehicle);
   expect(errors).toEqual([]);
 });

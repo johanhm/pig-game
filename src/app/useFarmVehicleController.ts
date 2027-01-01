@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from "react";
+import { canDoFarmChores } from "../domain/farmRoles";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Vector3Like } from "../domain/model";
 import {
   acceptFarmFrame,
@@ -28,6 +29,7 @@ import {
 
 /** App-owned optional activity controller, independent of detective/car state. */
 export function useFarmVehicleController({
+  characterId,
   initial,
   layout,
   paused = false,
@@ -35,6 +37,7 @@ export function useFarmVehicleController({
   onExit,
   onSnapshot,
 }: {
+  characterId: unknown;
   initial?: unknown;
   layout?: GeneratedFarmVehicleLayout;
   paused?: boolean;
@@ -42,6 +45,11 @@ export function useFarmVehicleController({
   onExit: (position: Vector3Like) => void;
   onSnapshot?: (snapshot: FarmVehicleSession) => void;
 }) {
+  const farmRole = canDoFarmChores(characterId);
+  const farmRoleRef = useRef(farmRole);
+  useLayoutEffect(() => {
+    farmRoleRef.current = farmRole;
+  }, [farmRole]);
   const site = layout?.site ?? availableFarmVehicleSite;
   const [session, setSession] = useState(
     () => decodeFarmVehicleSession(initial, site) ?? initialFarmVehicleSession(site),
@@ -50,8 +58,11 @@ export function useFarmVehicleController({
   const current = useRef(session),
     published = useRef(session),
     lastPublish = useRef(0);
-  const input = useFarmDrivingInput(session.occupied && !paused);
-  const worldData = useMemo(() => buildFarmVehicleWorldData(session, layout), [session, layout]);
+  const input = useFarmDrivingInput(farmRole && session.occupied && !paused);
+  const worldData = useMemo(() => {
+    const data = buildFarmVehicleWorldData(session, layout);
+    return farmRole ? data : { ...data, interactions: [], bindings: [] };
+  }, [session, layout, farmRole]);
   const publish = (next: FarmVehicleSession, immediate: boolean) => {
     current.current = next;
     const now = performance.now();
@@ -63,6 +74,7 @@ export function useFarmVehicleController({
     }
   };
   const board = (position: Vector3Like, canBoard: boolean) => {
+    if (!farmRoleRef.current) return false;
     const previous = current.current,
       next = boardFarmVehicle(site, previous, position, canBoard);
     if (next === previous) return false;
@@ -72,6 +84,7 @@ export function useFarmVehicleController({
     return true;
   };
   const commitFrame = (frame: FarmFrameSnapshot) => {
+    if (!farmRoleRef.current) return;
     const previous = current.current,
       next = acceptFarmFrame(site, previous, frame);
     // The last physical frame of a braking manoeuvre may fall inside the HUD
@@ -81,10 +94,14 @@ export function useFarmVehicleController({
     if (next !== published.current) {
       const wasStopped = Math.abs(published.current.speed) <= FARM_STOP_SPEED;
       const isStopped = Math.abs(next.speed) <= FARM_STOP_SPEED;
-      publish(next, wasStopped !== isStopped);
+      publish(
+        next,
+        wasStopped !== isStopped || next.winningRaceMs !== published.current.winningRaceMs,
+      );
     }
   };
   const intent = (action: FarmActivityIntent) => {
+    if (!farmRoleRef.current) return;
     const previous = current.current;
     if (!previous.occupied) return;
     const vehicle: TractorObservation = {
@@ -93,15 +110,23 @@ export function useFarmVehicleController({
       speed: previous.speed,
       occupied: true,
     };
-    if (action === "start-race") {
+    if (action === "start-race" || action === "start-neighbor-race") {
       if (previous.race?.phase === "running") return;
-      const race = beginTimeTrial(site.raceRoute, vehicle);
+      if (action === "start-neighbor-race" && previous.delivery.trailer.attachedTo) {
+        setMessage("Koppla loss släpet innan racet.");
+        return;
+      }
+      const race = beginTimeTrial(site.raceRoute, vehicle, action === "start-neighbor-race");
       if (!race) {
         setMessage("Kör till den första gula ringen för att starta.");
         return;
       }
       setMessage("");
       publish({ ...previous, race }, true);
+      return;
+    }
+    if (previous.race?.phase === "running" && previous.race.competition) {
+      setMessage("Avsluta varvet innan du kopplar eller lastar släpet.");
       return;
     }
     const delivery = updateDelivery(
@@ -137,6 +162,7 @@ export function useFarmVehicleController({
     return true;
   };
   const reset = () => {
+    if (!farmRoleRef.current) return;
     setMessage("");
     publish(initialFarmVehicleSession(site), true);
   };

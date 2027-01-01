@@ -1,9 +1,17 @@
+import { createPlannedGameRules } from "./plannedProgression";
+import { playerCharacters } from "../content/gameContent";
+import { homeFarmBounds, homeFarmStart } from "../content/world/homeFarm";
 import { gardenTarget } from "../content/activities/gardenLocation";
 import { describe, it, expect } from "vitest";
 import { mountainStarterSiteTemplates } from "../content/world/mountainSiteTemplates";
 import { buildStarterSitePlan } from "../domain/world/sitePlanning";
-import { materializePlannedFacilities, plannedSite } from "./plannedWorldFacilities";
-import { boundsOverlap } from "../domain/world/spatial";
+import {
+  materializePlannedFacilities,
+  plannedSite,
+  relocateAuthoredBounds,
+  relocateAuthoredPosition,
+} from "./plannedWorldFacilities";
+import { boundsContains, boundsOverlap } from "../domain/world/spatial";
 import { initialFarmVehicleSession, farmFrameFits } from "../domain/farmActivity/worldSession";
 import {
   flatTerrainFootprintSupported,
@@ -69,7 +77,29 @@ describe("generated facility coordinates and independently pinned grade columns"
         readyFarmVehicleSurface(read, layout.farmVehicle.site, session.tractor, session.delivery),
       ).toBe(true);
       const initial = resolvePlannedInitialPose(plan);
-      expect(initial.position).toEqual(hub.entry);
+      expect(initial.position).toEqual(relocateAuthoredPosition(hub, homeFarmStart));
+      const rules = createPlannedGameRules(plan);
+      for (const character of playerCharacters) {
+        const started = rules.gameReducer(rules.defaultGameState, {
+          type: "startGame",
+          characterId: character.id,
+        });
+        expect(started.selectedCharacterId).toBe(character.id);
+        expect(started.worldPosition).toEqual(initial.position);
+        expect(started.worldVehicle).toEqual(initial.volvo);
+      }
+      expect(boundsContains(relocateAuthoredBounds(hub, homeFarmBounds), initial.position)).toBe(
+        true,
+      );
+      checkPad(
+        {
+          minX: initial.position.x - 0.3,
+          maxX: initial.position.x + 0.3,
+          minZ: initial.position.z - 0.3,
+          maxZ: initial.position.z + 0.3,
+        },
+        initial.position.y,
+      );
       expect(initial.volvo.position.y).toBe(hub.record.position[1]);
       expect(
         worldToPlayground(layout.activities.playground, layout.activities.targets[0].approach)[1],

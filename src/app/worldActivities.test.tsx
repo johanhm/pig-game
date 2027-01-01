@@ -18,6 +18,7 @@ const world = selectOpenWorldView(defaultGameState, { x: 0, y: 0, z: 9 });
 const identity = "test-game-alpha";
 const scope = activityStorageKey(identity)!;
 const args = {
+  characterId: "johan" as unknown,
   gameIdentity: identity,
   worldView: world,
   scene: world.worldScene,
@@ -404,7 +405,7 @@ it("Jennie defaults to ground picking, can explicitly ask Johan, and both share 
       ...args,
       season: "autumn",
       animateOrchard: true,
-      orchardCharacterId: "jennie",
+      characterId: "jennie",
     }),
   );
   const orchard = result.current.runtime!.world.targets.find((t) => t.id === orchardAppleId)!;
@@ -430,5 +431,37 @@ it("Jennie defaults to ground picking, can explicitly ask Johan, and both share 
     ),
   );
   expect(result.current.runtime!.activeId).toBe("seasonal-garden");
+  expect(loadActivityProgress(identity).garden?.harvest[0]).toBe(1);
+});
+
+it("non-residents cannot enter, perform or reset any farm interaction even through stale Canvas callbacks", () => {
+  saveActivityProgress(identity, { schemaVersion: 1, completed: ["toy-gate"] });
+  const { result, rerender } = renderHook((props) => useWorldActivities(props), {
+    initialProps: { ...args, season: "autumn" as import("../domain/season").Season },
+  });
+  const stale = result.current.runtime!;
+  const garden = stale.world.targets.find((t) => t.id === "seasonal-garden")!;
+  expect(stale.discoveryEnabled).toBe(true);
+  for (const id of ["hamna", "henny", "stella", "ture", null]) {
+    rerender({ ...args, characterId: id, season: "autumn" });
+    expect(result.current.runtime!.discoveryEnabled).toBe(false);
+    for (const target of result.current.runtime!.world.targets)
+      act(() =>
+        expect(result.current.runtime!.onStart(target.id, target.approach, false)).toBe(false),
+      );
+    act(() => expect(stale.onStart(garden.id, garden.approach, false)).toBe(false));
+    act(() => expect(result.current.tryStartNearest(garden.approach, false)).toBe(false));
+    act(() => expect(result.current.openSideQuests()).toBe(false));
+    act(() =>
+      result.current.onBoardAction({ type: "enter", id: "seasonal-garden", season: "autumn" }),
+    );
+    act(() => result.current.onBoardAction({ type: "tend", id: "seasonal-garden", plot: 0 }));
+    act(() => result.current.resetOptionalProgress());
+    expect(result.current.board).toBeNull();
+    expect(loadActivityProgress(identity)).toEqual({ schemaVersion: 1, completed: ["toy-gate"] });
+  }
+  rerender({ ...args, characterId: "jennie", season: "autumn" });
+  act(() => expect(result.current.runtime!.onStart(garden.id, garden.approach, false)).toBe(true));
+  act(() => result.current.onBoardAction({ type: "tend", id: "seasonal-garden", plot: 0 }));
   expect(loadActivityProgress(identity).garden?.harvest[0]).toBe(1);
 });

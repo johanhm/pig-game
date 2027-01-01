@@ -3,7 +3,7 @@ import { createPortal, useFrame, type ThreeEvent } from "@react-three/fiber";
 import * as T from "three";
 import type { TrailerState } from "../../../domain/farmActivity/tow";
 import type { VehicleActorState } from "../../shared/vehicleState";
-import { disposeModel, requireJoint } from "../models/geometry";
+import { disposeModel, requireJoint, getModelMaterials } from "../models/geometry";
 import {
   createFarmTractorModel,
   createFarmTrailerModel,
@@ -20,6 +20,7 @@ export function FarmTractor({
   lod = "high",
   color,
   occupied = false,
+  ghost = false,
   driver,
   onInteract,
 }: {
@@ -27,11 +28,28 @@ export function FarmTractor({
   lod?: FarmVehicleLod;
   color?: string;
   occupied?: boolean;
+  ghost?: boolean;
   driver?: ReactNode;
   onInteract?: () => void;
 }) {
   const root = useRef<T.Group>(null);
-  const model = useMemo(() => createFarmTractorModel(lod, color), [lod, color]);
+  const model = useMemo(() => {
+    const tractor = createFarmTractorModel(lod, color);
+    if (ghost) {
+      for (const mat of getModelMaterials(tractor)) {
+        mat.transparent = true;
+        mat.opacity = 0.3;
+        mat.depthWrite = false;
+      }
+      tractor.traverse((object) => {
+        if (object instanceof T.Mesh) {
+          object.castShadow = false;
+          object.raycast = () => undefined;
+        }
+      });
+    }
+    return tractor;
+  }, [lod, color, ghost]);
   const rig = useMemo(
     () => ({
       steer: TRACTOR_STEER_JOINTS.map((name) => requireJoint(model, name)),
