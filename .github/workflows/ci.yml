@@ -110,14 +110,15 @@ jobs:
           path: source/dist
   browser:
     needs: build
-    # The former serial suites took ~16 and ~15 minutes. Six shards per
-    # production base run concurrently, one worker per runner for software WebGL.
-    name: Browser (${{ matrix.target }}, ${{ matrix.shard }}/6)
+    # The former serial suites took ~16 and ~15 minutes. Six ordinary shards
+    # plus two individually scheduled expensive journeys per production base
+    # run concurrently, one worker per runner for software WebGL.
+    name: Browser (${{ matrix.target }}, ${{ matrix.shard }})
     strategy:
       fail-fast: false
       matrix:
         target: [root, pages]
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, physical-walk, full-campaign]
     permissions:
       contents: read
     runs-on: ubuntu-24.04
@@ -149,13 +150,26 @@ jobs:
         shell: bash
         env:
           PLAYWRIGHT_CONFIG: ${{ matrix.target == 'pages' && 'playwright.pages.config.ts' || 'playwright.config.ts' }}
-          SHARD: ${{ matrix.shard }}/6
+          SHARD: ${{ matrix.shard }}
         run: |
           test -f dist/index.html
           test -z "$(find dist -type l -print -quit)"
           find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > "${RUNNER_TEMP}/pig-game-before.sha256"
           cmp production.sha256 "${RUNNER_TEMP}/pig-game-before.sha256"
-          ./node_modules/.bin/playwright test --config "$PLAYWRIGHT_CONFIG" --fully-parallel --workers=1 --shard="$SHARD"
+          WALK='V4 real generated hub to Solgläntan via normal keyboard path, physical track requires magnifier'
+          CAMPAIGN='V4 all six stages using actual generated safe pose-only setup and normal clue/interview/deduction inputs'
+          case "$SHARD" in
+            physical-walk)
+              ./node_modules/.bin/playwright test --config "$PLAYWRIGHT_CONFIG" --fully-parallel --workers=1 --grep "$WALK"
+              ;;
+            full-campaign)
+              ./node_modules/.bin/playwright test --config "$PLAYWRIGHT_CONFIG" --fully-parallel --workers=1 --grep "$CAMPAIGN"
+              ;;
+            [1-6])
+              ./node_modules/.bin/playwright test --config "$PLAYWRIGHT_CONFIG" --fully-parallel --workers=1 --grep-invert "$WALK|$CAMPAIGN" --shard="$SHARD/6"
+              ;;
+            *) echo "Unexpected browser shard $SHARD" >&2; exit 1 ;;
+          esac
           test -z "$(find dist -type l -print -quit)"
           find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > "${RUNNER_TEMP}/pig-game-after.sha256"
           cmp production.sha256 "${RUNNER_TEMP}/pig-game-after.sha256"

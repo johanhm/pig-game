@@ -217,9 +217,14 @@ describe("Playable character orientation and rear silhouette", () => {
           expect(getModelMaterials(model).some((m) => m.color.getHexString() === "c94d48")).toBe(
             true,
           );
-        expect(new THREE.Box3().setFromObject(model).max.y).toBeCloseTo(
-          new THREE.Box3().setFromObject(work).max.y,
-        );
+        const height = new THREE.Box3().setFromObject(model).max.y;
+        const workHeight = new THREE.Box3().setFromObject(work).max.y;
+        if (style.workCap) {
+          expect(height).toBeLessThan(workHeight);
+          expect(workHeight - height).toBeLessThan(0.1);
+        } else {
+          expect(height).toBeCloseTo(workHeight);
+        }
         disposeModel(model);
       }
       disposeModel(work);
@@ -355,4 +360,69 @@ it("keeps Jennie's clean chin softly lit and adds a distinct bounded spa outfit"
   checkGeometry(spa, 32, 14000);
   expect(requireJoint(spa, "head").position).toEqual(requireJoint(normal, "head").position);
   for (const model of [normal, spa, johan]) disposeModel(model);
+});
+
+it("gathers Jennie's work hair into two braids and leaves every home outfit completely loose", () => {
+  const [, primary, secondary, style] = variants[1]!;
+  const work = createAvatarModel("human", primary, secondary, { ...style, outfit: "work" });
+  const head = requireJoint(work, "head");
+  const braided = head.getObjectByName("hair_batch") as THREE.Mesh;
+  const positions = braided.geometry.getAttribute("position");
+  const tips = [false, false];
+  for (let i = 0; i < positions.count; i++) {
+    if (positions.getY(i) < -0.65 && positions.getZ(i) > 0.18) {
+      if (positions.getX(i) < -0.12) tips[0] = true;
+      if (positions.getX(i) > 0.12) tips[1] = true;
+    }
+  }
+  expect(tips).toEqual([true, true]);
+  expect(head.getObjectByName("sole_batch")).toBeDefined();
+  const workHair = head.getObjectByName("coherent_hair_sculpt") as THREE.Mesh;
+  workHair.geometry.computeBoundingBox();
+  checkGeometry(work, 28, 14000);
+  for (const outfit of ["indoor", "kitchen", "pajamas", "spa"] as const) {
+    const model = createAvatarModel("human", primary, secondary, { ...style, outfit });
+    const indoor = requireJoint(model, "head");
+    expect(indoor.getObjectByName("sole_batch")).toBeUndefined();
+    const browOnly = indoor.getObjectByName("hair_batch") as THREE.Mesh;
+    browOnly.geometry.computeBoundingBox();
+    expect(browOnly.geometry.boundingBox!.min.y).toBeGreaterThan(0.08);
+    const loose = indoor.getObjectByName("coherent_hair_sculpt") as THREE.Mesh;
+    loose.geometry.computeBoundingBox();
+    expect(loose.geometry.boundingBox!.min.y).toBeLessThan(
+      workHair.geometry.boundingBox!.min.y - 0.2,
+    );
+    expect(indoor.getObjectByName("cozy_head")).toBeDefined();
+    checkGeometry(model, 32, 14000);
+    disposeModel(model);
+  }
+  disposeModel(work);
+});
+
+it("gives only Johan a work baseball cap, and removes it in every indoor outfit", () => {
+  const [, primary, secondary, style] = variants[0]!;
+  for (const outfit of ["work", "indoor", "kitchen", "pajamas", "spa"] as const) {
+    const model = createAvatarModel("human", primary, secondary, { ...style, outfit });
+    expect(getModelMaterials(model).some((m) => m.name === "workCapCanvas")).toBe(
+      outfit === "work",
+    );
+    expect(getModelMaterials(model).some((m) => m.name === "workCapVisor")).toBe(outfit === "work");
+    expect(getModelMaterials(model).some((m) => m.name === "workSuspenders")).toBe(
+      outfit === "work",
+    );
+    if (outfit === "work") {
+      const straps = model.getObjectByName("workSuspenders_batch") as THREE.Mesh;
+      straps.geometry.computeBoundingBox();
+      expect(straps.geometry.boundingBox!.min.z).toBeLessThan(-0.19);
+      expect(straps.geometry.boundingBox!.max.z).toBeGreaterThan(0.24);
+      expect(straps.geometry.boundingBox!.min.x).toBeLessThan(-0.2);
+      expect(straps.geometry.boundingBox!.max.x).toBeGreaterThan(0.2);
+    }
+    checkGeometry(model, 28, 14000);
+    disposeModel(model);
+  }
+  const [, p, s, jennie] = variants[1]!;
+  const work = createAvatarModel("human", p, s, { ...jennie, outfit: "work" });
+  expect(getModelMaterials(work).some((m) => m.name === "workCapCanvas")).toBe(false);
+  disposeModel(work);
 });

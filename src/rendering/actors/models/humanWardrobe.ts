@@ -12,6 +12,7 @@ import {
 } from "./geometry";
 import { pajamaPrint } from "./pajamaPrint";
 import { ellipticLoft, fineCurve } from "./sculptGeometry";
+import { surfaceMaterial } from "./characterSurface";
 
 function panel(
   root: T.Group,
@@ -594,6 +595,58 @@ function kitchenApron(root: T.Group, m: AvatarPalette) {
     );
 }
 
+/** Two continuous flat woven straps from waistband, over shoulders, to the back. */
+function workSuspenders(root: T.Group, m: AvatarPalette) {
+  const canvas = surfaceMaterial("workSuspenders", "#8a6549", "canvas", 0.92, 0.007);
+  canvas.side = T.DoubleSide;
+  const path = [
+    [0.17, 1.09, 0.187],
+    [0.18, 1.26, 0.199],
+    [0.185, 1.43, 0.214],
+    [0.2, 1.58, 0.246],
+    [0.205, 1.76, 0.255],
+    [0.21, 1.94, 0.173],
+    [0.184, 2.047, 0.108],
+    [0.181, 2.068, 0.0],
+    [0.184, 2.047, -0.108],
+    [0.205, 1.94, -0.167],
+    [0.18, 1.68, -0.208],
+    [0.14, 1.43, -0.218],
+    [0.105, 1.22, -0.205],
+    [0.095, 1.09, -0.196],
+  ] as const;
+  for (const sign of [-1, 1]) {
+    const positions: number[] = [],
+      uv: number[] = [],
+      index: number[] = [];
+    for (const [i, [x, y, z]] of path.entries()) {
+      for (const e of [-1, 1]) {
+        positions.push(sign * x + e * 0.031, y, z);
+        uv.push((e + 1) / 2, i / (path.length - 1));
+      }
+      if (i > 0) {
+        const k = i * 2;
+        index.push(k - 2, k, k - 1, k - 1, k, k + 1);
+      }
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
+    g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+    g.setIndex(index);
+    g.computeVertexNormals();
+    part(root, "woven_work_suspender", g, canvas);
+    part(root, "work_suspender_adjuster", new T.BoxGeometry(0.078, 0.037, 0.014), m.metal, [
+      sign * 0.2,
+      1.58,
+      0.256,
+    ]);
+    part(root, "work_suspender_waist_clip", new T.BoxGeometry(0.064, 0.045, 0.014), m.sole, [
+      sign * 0.17,
+      1.09,
+      0.197,
+    ]);
+  }
+}
 export function humanWardrobe(root: T.Group, m: AvatarPalette, style: AvatarStyle) {
   const fitted = style.wardrobe === "tailored" || style.wardrobe === "adventure",
     full = style.wardrobe === "dairy" || style.wardrobe === "kiosk" || style.wardrobe === "baker",
@@ -721,7 +774,14 @@ export function humanWardrobe(root: T.Group, m: AvatarPalette, style: AvatarStyl
     );
     for (const y of [1.26, 1.48, 1.69, 1.85]) {
       const z = y < 1.4 ? 0.231 : y < 1.6 ? 0.242 : y < 1.78 ? 0.263 : 0.24;
-      part(root, "matte_shirt_button", sphere(8, 6), m.sole, [0, y, z], [0.017, 0.019, 0.008]);
+      part(
+        root,
+        "matte_shirt_button",
+        sphere(style.suspenders ? 6 : 8, style.suspenders ? 4 : 6),
+        m.sole,
+        [0, y, z],
+        [0.017, 0.019, 0.008],
+      );
     }
     for (const sign of [-1, 1]) {
       const x = sign * 0.145;
@@ -762,6 +822,7 @@ export function humanWardrobe(root: T.Group, m: AvatarPalette, style: AvatarStyl
       m.accent,
       0.008,
     );
+    if (style.suspenders) workSuspenders(root, m);
     explorerKit(root, m, style.wardrobe);
     return;
   }

@@ -115,9 +115,9 @@ export function cozyExplorerFace(head: T.Group, m: AvatarPalette, style: AvatarS
   const localFace = new T.Mesh(faceGeometry, complexion);
   localFace.updateMatrixWorld(true);
   const ray = new T.Raycaster();
-  const surfaceZ = (x: number, y: number) => {
+  const surfaceZ = (x: number, y: number, fallback = 0.21) => {
     ray.set(new T.Vector3(x, y, 1), new T.Vector3(0, 0, -1));
-    return ray.intersectObject(localFace, false)[0]?.point.z ?? 0.21;
+    return ray.intersectObject(localFace, false)[0]?.point.z ?? fallback;
   };
   function patch(
     name: string,
@@ -296,9 +296,11 @@ function hairSculpt(
   head: T.Group,
   m: AvatarPalette,
   style: AvatarStyle,
-  surfaceZ: (x: number, y: number) => number,
+  surfaceZ: (x: number, y: number, fallback?: number) => number,
 ) {
   const long = !!style.wavyHair,
+    braided = long && (style.outfit ?? "work") === "work",
+    capped = !long && style.workCap && (style.outfit ?? "work") === "work",
     cols = 48,
     rows = 18;
   const positions: number[] = [],
@@ -317,7 +319,7 @@ function hairSculpt(
       const parting = Math.cos(a - 0.9);
       const edge = long
         ? 0.95 +
-          (1 - front) ** 1.18 * 1.8 +
+          (1 - front) ** 1.18 * (braided ? 1.08 : 1.8) +
           0.06 * Math.sin(a * 3) +
           0.19 * front * Math.cos(a + 0.25)
         : 1.045 +
@@ -331,7 +333,7 @@ function hairSculpt(
       const sweptRidge =
         (long ? 0.011 : 0.022) * Math.cos(a * 6 - t * 2.7) * Math.sin(crown) * Math.cos(crown);
       const drape = long
-        ? 1.0 - down * 0.12 + 0.025 * Math.sin(down * 7)
+        ? 1.0 - down * (braided ? 0.24 : -0.065) + 0.025 * Math.sin(down * 7)
         : Math.max(0.84, Math.cos(down));
       const x =
         Math.cos(a) * (0.325 + waves) * Math.sin(crown) * drape +
@@ -340,17 +342,29 @@ function hairSculpt(
       const y =
         0.075 +
         (long ? 0.294 : 0.285) * Math.cos(crown) -
-        (long ? 0.59 : 0.25) * down +
+        (long ? (braided ? 0.47 : 0.59) : 0.25) * down +
         (long ? 0.018 : 0.025) * front * Math.sin(crown) * Math.cos(crown) +
         sweptRidge;
       // Long sections stay behind the cheeks and have a rounded, wavering hem.
       const rear = long ? down * 0.06 * Math.max(0.25, front) : 0;
-      const outerZ = -0.035 - rear + Math.sin(a) * (0.294 + waves) * Math.sin(crown) * drape;
+      // Untied hair falls naturally over both shoulders. Gathered hair stops
+      // at the nape, where the independent left and right braids begin.
+      const looseSweep = long && !braided ? down * 0.11 * Math.abs(Math.cos(a)) ** 4 : 0;
+      const outerZ =
+        -0.035 - rear + looseSweep + Math.sin(a) * (0.294 + waves) * Math.sin(crown) * drape;
       // Tuck the front hairline onto the face surface so it does not float
       // like a helmet visor. The higher crown retains its sculpted volume.
       const fit = T.MathUtils.smoothstep(t, 0.83, 1) * T.MathUtils.smoothstep(front, 0.55, 0.87);
-      const z = fit > 0 ? T.MathUtils.lerp(outerZ, surfaceZ(x, y) + 0.006, fit) : outerZ;
-      positions.push(x, y, z);
+      let z = fit > 0 ? T.MathUtils.lerp(outerZ, surfaceZ(x, y, outerZ) + 0.006, fit) : outerZ;
+      // Keep side locks which overlap the facial silhouette in front of it;
+      // otherwise the old surface could clip through as bright white flecks.
+      if (long && front > 0.06 && t > 0.48 && y < 0.18) {
+        z = Math.max(z, surfaceZ(x, y, z - 0.012) + 0.012);
+      }
+      // Tuck Johan's crown hair under the cloth cap, not through its sides.
+      // Below the hat line the natural hair remains visible.
+      const tuck = capped ? 0.2 * T.MathUtils.smoothstep(y, 0.073, 0.145) : 0;
+      positions.push(x * (1 - tuck), y, -0.035 + (z + 0.035) * (1 - tuck));
       uv.push(i / cols, t);
       const strength = long
         ? 0.04 + 0.25 * (0.5 + 0.5 * Math.sin(a * 9 - t * 2)) ** 3
@@ -378,30 +392,41 @@ function hairSculpt(
   mat.color.set("#ffffff");
   mat.vertexColors = true;
   part(head, "coherent_hair_sculpt", g, mat);
-  if (long) {
-    // A soft braid loops over one shoulder, joined to the long hair mass.
-    // The three strands taper and rotate around one shared centreline.
+  if (braided) {
+    // Hair gathered into two separate shoulder braids. Each has three soft
+    // interlaced tapered strands, tied ends and no loose long rear drape.
     const spine = [
-      [0.27, -0.21, 0.0],
-      [0.27, -0.32, 0.08],
-      [0.24, -0.43, 0.16],
-      [0.205, -0.54, 0.21],
-      [0.18, -0.65, 0.225],
-      [0.185, -0.76, 0.24],
-      [0.2, -0.81, 0.24],
+      [0.254, -0.135, -0.065],
+      [0.285, -0.24, 0.025],
+      [0.273, -0.36, 0.105],
+      [0.244, -0.49, 0.175],
+      [0.213, -0.6, 0.216],
+      [0.206, -0.7, 0.237],
+      [0.203, -0.79, 0.244],
+      [0.202, -0.83, 0.243],
     ] as const;
-    for (let strand = 0; strand < 3; strand++) {
-      const points: [number, number, number][] = spine.map(([x, y, z], i) => {
-        const angle = (strand / 3 + i * 0.49) * Math.PI * 2;
-        const radius = 0.024 * (1 - i / 9);
-        return [x + Math.cos(angle) * radius, y, z + Math.sin(angle) * radius];
-      });
-      const sections = spine.map((_, i) => ({
-        width: i === spine.length - 1 ? 0.008 : 0.034 - i * 0.003,
-        depth: i === spine.length - 1 ? 0.008 : 0.031 - i * 0.003,
-      }));
-      part(head, "shoulder_braid", taperedCurve(points, sections, 15, 7), m.hair);
+    for (const sign of [-1, 1]) {
+      for (let strand = 0; strand < 3; strand++) {
+        const points: [number, number, number][] = spine.map(([x, y, z], i) => {
+          const t = i / (spine.length - 1);
+          const angle = (strand / 3 + t * 2.4) * Math.PI * 2;
+          const radius = 0.035 * (1 - 0.73 * t);
+          return [sign * (x + Math.sin(angle) * radius), y, z + Math.cos(angle) * radius * 0.72];
+        });
+        const sections = spine.map((_, i) => ({
+          width: i === spine.length - 1 ? 0.009 : 0.031 - i * 0.0026,
+          depth: i === spine.length - 1 ? 0.009 : 0.026 - i * 0.0022,
+        }));
+        part(head, `shoulder_braid_${sign}`, taperedCurve(points, sections, 18, 6), m.hair);
+      }
+      part(
+        head,
+        `braid_tie_${sign}`,
+        sphere(8, 6),
+        m.sole,
+        [sign * 0.203, -0.795, 0.244],
+        [0.027, 0.017, 0.026],
+      );
     }
-    part(head, "braid_tie", sphere(8, 6), m.sole, [0.19, -0.765, 0.241], [0.033, 0.017, 0.031]);
   }
 }

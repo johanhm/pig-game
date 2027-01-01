@@ -555,9 +555,48 @@ function cap(head: T.Group, m: AvatarPalette, type: HatStyle, style: AvatarStyle
     m.accent,
   );
 }
+/** Johan's practical canvas baseball cap, worn only with the outdoor outfit. */
+function workBaseballCap(head: T.Group) {
+  const canvas = surfaceMaterial("workCapCanvas", "#405c68", "canvas", 0.91, 0.009);
+  const visor = surfaceMaterial("workCapVisor", "#344e59", "canvas", 0.91, 0.007);
+  part(
+    head,
+    "work_cap_crown",
+    ellipticLoft(
+      [
+        [0.135, 0.34, 0.3, -0.021],
+        [0.19, 0.349, 0.317, -0.035],
+        [0.265, 0.326, 0.299, -0.036],
+        [0.32, 0.264, 0.235, -0.04],
+        [0.366, 0.171, 0.158, -0.042],
+        [0.389, 0.03, 0.032, -0.042],
+      ],
+      16,
+    ),
+    canvas,
+  );
+  part(
+    head,
+    "work_cap_curved_visor",
+    sphere(14, 6),
+    visor,
+    [0, 0.13, 0.327],
+    [0.255, 0.037, 0.213],
+    [-0.045, 0, 0],
+  );
+  part(
+    head,
+    "work_cap_top_button",
+    sphere(8, 4),
+    canvas,
+    [0, 0.393, -0.042],
+    [0.027, 0.014, 0.027],
+  );
+}
 export function humanFace(head: T.Group, m: AvatarPalette, style: AvatarStyle) {
   if (style.lively) {
     cozyExplorerFace(head, m, style);
+    if (style.workCap && (style.outfit ?? "work") === "work") workBaseballCap(head);
     return;
   }
   sculptedHair(head, m, style);

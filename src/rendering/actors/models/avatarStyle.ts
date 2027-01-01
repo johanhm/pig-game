@@ -5,6 +5,7 @@ export type AvatarOutfit = "work" | "indoor" | "kitchen" | "pajamas" | "spa";
 export interface AvatarStyle {
   outfit?: AvatarOutfit;
   hat?: HatStyle;
+  workCap?: boolean;
   hair?: "long" | "swept" | "quiff";
   wavyHair?: boolean;
   hairHighlight?: string;
@@ -104,6 +105,8 @@ export const variants: readonly AvatarVariant[] = [
     "#34484b",
     {
       hat: "none",
+      workCap: true,
+      suspenders: true,
       hair: "quiff",
       scarf: false,
       face: "round",

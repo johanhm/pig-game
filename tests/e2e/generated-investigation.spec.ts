@@ -177,41 +177,61 @@ function safeStand(
 async function pointWalk(page: Page, target: Vector3Like, tolerance = 0.7) {
   for (let attempt = 0; attempt < 35; attempt++) {
     const p = (await snapshot(page)).story.worldPosition!;
+    if (horizontal(p, target) <= tolerance) return;
     const dx = target.x - p.x,
       dz = target.z - p.z;
-    if (horizontal(p, target) <= tolerance) return;
-    const axes = [
-      ...(Math.abs(dx) > 0.35
-        ? [{ key: dx > 0 ? "d" : "a", axis: "x" as const, sign: Math.sign(dx) }]
-        : []),
-      ...(Math.abs(dz) > 0.35
-        ? [{ key: dz > 0 ? "s" : "w", axis: "z" as const, sign: Math.sign(dz) }]
-        : []),
-    ];
-    if (!axes.length) return;
-    for (const a of axes) await page.keyboard.down(a.key);
+    // The path planner emits cardinal turns. Use a single held key instead of
+    // diagonal pulses that can cut the certified narrow corridor. A minor
+    // off-axis residual is corrected first if it matters for corridor clearance.
+    const axis =
+      Math.min(Math.abs(dx), Math.abs(dz)) > 0.28 && Math.max(Math.abs(dx), Math.abs(dz)) > 1.1
+        ? Math.abs(dx) < Math.abs(dz)
+          ? "x"
+          : "z"
+        : Math.abs(dx) >= Math.abs(dz)
+          ? "x"
+          : "z";
+    const residual = target[axis] - p[axis],
+      sign = Math.sign(residual);
+    const key = axis === "x" ? (sign > 0 ? "d" : "a") : sign > 0 ? "s" : "w";
+    // Short corrections release before the next coarse persistence tick. Longer
+    // runs hold until the persisted pose proves actual directed motion and
+    // reaches the goal; a stale, already-small orthogonal residual can never
+    // satisfy the stopping condition.
+    const short = Math.abs(residual) < 1;
+    await page.keyboard.down(key);
     try {
-      await expect
-        .poll(
-          async () => {
-            const q = (await snapshot(page)).story.worldPosition!;
-            return (
-              horizontal(q, target) <= tolerance ||
-              axes.some((a) => a.sign * (target[a.axis] - q[a.axis]) < 0.45)
-            );
-          },
-          {
-            timeout: 120_000,
-            intervals: [100, 200, 300],
-            message: `Actual held movement from ${JSON.stringify(p)} to ${JSON.stringify(target)}`,
-          },
-        )
-        .toBe(true);
+      if (short) {
+        await page.waitForTimeout(Math.max(55, Math.min(170, Math.abs(residual) * 180)));
+      } else {
+        await expect
+          .poll(
+            async () => {
+              const q = (await snapshot(page)).story.worldPosition!;
+              return (
+                sign * (q[axis] - p[axis]) > 0.08 &&
+                (horizontal(q, target) <= tolerance || sign * (target[axis] - q[axis]) < 0.45)
+              );
+            },
+            {
+              timeout: 120_000,
+              intervals: [100, 200, 300],
+              message: `Actual held ${axis} movement from ${JSON.stringify(p)} to ${JSON.stringify(target)}`,
+            },
+          )
+          .toBe(true);
+      }
     } finally {
-      for (const a of axes) await page.keyboard.up(a.key);
+      await page.keyboard.up(key);
     }
+    // A real short key press can be sampled later than keyup; let the saved
+    // position settle before issuing another command, rather than burn through
+    // all attempts in a single persistence interval.
+    await page.waitForTimeout(300);
   }
-  throw Error(`Actual walking iteration budget exhausted aiming ${JSON.stringify(target)}`);
+  throw Error(
+    `Actual walking iteration budget exhausted aiming ${JSON.stringify(target)} from ${JSON.stringify((await snapshot(page)).story.worldPosition)}`,
+  );
 }
 /** Bounded cardinal grid search between authored route nodes. The same actual
  * terrain and collider oracle certifies every standing cell. Compress straight

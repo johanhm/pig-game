@@ -209,11 +209,19 @@ test("CI runs both production bases independently and gates deployment on all ve
   assert.match(build, /uses: actions\/upload-pages-artifact@v3\s+if: matrix\.target == 'pages'/);
   assert.match(browser, /needs: build/);
   assert.match(browser, /target: \[root, pages\]/);
-  assert.match(browser, /shard: \[1, 2, 3, 4, 5, 6\]/);
+  assert.match(browser, /shard: \[1, 2, 3, 4, 5, 6, physical-walk, full-campaign\]/);
   assert.match(browser, /uses: actions\/download-artifact@v4/);
   assert.match(
     browser,
-    /playwright test --config "\$PLAYWRIGHT_CONFIG" --fully-parallel --workers=1 --shard="\$SHARD"/,
+    /playwright test --config "\$PLAYWRIGHT_CONFIG" --fully-parallel --workers=1 --grep-invert "\$WALK\|\$CAMPAIGN" --shard="\$SHARD\/6"/,
+  );
+  assert.match(
+    browser,
+    /physical-walk\)\s+\.\/node_modules\/\.bin\/playwright test[^\n]*--grep "\$WALK"/,
+  );
+  assert.match(
+    browser,
+    /full-campaign\)\s+\.\/node_modules\/\.bin\/playwright test[^\n]*--grep "\$CAMPAIGN"/,
   );
   assert.match(browser, /cmp production\.sha256 "\$\{RUNNER_TEMP\}\/pig-game-before\.sha256"/);
   assert.match(browser, /cmp production\.sha256 "\$\{RUNNER_TEMP\}\/pig-game-after\.sha256"/);
