@@ -5,8 +5,45 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# Cancel obsolete feature/PR runs, not master deployments. Exact-SHA validation
+# may be reused by master only after every job of a trusted push run passed.
+concurrency:
+  group: quality-${{ github.ref == 'refs/heads/master' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 jobs:
+  reuse:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run_id: ${{ steps.lookup.outputs.run_id }}
+      artifact_id: ${{ steps.lookup.outputs.artifact_id }}
+    steps:
+      - name: Checkout exact master revision for reuse selection
+        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          git clone --no-checkout --no-tags "https://github.com/${GITHUB_REPOSITORY}.git" source
+          git -C source fetch --no-tags origin "${GITHUB_REF}"
+          git -C source checkout --detach "${GITHUB_SHA}"
+          test "$(git -C source rev-parse HEAD)" = "${GITHUB_SHA}"
+      - uses: actions/setup-node@v4
+        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        with:
+          node-version: "24"
+      - name: Select successful exact-SHA validation
+        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        id: lookup
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node source/scripts/verification/reusable-ci.mjs
+
   verify:
+    name: Verify
+    needs: reuse
+    if: needs.reuse.outputs.run_id == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     defaults:
@@ -41,10 +78,14 @@ jobs:
       - run: npm run test:architecture
       - run: npm run test:affected-plan
       - run: npm run test:pages-smoke
+      - run: npm run test:ci-reuse
       - run: npm run assets:verify
       - run: npm run typecheck
       - run: npm run test:run
   build:
+    name: Build (${{ matrix.target }})
+    needs: reuse
+    if: needs.reuse.outputs.run_id == ''
     # Build exactly once per public base. Every browser shard downloads the
     # identical artifact, and Pages deployment consumes the same bytes.
     strategy:
@@ -78,8 +119,6 @@ jobs:
           cache: npm
           cache-dependency-path: source/package-lock.json
       - run: npm ci
-      - uses: actions/configure-pages@v5
-        if: matrix.target == 'pages' && github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
       - name: Build exact production artifact
         env:
           BASE: ${{ matrix.base }}
@@ -102,14 +141,9 @@ jobs:
             source/production.sha256
           include-hidden-files: true
           if-no-files-found: error
-      # Upload here, but do not deploy until the static job and every browser
-      # shard passed against this exact inventory.
-      - uses: actions/upload-pages-artifact@v3
-        if: matrix.target == 'pages' && github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
-        with:
-          path: source/dist
   browser:
-    needs: build
+    needs: [reuse, build]
+    if: needs.reuse.outputs.run_id == ''
     # The former serial suites took ~16 and ~15 minutes. Six ordinary shards
     # plus two individually scheduled expensive journeys per production base
     # run concurrently, one worker per runner for software WebGL.
@@ -141,7 +175,18 @@ jobs:
           cache: npm
           cache-dependency-path: source/package-lock.json
       - run: npm ci
+      - uses: actions/cache/restore@v4
+        id: playwright-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-ubuntu-24.04-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('source/package-lock.json') }}
       - run: npx playwright install --with-deps chromium
+      # Publish the cache immediately after installation, before tests execute.
+      - uses: actions/cache/save@v4
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.playwright-cache.outputs.cache-primary-key }}
       - uses: actions/download-artifact@v4
         with:
           name: production-${{ matrix.target }}
@@ -179,12 +224,42 @@ jobs:
           name: playwright-results-${{ matrix.target }}-${{ matrix.shard }}
           path: source/test-results
           if-no-files-found: ignore
+          overwrite: true
+  gate:
+    # A skipped matrix is valid only when the exact-SHA selector proved prior
+    # success. Otherwise every required job must have succeeded in this run.
+    needs: [reuse, verify, build, browser]
+    if: always() && !cancelled()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require complete quality evidence
+        env:
+          REUSE: ${{ needs.reuse.result }}
+          RUN_ID: ${{ needs.reuse.outputs.run_id }}
+          ARTIFACT_ID: ${{ needs.reuse.outputs.artifact_id }}
+          VERIFY: ${{ needs.verify.result }}
+          BUILD: ${{ needs.build.result }}
+          BROWSER: ${{ needs.browser.result }}
+        shell: bash
+        run: |
+          test "$REUSE" = success
+          if [ -n "$RUN_ID" ]; then
+            [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+            [[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]
+            test "$VERIFY" = skipped && test "$BUILD" = skipped && test "$BROWSER" = skipped
+          else
+            test -z "$ARTIFACT_ID"
+            test "$VERIFY" = success && test "$BUILD" = success && test "$BROWSER" = success
+          fi
   deploy:
-    needs: [verify, build, browser]
+    needs: [reuse, gate]
     outputs:
       page_url: ${{ steps.deployment.outputs.page_url }}
     if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
     permissions:
+      contents: read
+      actions: read
       pages: write
       id-token: write
     runs-on: ubuntu-24.04
@@ -196,6 +271,32 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/configure-pages@v5
+      - uses: actions/download-artifact@v4
+        if: needs.reuse.outputs.run_id != ''
+        with:
+          artifact-ids: ${{ needs.reuse.outputs.artifact_id }}
+          merge-multiple: true
+          path: verified
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.reuse.outputs.run_id }}
+      - uses: actions/download-artifact@v4
+        if: needs.reuse.outputs.run_id == ''
+        with:
+          name: production-pages
+          path: verified
+      - name: Verify tested inventory and exact release identity
+        working-directory: verified
+        shell: bash
+        run: |
+          test -f dist/index.html
+          test -z "$(find dist -type l -print -quit)"
+          find dist -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/verified-pages.sha256"
+          cmp production.sha256 "$RUNNER_TEMP/verified-pages.sha256"
+          node -e 'const r = JSON.parse(require("fs").readFileSync("dist/release.json", "utf8")); if (r.schemaVersion !== 1 || r.commit !== process.env.GITHUB_SHA || r.base !== "/pig-game/") process.exit(1)'
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: verified/dist
       # Quality runs may complete in a different order than pushes. Do not
       # publish an older tested revision after a newer master has superseded it.
       - name: Check revision is still current master
@@ -238,7 +339,18 @@ jobs:
           cache: npm
           cache-dependency-path: source/package-lock.json
       - run: npm ci
+      - uses: actions/cache/restore@v4
+        id: playwright-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-ubuntu-24.04-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('source/package-lock.json') }}
       - run: npx playwright install --with-deps chromium
+      # Publish the cache immediately after installation, before tests execute.
+      - uses: actions/cache/save@v4
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.playwright-cache.outputs.cache-primary-key }}
       - name: Verify the actual published game in desktop and mobile browsers
         env:
           PAGE_URL: ${{ needs.deploy.outputs.page_url }}

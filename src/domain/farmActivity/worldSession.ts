@@ -13,6 +13,7 @@ import {
   type DeliveryState,
   type FarmVehiclePose,
   type TractorObservation,
+  FARM_STOP_SPEED,
   TRACTOR_HITCH,
   TRAILER_HITCH,
 } from "./tow";
@@ -173,7 +174,7 @@ export function exitFarmVehicle(
   site: FarmVehicleSite,
   session: FarmVehicleSession,
 ): { session: FarmVehicleSession; position: Vector3Like } | null {
-  if (!session.occupied || Math.abs(session.speed) > 0.22) return null;
+  if (!session.occupied || Math.abs(session.speed) > FARM_STOP_SPEED) return null;
   const position = farmBoardStandoff(site, session);
   if (!position) return null;
   return {

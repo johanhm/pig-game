@@ -10,7 +10,11 @@ import {
   type FarmFrameSnapshot,
   type FarmVehicleSession,
 } from "../domain/farmActivity/worldSession";
-import { updateDelivery, type TractorObservation } from "../domain/farmActivity/tow";
+import {
+  FARM_STOP_SPEED,
+  updateDelivery,
+  type TractorObservation,
+} from "../domain/farmActivity/tow";
 import { beginTimeTrial } from "../domain/farmActivity/timeTrial";
 import {
   availableFarmVehicleSite,
@@ -44,6 +48,7 @@ export function useFarmVehicleController({
   );
   const [message, setMessage] = useState("");
   const current = useRef(session),
+    published = useRef(session),
     lastPublish = useRef(0);
   const input = useFarmDrivingInput(session.occupied && !paused);
   const worldData = useMemo(() => buildFarmVehicleWorldData(session, layout), [session, layout]);
@@ -52,6 +57,7 @@ export function useFarmVehicleController({
     const now = performance.now();
     if (immediate || now - lastPublish.current >= 120) {
       lastPublish.current = now;
+      published.current = next;
       setSession(next);
       onSnapshot?.(next);
     }
@@ -68,7 +74,15 @@ export function useFarmVehicleController({
   const commitFrame = (frame: FarmFrameSnapshot) => {
     const previous = current.current,
       next = acceptFarmFrame(site, previous, frame);
-    if (next !== previous) publish(next, false);
+    // The last physical frame of a braking manoeuvre may fall inside the HUD
+    // throttle window. Once stationary, every next frame can be identical to
+    // current; flush the accepted but unpublished snapshot anyway, or the HUD
+    // and saved tractor position can remain stale indefinitely.
+    if (next !== published.current) {
+      const wasStopped = Math.abs(published.current.speed) <= FARM_STOP_SPEED;
+      const isStopped = Math.abs(next.speed) <= FARM_STOP_SPEED;
+      publish(next, wasStopped !== isStopped);
+    }
   };
   const intent = (action: FarmActivityIntent) => {
     const previous = current.current;

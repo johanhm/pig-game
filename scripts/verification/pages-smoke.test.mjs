@@ -196,7 +196,7 @@ test("CI runs both production bases independently and gates deployment on all ve
     .filter((line) => !line.trimStart().startsWith("#"))
     .join("\n");
   const build = active.split("\n  build:\n")[1]?.split("\n  browser:\n")[0];
-  const browser = active.split("\n  browser:\n")[1]?.split("\n  deploy:\n")[0];
+  const browser = active.split("\n  browser:\n")[1]?.split("\n  gate:\n")[0];
   const deploy = active.split("\n  deploy:\n")[1]?.split("\n  smoke:\n")[0];
   assert.ok(build, "separate build matrix job");
   assert.ok(browser, "separate browser matrix job");
@@ -206,8 +206,9 @@ test("CI runs both production bases independently and gates deployment on all ve
   assert.match(build, /vite build --base "\$BASE" --emptyOutDir/);
   assert.match(build, /stamp --dist dist/);
   assert.ok(build.indexOf("stamp --dist dist") < build.indexOf("> production.sha256"));
-  assert.match(build, /uses: actions\/upload-pages-artifact@v3\s+if: matrix\.target == 'pages'/);
-  assert.match(browser, /needs: build/);
+  assert.doesNotMatch(build, /upload-pages-artifact/);
+  assert.match(deploy, /uses: actions\/upload-pages-artifact@v3/);
+  assert.match(browser, /needs: \[reuse, build\]/);
   assert.match(browser, /target: \[root, pages\]/);
   assert.match(browser, /shard: \[1, 2, 3, 4, 5, 6, physical-walk, full-campaign\]/);
   assert.match(browser, /uses: actions\/download-artifact@v4/);
@@ -227,7 +228,7 @@ test("CI runs both production bases independently and gates deployment on all ve
   assert.match(browser, /cmp production\.sha256 "\$\{RUNNER_TEMP\}\/pig-game-after\.sha256"/);
   assert.ok(browser.indexOf('pig-game-before.sha256"') < browser.indexOf("playwright test"));
   assert.ok(browser.indexOf("playwright test") < browser.lastIndexOf("pig-game-after.sha256"));
-  assert.match(deploy, /needs: \[verify, build, browser\]/);
+  assert.match(deploy, /needs: \[reuse, gate\]/);
   assert.doesNotMatch(deploy, /always\(\)|continue-on-error/);
   assert.doesNotMatch(browser, /continue-on-error/);
 });

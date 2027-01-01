@@ -27,6 +27,7 @@ export interface TractorObservation {
   readonly speed: number;
   readonly occupied: boolean;
 }
+export const FARM_STOP_SPEED = 0.22;
 export const TRACTOR_HITCH = { x: 0, y: 0.58, z: -2.04 } as const;
 export const TRAILER_HITCH = { x: 0, y: 0.58, z: 2.45 } as const;
 const angleDelta = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
@@ -77,7 +78,7 @@ export function updateDelivery(state: DeliveryState, action: DeliveryAction): De
   const vehicle = action.vehicle;
   if (!goodVehicle(vehicle)) return state;
   const trailer = state.trailer,
-    stopped = Math.abs(vehicle.speed) <= 0.22;
+    stopped = Math.abs(vehicle.speed) <= FARM_STOP_SPEED;
   if (action.type === "attach") {
     const hitch = posePoint(vehicle.pose, TRACTOR_HITCH),
       tongue = posePoint(trailer.pose, TRAILER_HITCH);
