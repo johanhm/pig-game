@@ -482,6 +482,7 @@ export default function App() {
       !!storyReveal ||
       state.screen === "toilet" ||
       rocketActive ||
+      farmOccupied ||
       farmController.readSession().occupied ||
       activities.ownsInput() ||
       mining.ownsInput();

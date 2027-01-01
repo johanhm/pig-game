@@ -345,8 +345,27 @@ export function SceneRenderer({
   }, [rocketOccupied, playerPosition]);
   const previousFarmOccupied = useRef(farmOccupied);
   useLayoutEffect(() => {
+    if (previousFarmOccupied.current !== farmOccupied) {
+      // A route/held control belonging to the former owner must not resume.
+      terrainGroundTarget.current = null;
+      movementTargetRef.current = null;
+      pendingInteractionRef.current = null;
+      setWaypoints([]);
+      keyStateRef.current = { up: false, down: false, left: false, right: false, handbrake: false };
+      interactionRequestedRef.current = false;
+      jumpRequestedRef.current = false;
+      contextCycleRequested.current = false;
+      jumpHeightRef.current = 0;
+      jumpVelocityRef.current = 0;
+      setIsKeyboardMoving(false);
+    }
     if (previousFarmOccupied.current && !farmOccupied) {
       currentPositionRef.current.copy(vec3(playerPosition));
+      terrainAvatar.current = createTerrainAvatar([
+        playerPosition.x,
+        playerPosition.y,
+        playerPosition.z,
+      ]);
       lastPersistedPositionRef.current = playerPosition;
       lastPersistedAtRef.current = 0;
       vehicleAudioChangeRef.current?.(inactiveVehicleEngineState);
@@ -522,7 +541,14 @@ export function SceneRenderer({
   }
 
   function worldControlsPaused() {
-    return isWorldControlsPaused?.() ?? controlsPaused;
+    // The controller releases its live lease synchronously on exit, while this
+    // renderer still has the old occupied pose until its commit/layout effect.
+    // Keep walking/persistence paused over that gap (and on the way in).
+    return (
+      farmOccupied ||
+      !!farmVehicle?.readSession().occupied ||
+      (isWorldControlsPaused?.() ?? controlsPaused)
+    );
   }
   function requestJump() {
     if (worldControlsPaused() || scene.kind === "reveal" || activeVehicleIdRef.current) {

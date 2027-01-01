@@ -415,10 +415,18 @@ test("generated tractor loads, drives to real drop, exits and reloads retained d
   const parked = await session();
   expect(parked.occupied).toBe(false);
   expect(parked.delivery.completed).toBe(true);
+  const exitPoint = farmBoardStandoff(site, parked)!;
+  const persistedExitDistance = async () =>
+    distance((await snapshot(page)).story.worldPosition!, exitPoint);
+  // The HUD and the Canvas commit separately. Wait for the accepted story pose,
+  // then prove the ordinary walking/persistence frames cannot overwrite it with
+  // the old tractor center once that ownership handoff has settled.
+  await expect.poll(persistedExitDistance).toBeLessThan(0.5);
+  await page.waitForTimeout(600);
   const after = await snapshot(page);
   expect(after.story.worldVehicle).toEqual(before.story.worldVehicle);
   expect(after.story.detective).toEqual(before.story.detective);
-  expect(distance(after.story.worldPosition!, farmBoardStandoff(site, parked)!)).toBeLessThan(0.5);
+  expect(distance(after.story.worldPosition!, exitPoint)).toBeLessThan(0.5);
   await assertSameCanvas(canvas);
   await page.reload();
   await page.getByRole("button", { name: /^Fortsätt/ }).click();
