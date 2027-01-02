@@ -342,3 +342,21 @@ test("whistled rocket parking persists without changing the existing player and 
   ).toBeUndefined();
   expect(createInitialState(decodeSaveData(saved)).worldRocket).toEqual(state.worldRocket);
 });
+
+test("parked airplane persists, rejects malformed flight parking, and preserves rocket state", async () => {
+  const { decodeSaveData } = await import("./storage");
+  const parking = { position: { x: 5, y: 3, z: 8 }, exitPosition: { x: 7, y: 3, z: 8 }, yaw: 1 };
+  const state = {
+    ...defaultGameState,
+    selectedCharacterId: "johan" as const,
+    worldAirplane: parking,
+    worldRocket: parking,
+  };
+  const saved = toSaveData(state);
+  expect(decodeSaveData(saved)?.worldAirplane).toEqual(parking);
+  expect(decodeSaveData(saved)?.worldRocket).toEqual(parking);
+  expect(createInitialState(decodeSaveData(saved)).worldAirplane).toEqual(parking);
+  expect(
+    decodeSaveData({ ...saved, worldAirplane: { ...parking, yaw: NaN } })?.worldAirplane,
+  ).toBeUndefined();
+});

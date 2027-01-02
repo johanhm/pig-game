@@ -1,0 +1,49 @@
+.airplane-mode {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+}
+.airplane-readout {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 60px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  gap: 4px;
+  padding: 8px 14px;
+  border: 1px solid var(--game-brass);
+  border-radius: 14px;
+  color: var(--game-ivory);
+  background: #15292be8;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  width: max-content;
+  max-width: calc(100% - 24px);
+}
+.airplane-readout small {
+  font-size: 11px;
+}
+.airplane-directions {
+  position: absolute;
+  left: calc(env(safe-area-inset-left, 0px) + 12px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+  pointer-events: none;
+}
+.airplane-actions {
+  position: absolute;
+  right: calc(env(safe-area-inset-right, 0px) + 12px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+  pointer-events: auto;
+  max-width: calc(100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 184px);
+}
+.airplane-actions .game-button {
+  max-width: 100%;
+  white-space: normal;
+}
+@media (max-height: 430px) {
+  .airplane-readout {
+    top: calc(env(safe-area-inset-top, 0px) + 60px);
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+}

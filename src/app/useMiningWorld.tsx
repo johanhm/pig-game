@@ -43,7 +43,7 @@ import { BuildPanel, type BuildIntent } from "../ui/construction/BuildPanel";
 import { MiningScanner } from "../ui/mining/MiningScanner";
 
 const defaultSelection: BuildSelection = { piece: constructionPieces[0], rotation: 0 };
-const TICK_SECONDS = 0.12;
+const TICK_SECONDS = 0.1;
 const noObjects = Object.freeze([]);
 type Aim = "horizontal" | "up" | "down";
 interface Published {
@@ -544,9 +544,10 @@ export function useMiningWorld(options: MiningWorldOptions) {
             .map(([id, r]) => id + ":" + r)
             .join("|");
     previousReady.current = incoming.readyRevisions;
+    const readinessChanged = signature !== readySignature.current;
     if (
       previous?.controller !== controller ||
-      signature !== readySignature.current ||
+      readinessChanged ||
       (currentMode(controller) === "build" &&
         (uiFrame?.controller !== controller ||
           uiFrame.frame.feet.some((n, i) => n !== incoming.feet[i])))
@@ -565,8 +566,16 @@ export function useMiningWorld(options: MiningWorldOptions) {
     }
     const dt = Number.isFinite(incoming.dt) ? Math.max(0, Math.min(0.1, incoming.dt)) : 0;
     elapsed.current += dt;
-    if (elapsed.current < TICK_SECONDS) return;
-    elapsed.current = 0;
+    // While an exact committed remesh is pending the drill stays still. Once
+    // the renderer supplies new proof, don't impose another arbitrary full
+    // input interval before moving. Normal driving remains fixed-rate.
+    const resumeReady =
+      readinessChanged && (view?.status === "waiting-chunks" || view?.status === "excavating");
+    if (elapsed.current < TICK_SECONDS && !resumeReady) return;
+    // Retain only the fractional remainder. No multi-tick catch-up after an
+    // asynchronous edit, but the normal cadence no longer drops each frame’s
+    // remainder and becomes slower at a low or variable frame rate.
+    elapsed.current %= TICK_SECONDS;
     if (controller.recallTarget) {
       controller.finishRecall(incoming.readyRevisions);
       publish(controller);

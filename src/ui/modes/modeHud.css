@@ -18,7 +18,7 @@
   transform: translateX(-50%);
   width: max-content;
   max-width: min(420px, calc(100% - 24px));
-  padding: 12px 16px;
+  padding: 7px 10px;
   pointer-events: none;
   text-align: center;
 }
@@ -28,7 +28,7 @@
   justify-content: center;
   gap: 9px;
   font-size: clamp(16px, 2.4vw, 20px);
-  margin: 0 0 5px;
+  margin: 0 0 3px;
   line-height: 1.2;
 }
 .game-mode-status p {
@@ -123,15 +123,17 @@
   flex-wrap: wrap;
   justify-content: center;
   max-width: 100%;
+  gap: 4px;
+  padding: 4px;
 }
 .game-tool-slot {
   display: grid;
   place-items: center;
   position: relative;
-  gap: 3px;
-  min-width: 62px;
-  min-height: 62px;
-  padding: 6px;
+  gap: 2px;
+  min-width: 54px;
+  min-height: 54px;
+  padding: 4px;
 }
 .game-tool-slot .game-button__label {
   display: contents;
@@ -162,7 +164,7 @@
   background: #ffe590;
 }
 .pig-shell:has(.pig-hotbar) .pig-build-aim {
-  bottom: calc(var(--safe-bottom) + 85px);
+  bottom: calc(var(--safe-bottom) + 72px);
 }
 .game-tool-slot__label {
   font-size: 11px;
@@ -170,15 +172,23 @@
   white-space: nowrap;
 }
 .game-tool-more {
-  display: none;
+  display: inline-flex;
+  align-self: stretch;
+  height: auto;
+  min-height: 44px;
 }
 .game-tool-expanded {
-  display: none;
+  display: grid;
   position: absolute;
-  bottom: calc(100% + 8px);
-  left: 0;
-  right: 0;
-  padding: 8px;
+  z-index: 4;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(250px, calc(100vw - 24px));
+  max-height: min(40dvh, 300px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 7px;
   gap: 5px;
   pointer-events: auto;
 }
@@ -261,20 +271,10 @@
     padding: 4px;
   }
   .mode-tool-hotbar .game-tool-slot {
-    display: none;
-    min-width: 50px;
-    min-height: 50px;
-    max-width: 58px;
-    padding: 4px;
-  }
-  .mode-tool-hotbar .game-tool-slot--compact {
-    display: grid;
-  }
-  .mode-tool-hotbar .game-tool-more {
-    display: inline-flex;
-  }
-  .mode-tool-hotbar .game-tool-expanded {
-    display: grid;
+    min-width: 48px;
+    min-height: 48px;
+    max-width: 54px;
+    padding: 3px;
   }
   .game-tool-slot__label {
     font-size: 10px;
@@ -301,5 +301,69 @@
   }
   .game-mode-actions {
     bottom: calc(var(--mode-bottom, 0px) + 8px);
+  }
+}
+
+/* Always-on vehicle telemetry is one compact instrument strip. The steering
+   pad remains entirely operable by touch, pointer and keyboard. */
+.vehicle-mode .game-mode-status {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 4px 7px;
+  max-width: min(420px, calc(100% - 24px));
+}
+.vehicle-mode .game-mode-status h2 {
+  font-size: 15px;
+  margin: 0;
+  gap: 4px;
+}
+.vehicle-mode .game-mode-status h2 .game-icon {
+  width: 20px;
+  height: 20px;
+}
+.vehicle-mode .game-mode-readout {
+  font-size: 12px;
+  padding: 3px 6px;
+}
+.vehicle-mode .game-mode-help {
+  width: 100%;
+  font-size: 11px;
+}
+.vehicle-mode .game-mode-actions .game-button {
+  padding: 6px 8px;
+  font-size: 12px;
+}
+@media (pointer: coarse) {
+  .vehicle-mode .game-mode-help {
+    display: none;
+  }
+}
+@media (max-width: 700px) and (orientation: portrait) {
+  .vehicle-mode .game-mode-status {
+    left: max(12px, env(safe-area-inset-left));
+    transform: none;
+    max-width: calc(100% - 106px);
+  }
+  .pig-shell:has(.vehicle-mode) .pig-compass {
+    top: calc(max(12px, env(safe-area-inset-top)) + 138px);
+  }
+}
+@media (max-width: 360px) {
+  .mode-tool-hotbar .game-toolbelt {
+    gap: 2px;
+    padding: 3px;
+  }
+  .mode-tool-hotbar :is(.game-tool-slot, .game-tool-more) {
+    min-width: 44px;
+    min-height: 44px;
+    max-width: 44px;
+    gap: 1px;
+    padding: 2px;
+  }
+  .mode-tool-hotbar .game-tool-slot .game-icon {
+    width: 21px;
+    height: 21px;
   }
 }

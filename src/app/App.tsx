@@ -1,3 +1,7 @@
+import { AirplaneControls } from "../ui/AirplaneControls";
+import { useAirplaneController } from "./useAirplaneController";
+import { airplaneTerrain } from "../application/airplaneWorld";
+import { airplaneId, airplaneParking } from "../domain/airplane/flight";
 import { canDoFarmChores } from "../domain/farmRoles";
 import { HomePhoneMenu } from "../ui/menus/HomePhoneMenu";
 import { PetCompanionMenu } from "../ui/menus/PetCompanionMenu";
@@ -184,8 +188,12 @@ export default function App() {
   const rootPaused = menu !== "none";
   const [rocketFlight, setRocketFlight] = useState<RocketFlight | null>(null);
   const rocketActive = !!rocketFlight;
+  const airplane = useAirplaneController(rootPaused);
+  const airplaneFlight = airplane.flight;
+  const anyFlightActive = rocketActive || airplane.active;
   const rocketInputLease = useRef(false);
-  const flightCell = rocketFlight ? rocketSceneryCell(rocketFlight.position) : null;
+  const currentFlight = rocketFlight ?? airplaneFlight;
+  const flightCell = currentFlight ? rocketSceneryCell(currentFlight.position) : null;
   const flightCellX = flightCell?.x;
   const flightCellZ = flightCell?.z;
   // Planning is local to the aircraft's ground cell; never persist its pose as
@@ -237,7 +245,7 @@ export default function App() {
   } = view;
   const worldMap = useWorldMap({
     // The map stays on its last accepted ground pose during flight.
-    world: rocketActive ? null : generated,
+    world: anyFlightActive ? null : generated,
     worldKey: runtime ? worldMapKey(runtime.link.worldId, runtime.link.identity) : null,
     state,
     checkpoint: mapCheckpoint,
@@ -399,7 +407,7 @@ export default function App() {
     isProposalRole(state.selectedCharacterId) &&
     !roadVehicleOccupied &&
     !farmOccupied &&
-    !rocketActive
+    !anyFlightActive
       ? homeSideQuestContext(generated, state.worldPosition, terrainRead)
       : null;
   const activities = useWorldActivities({
@@ -422,7 +430,7 @@ export default function App() {
       notebookOpen ||
       conversationOpen ||
       !!storyReveal ||
-      rocketActive ||
+      anyFlightActive ||
       farmOccupied ||
       roadVehicleOccupied ||
       miningModeHint !== "none",
@@ -439,7 +447,7 @@ export default function App() {
     ? farmhouseZone(
         farmhouse,
         state.worldPosition,
-        Boolean(roadVehicleOccupied || farmOccupied || rocketActive),
+        Boolean(roadVehicleOccupied || farmOccupied || anyFlightActive),
       )
     : undefined;
   const bedNearby =
@@ -447,7 +455,7 @@ export default function App() {
     nearHomeBed(
       farmhouse,
       state.worldPosition,
-      Boolean(roadVehicleOccupied || farmOccupied || rocketActive),
+      Boolean(roadVehicleOccupied || farmOccupied || anyFlightActive),
     );
   const morning = nextMorning(time.clock.current);
   const bedSleepAllowed = morning !== null;
@@ -475,7 +483,7 @@ export default function App() {
       nearHomeBed(
         farmhouse,
         actual,
-        Boolean(roadVehicleOccupied || farmOccupied || rocketActive),
+        Boolean(roadVehicleOccupied || farmOccupied || anyFlightActive),
       ) &&
       time.sleep()
     )
@@ -496,7 +504,7 @@ export default function App() {
     notebookOpen ||
     conversationOpen ||
     !!storyReveal ||
-    rocketActive ||
+    anyFlightActive ||
     farmOccupied ||
     activities.controlsPaused;
   const mining = useMiningWorld({
@@ -509,6 +517,7 @@ export default function App() {
     canAcquire: () =>
       ordinaryWorld &&
       !miningExternallyPaused &&
+      !airplane.ownsInput() &&
       !roadVehicleOccupied &&
       !farmController.readSession().occupied &&
       !activities.ownsInput(),
@@ -569,8 +578,34 @@ export default function App() {
       },
     };
   }, [activities.worldView, mining.port?.removedEntityIds]);
+  const airplaneBlocker = useRef(mining.port?.walkBlockedCell);
+  useLayoutEffect(() => {
+    airplaneBlocker.current = mining.port?.walkBlockedCell;
+  });
+  const airTerrain = useMemo(
+    () =>
+      runtime && renderedWorld
+        ? airplaneTerrain(
+            runtime.world.authority,
+            terrainRead,
+            renderedWorld,
+            assets,
+            (cell) => !!airplaneBlocker.current?.(cell, airplaneId),
+          )
+        : null,
+    [runtime, terrainRead, renderedWorld, assets],
+  );
+  useLayoutEffect(() => {
+    airplane.environment.current = airTerrain;
+  }, [airplane.environment, airTerrain]);
+  const planeParking = airplaneFlight ? airplaneParking(airplaneFlight) : null;
+  const planeExitReady =
+    !!planeParking &&
+    !!terrainRead &&
+    readyStandingSurface(terrainRead, planeParking.exitPosition) &&
+    airTerrain?.groundAt(planeParking.position, planeParking.yaw) === planeParking.position.y;
   const specialActivityActive =
-    rocketActive || farmOccupied || activities.controlsPaused || mining.mode !== "none";
+    anyFlightActive || farmOccupied || activities.controlsPaused || mining.mode !== "none";
   const inputPaused = useRef<() => boolean>(() => false);
   useLayoutEffect(() => {
     inputPaused.current = () =>
@@ -582,7 +617,8 @@ export default function App() {
       !!storyReveal ||
       state.screen === "toilet" ||
       rocketInputLease.current ||
-      rocketActive ||
+      airplane.ownsInput() ||
+      anyFlightActive ||
       farmOccupied ||
       farmController.readSession().occupied ||
       activities.ownsInput() ||
@@ -647,6 +683,7 @@ export default function App() {
   function handleRestart() {
     rocketInputLease.current = false;
     setRocketFlight(null);
+    airplane.reset();
     signalInteraction();
     returnToTitle();
   }
@@ -697,6 +734,7 @@ export default function App() {
           ordinaryWorld &&
             !roadVehicleOccupied &&
             !specialActivityActive &&
+            !airplane.ownsInput() &&
             !notebookOpen &&
             !storyReveal &&
             (!runtime ||
@@ -714,15 +752,40 @@ export default function App() {
       return;
     }
     if (farmOccupied || activities.controlsPaused) return;
+    if (interactable.interactionType === "airplane") {
+      const plane = worldView?.airplane;
+      if (
+        !plane ||
+        plane.interactionId !== interactable.id ||
+        anyFlightActive ||
+        airplane.ownsInput() ||
+        rocketInputLease.current ||
+        !position ||
+        roadVehicleOccupied ||
+        farmOccupied ||
+        notebookOpen ||
+        storyReveal ||
+        rootPaused ||
+        !ordinaryWorld
+      )
+        return;
+      if (airplane.board(plane.parking, position)) {
+        terrain.setTool(null);
+        dispatch({ type: "moveInWorld", position });
+        playPassiveEffect("click");
+      }
+      return;
+    }
     if (interactable.interactionType === "rocket") {
       const dock = worldView?.rocketDock;
       if (
         !dock ||
         dock.interactionId !== interactable.id ||
         rocketInputLease.current ||
+        airplane.ownsInput() ||
         !position ||
         roadVehicleOccupied ||
-        rocketActive ||
+        anyFlightActive ||
         notebookOpen ||
         storyReveal ||
         (state.screen !== "farm" && state.screen !== "overworld")
@@ -768,7 +831,7 @@ export default function App() {
   }
 
   const locationTitle =
-    (generated && !rocketActive ? homeFarmLocationName(generated, state.worldPosition) : null) ??
+    (generated && !anyFlightActive ? homeFarmLocationName(generated, state.worldPosition) : null) ??
     renderScene?.title ??
     "Önkis landsväg";
   const gameActive =
@@ -801,6 +864,7 @@ export default function App() {
     farmController.recover();
     rocketInputLease.current = false;
     setRocketFlight(null);
+    airplane.reset();
     setMiningFocus(null);
     setTrafficOccupied(false);
     setContextLabel(null);
@@ -1332,13 +1396,14 @@ export default function App() {
             conversationOpen ||
             notebookOpen ||
             !!storyReveal ||
-            rocketActive ||
+            anyFlightActive ||
             activities.controlsPaused,
         }}
         assets={assets}
         animalPlan={animalPlan}
         petCompanion={state.petCompanion}
         rocketFlight={rocketFlight}
+        airplaneFlight={airplaneFlight}
         onParkRocket={(parking) => dispatch({ type: "parkRocket", parking })}
         rocketHud={
           rocketFlight ? (
@@ -1353,6 +1418,7 @@ export default function App() {
                     readyStandingSurface(terrainRead, rocketFlight.dock.exitPosition))
                 }
                 onLaunch={() => sendRocket({ type: "launch" })}
+                onClimb={() => sendRocket({ type: "climb" })}
                 onReturn={() => sendRocket({ type: "return" })}
                 onExit={() => {
                   const position = rocketExit(rocketFlight);
@@ -1497,6 +1563,34 @@ export default function App() {
             ) : null}
             {!boardActive && activities.overlay}
             <FarmVehicleHud controller={farmController} />
+            {airplaneFlight && (
+              <AirplaneControls
+                flight={airplaneFlight}
+                input={airplane.input}
+                height={
+                  airplaneFlight.position.y -
+                  (airTerrain?.surfaceY(airplaneFlight.position.x, airplaneFlight.position.z) ??
+                    airplaneFlight.position.y)
+                }
+                exitReady={planeExitReady}
+                onLand={airplane.requestLanding}
+                onExit={() => {
+                  const parking = airplane.parking();
+                  if (
+                    !parking ||
+                    !terrainRead ||
+                    !readyStandingSurface(terrainRead, parking.exitPosition) ||
+                    airTerrain?.groundAt(parking.position, parking.yaw) !== parking.position.y
+                  )
+                    return false;
+                  dispatch({ type: "parkAirplane", parking });
+                  dispatch({ type: "moveInWorld", position: parking.exitPosition });
+                  airplane.reset();
+                  playEffect("travel");
+                  return true;
+                }}
+              />
+            )}
             {mining.mode === "drill" && (
               <MiningDriveHud
                 mode="drill"
@@ -1576,8 +1670,13 @@ export default function App() {
         data-tool-target-revision={!mining.view?.pending ? (terrain.toolTargetRevision ?? "") : ""}
         hidden={
           terrain.status.ready &&
-          mining.mode === "none" &&
-          (rocketActive || farmOccupied || activities.controlsPaused || roadVehicleOccupied)
+          (mining.mode === "drill" ||
+            (mining.mode === "none" &&
+              (anyFlightActive ||
+                farmOccupied ||
+                activities.controlsPaused ||
+                roadVehicleOccupied ||
+                (!terrain.tool && !mining.notice && !terrain.message))))
         }
       >
         {terrain.status.ready ? (
@@ -1593,8 +1692,8 @@ export default function App() {
           </>
         ) : (
           "Laddar terräng…"
-        )}{" "}
-        · Fynd: {terrain.claims}
+        )}
+        {terrain.tool && mining.mode === "none" ? ` · Fynd: ${terrain.claims}` : ""}
       </p>
       {saveError && <p role="alert">{saveError}</p>}
       {farmStorageError && <p>Traktorn kunde inte sparas.</p>}

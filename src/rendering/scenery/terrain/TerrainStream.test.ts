@@ -35,6 +35,10 @@ describe("terrain stream lifecycle", () => {
       sampleCell(spec, cell) === TerrainMaterial.Air ? TerrainMaterial.Soil : TerrainMaterial.Air;
     const edited = applyTerrainEdits(spec, journal, [{ cell, material: target }]);
     stream.refresh([0, -8, 0], edited.journal, edited.dirtyChunks);
+    // Prior geometry remains resident for the short visual handoff, but it
+    // must not certify current logical terrain until the replacement arrives.
+    expect(stream.status.resident).toBe(3);
+    expect(stream.visualReadyRevisions["0,-1,0"]).toBeUndefined();
     await settle();
     expect(stream.status.resident).toBe(3);
     expect(Object.values(stream.visualReadyRevisions)).toEqual([1, 1, 1]);

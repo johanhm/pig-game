@@ -217,7 +217,7 @@ test("generated V4 countryside displays a bounded moving Nordic wildlife populat
   expect(errors).toEqual([]);
 });
 
-test("actual generated rocket launches, steers and lands at the same dock with unchanged story and vehicle", async ({
+test("actual generated rocket cruises locally, travels in orbit and lands at the same dock with unchanged story and vehicle", async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -256,11 +256,70 @@ test("actual generated rocket launches, steers and lands at the same dock with u
   expect((await position()).y).toBeGreaterThan(dock.position.y + 10);
   const inFlight = await snapshot(page);
   await assertSameCanvas(canvas);
+  const instruments = page.getByLabel("Flygvärden");
   await pressUntil(page, "ArrowRight", () =>
-    expect(page.getByText(/^Riktning: [1-9]/)).toBeVisible(),
+    expect
+      .poll(async () => Number(await instruments.getAttribute("data-flight-turn")))
+      .toBeGreaterThan(0),
   );
-  await pressUntil(page, "ArrowUp", () => expect(page.getByText(/^Höjd: [1-9]/)).toBeVisible());
   await page.screenshot({ path: "test-results/v4-life-rocket.png" });
+  await page.getByRole("button", { name: "Till rymden" }).click();
+  await expect(page.getByRole("heading", { name: "I omloppsbana" })).toBeVisible({
+    timeout: 45_000,
+  });
+  await expect(page.locator("canvas")).toHaveAttribute("data-rocket-orbital-rendered", "true");
+  await assertSameCanvas(canvas);
+  expect((await position()).y - dock.position.y).toBeGreaterThan(100_000);
+  expect(distance(await position(), dock.position)).toBeLessThan(0.5);
+  const orbitAngle = Number(await instruments.getAttribute("data-orbit-angle"));
+  await expect
+    .poll(async () => Number(await instruments.getAttribute("data-orbit-angle")))
+    .not.toEqual(orbitAngle);
+  await pressUntil(page, "ArrowUp", () =>
+    expect
+      .poll(async () => Number(await instruments.getAttribute("data-flight-altitude")))
+      .toBeGreaterThan(150_000),
+  );
+  await page.screenshot({ path: "test-results/v4-life-rocket-orbit.png" });
+  // The actual orbital HUD remains reachable at phone dimensions.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const goHome = page.getByRole("button", { name: "Åk hem" });
+  const higher = page.getByRole("button", { name: "Högre", exact: true });
+  await expect(goHome).toBeVisible();
+  await expect(higher).toBeVisible();
+  const homeBounds = (await goHome.boundingBox())!;
+  const higherBounds = (await higher.boundingBox())!;
+  expect(homeBounds.x + homeBounds.width).toBeLessThan(higherBounds.x);
+  expect(higherBounds.x + higherBounds.width).toBeLessThanOrEqual(390);
+  expect(homeBounds.y + homeBounds.height).toBeLessThanOrEqual(844);
+  const lower = page.getByRole("button", { name: "Lägre", exact: true });
+  const lowerBounds = (await lower.boundingBox())!;
+  const touchPoint = {
+    x: lowerBounds.x + lowerBounds.width / 2,
+    y: lowerBounds.y + lowerBounds.height / 2,
+  };
+  expect(
+    await lower.evaluate(
+      (el, point) => el.contains(document.elementFromPoint(point.x, point.y)),
+      touchPoint,
+    ),
+  ).toBe(true);
+  const beforeTouch = Number(await instruments.getAttribute("data-flight-altitude"));
+  const touchClient = await page.context().newCDPSession(page);
+  try {
+    await touchClient.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [touchPoint],
+    });
+    await expect
+      .poll(async () => Number(await instruments.getAttribute("data-flight-altitude")))
+      .toBeLessThan(beforeTouch - 5000);
+  } finally {
+    await touchClient.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await touchClient.detach();
+  }
+  await page.screenshot({ path: "test-results/v4-life-rocket-orbit-phone.png" });
+  await page.setViewportSize({ width: 1200, height: 900 });
   const stillFlying = await snapshot(page);
   expect(stillFlying.story.worldPosition).toEqual(inFlight.story.worldPosition);
   expect(stillFlying.map).toEqual(inFlight.map);
@@ -268,6 +327,9 @@ test("actual generated rocket launches, steers and lands at the same dock with u
   await expect(page.getByRole("heading", { name: "Tryggt tillbaka" })).toBeVisible({
     timeout: 45_000,
   });
+  await expect(page.locator("canvas")).not.toHaveAttribute("data-rocket-orbital-rendered", "true");
+  await assertSameCanvas(canvas);
+  await expect(page.getByRole("button", { name: "Stig ur" })).toBeEnabled({ timeout: 45_000 });
   await page.getByRole("button", { name: "Stig ur" }).click();
   await expect(page.getByRole("heading", { name: "Redo för flygäventyr!" })).toHaveCount(0);
   await expect(page.getByText(/^Enter\/E: Stig ombord på Stjärnbärsraketen$/i)).toBeVisible();
@@ -651,6 +713,9 @@ test("the indoor family phone opens fictional dialogue, returns to play, and sta
   await expect(page.locator(".world-canvas-shell")).toHaveAttribute("data-farmhouse-ready", "true");
   await expect(button).toHaveCount(0);
   await distantWalkingCheckpoint(page, lounge, bound);
+  const moreActivities = page.getByRole("button", { name: "Fler aktiviteter" });
+  await expect(button).toHaveCount(0);
+  await moreActivities.click();
   await expect(button).toBeVisible();
   const before = await snapshot(page);
   await button.click();
@@ -664,9 +729,11 @@ test("the indoor family phone opens fictional dialogue, returns to play, and sta
   await page.screenshot({ path: "test-results/v4-home-phone-dialog.png" });
   await phone.getByRole("button", { name: "Lägg på" }).click();
   await expect(phone).toHaveCount(0);
-  await expect(button).toBeVisible();
+  await expect(button).toHaveCount(0);
+  await expect(moreActivities).toBeFocused();
   expect((await snapshot(page)).story.detective).toEqual(before.story.detective);
   await distantWalkingCheckpoint(page, kitchen, bound);
+  await moreActivities.click();
   await expect(button).toBeVisible();
   await page.screenshot({ path: "test-results/v4-home-phone-kitchen.png" });
   const after = await snapshot(page);
@@ -1048,6 +1115,7 @@ test("whistle brings parked car and rocket to a safe nearby spot without moving 
   });
   await distantWalkingCheckpoint(page, point, bound);
   const before = await snapshot(page);
+  await page.getByRole("button", { name: "Fler verktyg" }).click();
   await page.getByRole("button", { name: "Vissla på bilen", exact: true }).click();
   await expect(page.getByText(/Bilen har kommit!/)).toBeVisible({ timeout: 45000 });
   const car = await snapshot(page);
@@ -1057,6 +1125,7 @@ test("whistle brings parked car and rocket to a safe nearby spot without moving 
   expect(car.story.worldVehicle!.occupied).toBe(false);
   expect(car.story.worldVehicle!.position).not.toEqual(before.story.worldVehicle!.position);
   await page.screenshot({ path: "test-results/v4-whistle-car.png" });
+  await page.getByRole("button", { name: "Fler verktyg" }).click();
   await page.getByRole("button", { name: "Vissla på raketen", exact: true }).click();
   await expect(page.getByText(/Raketen har landat!/)).toBeVisible({ timeout: 45000 });
   const rocket = await snapshot(page);

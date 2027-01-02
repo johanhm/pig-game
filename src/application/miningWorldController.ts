@@ -31,6 +31,7 @@ import {
   planReplant,
   type BuildAccess,
   type BuildInventory,
+  type BuildMaterial,
   type BuildPreview,
   type BuildProposal,
   type BuildSelection,
@@ -140,6 +141,10 @@ export class MiningWorldController {
   private ledgerProtected: ReadonlySet<string> = new Set();
   private ledgerOccupied: ReadonlySet<string> = new Set();
   private ledgerInventory: BuildInventory | null = null;
+  // Resource identity is tied to the immutable canonical base, not current
+  // excavated material. Retain classifications only for the current committed
+  // ledger; repeated cuts must not resample every historical voxel claim.
+  private claimMaterials = new Map<string, BuildMaterial | null>();
   constructor(
     private readonly session: TerrainWorldSession,
     readonly facility: MiningFacility,
@@ -291,6 +296,9 @@ export class MiningWorldController {
         }
       }
     }
+    const nextMaterials = new Map<string, BuildMaterial | null>();
+    for (const id of claims) nextMaterials.set(id, this.classifyBuildClaim(id));
+    this.claimMaterials = nextMaterials;
     const inventory = getBuildInventory(
       { header, objects, resourceClaims: claims },
       {
@@ -303,7 +311,9 @@ export class MiningWorldController {
     this.ledgerInventory = inventory;
     return inventory;
   }
-  private classifyBuildClaim(id: string) {
+  private classifyBuildClaim(id: string): BuildMaterial | null {
+    const cached = this.claimMaterials.get(id);
+    if (cached !== undefined) return cached;
     const material = this.session.authority.classifyClaim(id);
     return material === "wood" || material === "stone" ? material : null;
   }

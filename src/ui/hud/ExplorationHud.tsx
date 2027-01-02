@@ -1,5 +1,5 @@
 import { ToolHotbar } from "../modes";
-import { useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { PlayerCharacter } from "../../domain/model";
 import { GameButton, GameIcon, GamePanel, type GameIconName } from "../art";
 import { CharacterArt } from "../GameArt";
@@ -10,6 +10,101 @@ export interface HudAction {
   readonly active?: boolean;
   readonly disabled?: boolean;
   readonly keyHint?: string;
+}
+/** Only actions needed during movement remain at the player's fingertips. Other
+ * contextual activities share a single disclosure, without changing their intents. */
+function ExtraHudActions({
+  actions,
+  onNotebook,
+}: {
+  actions: readonly HudAction[];
+  onNotebook?: () => void;
+}) {
+  const quick = actions.filter(
+    (action) => action.icon === "touch.jump" || action.icon === "inventory.pouch",
+  );
+  const secondary = actions.filter((action) => !quick.includes(action));
+  return (
+    <div className="pig-hud-bottom-right" role="group" aria-label="Snabbval">
+      {onNotebook && (
+        <GameButton
+          icon="detective.notebook"
+          variant="icon"
+          aria-label="Anteckningsbok"
+          title="Anteckningsbok"
+          onClick={onNotebook}
+        />
+      )}
+      {quick.map((action) => (
+        <GameButton
+          key={action.label}
+          icon={action.icon}
+          variant="icon"
+          aria-label={action.label}
+          title={action.label}
+          disabled={action.disabled}
+          onClick={action.onAction}
+        />
+      ))}
+      {secondary.length > 0 && <MoreHudActions actions={secondary} />}
+    </div>
+  );
+}
+
+function MoreHudActions({ actions }: { actions: readonly HudAction[] }) {
+  const [expanded, setExpanded] = useState(false);
+  const id = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const disclosure = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!expanded) return;
+    function closeOutside(event: PointerEvent) {
+      if (event.target instanceof Node && !disclosure.current?.contains(event.target))
+        setExpanded(false);
+    }
+    window.addEventListener("pointerdown", closeOutside);
+    return () => window.removeEventListener("pointerdown", closeOutside);
+  }, [expanded]);
+  return (
+    <div
+      ref={disclosure}
+      className="pig-hud-more"
+      onBlur={(event) => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget))
+          setExpanded(false);
+      }}
+    >
+      <GameButton
+        ref={trigger}
+        variant="icon"
+        aria-label="Fler aktiviteter"
+        title="Fler aktiviteter"
+        aria-expanded={expanded}
+        aria-controls={expanded ? id : undefined}
+        onClick={() => setExpanded(!expanded)}
+      >
+        Mer
+      </GameButton>
+      {expanded && (
+        <GamePanel motif="pig" className="pig-hud-more-panel" id={id}>
+          {actions.map((action) => (
+            <GameButton
+              key={action.label}
+              icon={action.icon}
+              disabled={action.disabled}
+              onClick={() => {
+                trigger.current?.focus();
+                setExpanded(false);
+                action.onAction();
+              }}
+            >
+              {action.label}
+            </GameButton>
+          ))}
+        </GamePanel>
+      )}
+    </div>
+  );
 }
 export function ExplorationHud({
   character,
@@ -55,8 +150,8 @@ export function ExplorationHud({
             <CharacterArt character={character} />
           </div>
           <div>
-            <strong>{character.name}</strong>
-            <span>{location}</span>
+            <strong title={character.name}>{character.name}</strong>
+            <span title={location}>{location}</span>
           </div>
         </GamePanel>
         {showObjective && (
@@ -72,11 +167,19 @@ export function ExplorationHud({
             <strong>{objective}</strong>
           </button>
         )}
+      </div>
+      <div className="pig-hud-top-right">
         {onToggleCamera && (
           <GameButton
             type="button"
-            className="pig-button pig-camera-toggle"
+            variant="icon"
+            className="pig-camera-toggle"
             aria-label={
+              cameraPerspective === "first"
+                ? "Byt till tredjepersonsvy"
+                : "Byt till förstapersonsvy"
+            }
+            title={
               cameraPerspective === "first"
                 ? "Byt till tredjepersonsvy"
                 : "Byt till förstapersonsvy"
@@ -84,14 +187,16 @@ export function ExplorationHud({
             aria-pressed={cameraPerspective === "first"}
             onClick={onToggleCamera}
           >
-            {cameraPerspective === "first" ? "1:a person" : "3:e person"}
+            {cameraPerspective === "first" ? "1:a" : "3:e"}
           </GameButton>
         )}
-      </div>
-      <div className="pig-hud-top-right">
-        <GameButton icon="menu.pause" type="button" className="pig-button" onClick={onPause}>
-          Paus
-        </GameButton>
+        <GameButton
+          icon="menu.pause"
+          variant="icon"
+          aria-label="Paus"
+          title="Paus"
+          onClick={onPause}
+        />
       </div>
       {context && (
         <div className="pig-context">
@@ -118,7 +223,7 @@ export function ExplorationHud({
         </div>
       )}
       <div className="pig-hud-right-column">
-        {onTouchInteract && (
+        {onTouchInteract && !context && (
           <div className="pig-touch-actions">
             <GameButton
               aria-label="Interagera"
@@ -129,30 +234,7 @@ export function ExplorationHud({
           </div>
         )}
         {(onNotebook || extraActions.length > 0) && (
-          <div className="pig-hud-bottom-right">
-            {onNotebook && (
-              <GameButton
-                icon="detective.notebook"
-                type="button"
-                className="pig-button"
-                onClick={onNotebook}
-              >
-                Anteckningsbok
-              </GameButton>
-            )}
-            {extraActions.map((a) => (
-              <GameButton
-                icon={a.icon}
-                key={a.label}
-                type="button"
-                className="pig-button"
-                disabled={a.disabled}
-                onClick={a.onAction}
-              >
-                {a.label}
-              </GameButton>
-            ))}
-          </div>
+          <ExtraHudActions actions={extraActions} onNotebook={onNotebook} />
         )}
       </div>
       {help && <div className="pig-hud-help">{help}</div>}

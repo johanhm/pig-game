@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { GameButton, GameIcon, GamePanel, type GameIconName } from "../art";
 import "./modeHud.css";
 export interface ToolHudAction {
@@ -11,7 +11,7 @@ export interface ToolHudAction {
 }
 /** The App supplies supported tools and current selection. No speculative tools,
  * or second selection state. Hotkeys call the same supplied action as clicks.
- * Narrow view uses a bounded disclosure of the remaining real actions, not a horizontally scrolling page. */
+ * All viewports use a bounded disclosure for less frequently used real actions, not a horizontally scrolling page. */
 export function ToolHotbar({
   tools,
   className,
@@ -23,6 +23,17 @@ export function ToolHotbar({
 }) {
   const [expanded, setExpanded] = useState(false);
   const id = useId();
+  const more = useRef<HTMLButtonElement>(null);
+  const disclosure = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!expanded) return;
+    function closeOutside(event: PointerEvent) {
+      if (event.target instanceof Node && !disclosure.current?.contains(event.target))
+        setExpanded(false);
+    }
+    window.addEventListener("pointerdown", closeOutside);
+    return () => window.removeEventListener("pointerdown", closeOutside);
+  }, [expanded]);
   useEffect(() => {
     if (!keyboardEnabled) return;
     function handleKey(event: KeyboardEvent) {
@@ -52,46 +63,59 @@ export function ToolHotbar({
   if (!tools.length) return null;
   const hasNumbered = tools.some((tool) => !!tool.keyHint);
   const compact = new Set(
-    tools.flatMap((tool, index) => ((hasNumbered ? tool.keyHint : index < 3) ? [index] : [])),
+    tools.flatMap((tool, index) =>
+      (hasNumbered ? !!tool.keyHint || tool.icon === "tool.magnifier" : index < 3) ? [index] : [],
+    ),
   );
   const remaining = tools.length > compact.size;
   return (
     <div
+      ref={disclosure}
       className={["mode-tool-hotbar", className].filter(Boolean).join(" ")}
       role="group"
       aria-label="Verktyg"
+      onBlur={(event) => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget))
+          setExpanded(false);
+      }}
     >
       <div className="game-toolbelt">
-        {tools.map((tool, index) => (
-          <GameButton
-            key={tool.label}
-            icon={tool.icon}
-            active={tool.active}
-            disabled={tool.disabled}
-            className={`game-tool-slot${compact.has(index) ? " game-tool-slot--compact" : ""}`}
-            aria-label={tool.label}
-            title={tool.keyHint ? `${tool.keyHint} · ${tool.label}` : tool.label}
-            aria-keyshortcuts={tool.keyHint}
-            onClick={() => {
-              tool.onAction();
-              setExpanded(false);
-            }}
-          >
-            {tool.keyHint ? <span className="game-tool-slot__key">{tool.keyHint}</span> : null}
-            <span className="game-tool-slot__label">{tool.label}</span>
-          </GameButton>
-        ))}
+        {tools.map(
+          (tool, index) =>
+            compact.has(index) && (
+              <GameButton
+                key={tool.label}
+                icon={tool.icon}
+                active={tool.active}
+                disabled={tool.disabled}
+                className="game-tool-slot game-tool-slot--compact"
+                aria-label={tool.label}
+                title={tool.keyHint ? `${tool.keyHint} · ${tool.label}` : tool.label}
+                aria-keyshortcuts={tool.keyHint}
+                onClick={() => {
+                  tool.onAction();
+                  setExpanded(false);
+                }}
+              >
+                {tool.keyHint ? <span className="game-tool-slot__key">{tool.keyHint}</span> : null}
+                <span className="game-tool-slot__label">{tool.label}</span>
+              </GameButton>
+            ),
+        )}
         {remaining ? (
           <GameButton
+            ref={more}
             variant="icon"
             className="game-tool-more"
             aria-label="Fler verktyg"
             active={tools.some((tool, index) => !compact.has(index) && !!tool.active)}
-            icon="inventory.pouch"
+            title="Fler verktyg"
             aria-expanded={expanded}
-            aria-controls={id}
+            aria-controls={expanded ? id : undefined}
             onClick={() => setExpanded(!expanded)}
-          />
+          >
+            Mer
+          </GameButton>
         ) : null}
       </div>
       {expanded && remaining ? (
@@ -104,6 +128,7 @@ export function ToolHotbar({
                 active={tool.active}
                 disabled={tool.disabled}
                 onClick={() => {
+                  more.current?.focus();
                   tool.onAction();
                   setExpanded(false);
                 }}

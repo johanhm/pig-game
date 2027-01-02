@@ -17,7 +17,11 @@ function ToolbarProbe({ keyboardEnabled = true }: { keyboardEnabled?: boolean })
     active: selected === String(i + 1),
     onAction: () => select(String(i + 1)),
   }));
-  tools.push({ label: "Vissla på bilen", onAction: () => select("car") });
+  tools.push({
+    label: "Vissla på bilen",
+    active: selected === "car",
+    onAction: () => select("car"),
+  });
   return (
     <>
       <input aria-label="Namn" />
@@ -39,8 +43,15 @@ describe("Numbered tool belt", () => {
     }
     fireEvent.click(screen.getByRole("button", { name: "Spade" }));
     expect(screen.getByRole("button", { name: "Spade" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Vissla på bilen" })).toBeVisible();
-    expect(group.querySelector(".game-tool-more")).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: "Vissla på bilen" })).toBeNull();
+    const more = screen.getByRole("button", { name: "Fler verktyg" });
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(more);
+    expect(more).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Vissla på bilen" }));
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    expect(more).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("button", { name: "Vissla på bilen" })).toBeNull();
   });
   it("does not capture text fields, modal-disabled keys, repeats, modifiers or disabled tools", () => {
     const { rerender } = render(<ToolbarProbe />);

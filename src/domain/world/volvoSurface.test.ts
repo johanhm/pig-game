@@ -83,3 +83,55 @@ it("blocks taller truck under low cabin clearance while allowing the original ca
   expect(solveVolvoGround(read, initial, 8)).not.toBeNull();
   expect(solveVolvoGround(read, initial, 8, [], undefined, 2.85)).toBeNull();
 });
+
+describe("off-road grade and railway embankment support", () => {
+  it("drives in both directions across a ridge with successive one-voxel grades", () => {
+    // The full chassis straddles both step edges at once: the old one-metre
+    // overall height range rejected this even though each rise was driveable.
+    const road = ground(
+      (_x, z) => 8 + Math.max(0, 3 - Math.ceil(Math.max(0, Math.abs(z) - 2) / 2)),
+    );
+    const pose = { position: { x: 0.5, y: 8, z: -11.5 }, yaw: 0, pitch: 0, roll: 0 };
+    let current = solveVolvoGround(road, pose, pose.position.y)!;
+    expect(current).not.toBeNull();
+    let highest = current.position.y;
+    for (let z = -11.25; z <= 11.5; z += 0.25) {
+      const next = sweepVolvoGround(road, current, {
+        position: { x: 0.5, y: current.position.y, z },
+        yaw: 0,
+      });
+      expect(next, `forward sweep at z=${z}`).not.toBeNull();
+      expect(Math.abs(next!.position.y - current.position.y)).toBeLessThanOrEqual(1.1);
+      current = next!;
+      highest = Math.max(highest, current.position.y);
+    }
+    expect(highest).toBeGreaterThan(10);
+    expect(current.position.y).toBe(8);
+    for (let z = 11.25; z >= -11.5; z -= 0.25) {
+      const next = sweepVolvoGround(road, current, {
+        position: { x: 0.5, y: current.position.y, z },
+        yaw: 0,
+      });
+      expect(next, `reverse sweep at z=${z}`).not.toBeNull();
+      current = next!;
+    }
+    expect(current.position.y).toBe(8);
+  });
+  it("does not drive up a two-metre discontinuity or across a narrow excavated void", () => {
+    for (const read of [
+      ground((_x, z) => (z >= 0 ? 10 : 8)),
+      ground((_x, z) => (z === 0 ? 6 : 8)),
+    ]) {
+      const start = { position: { x: 0.5, y: 8, z: -3 }, yaw: 0, pitch: 0, roll: 0 };
+      expect(solveVolvoGround(read, start, 8)).not.toBeNull();
+      expect(
+        sweepVolvoGround(read, start, { position: { x: 0.5, y: 8, z: 0 }, yaw: 0 }),
+      ).toBeNull();
+    }
+  });
+  it("does not mistake an overhead slab for support when the car has no clearance beneath it", () => {
+    const ceiling: TerrainReader = (cell) =>
+      cell[1] >= 9 && cell[1] <= 10 ? TerrainMaterial.Stone : ground(() => 8)(cell);
+    expect(solveVolvoGround(ceiling, initial, 8)).toBeNull();
+  });
+});

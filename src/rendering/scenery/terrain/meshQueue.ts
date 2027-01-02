@@ -15,6 +15,7 @@ export interface AsyncMeshWorker<Job extends KeyedRevision, Result> {
 export class MeshQueue<Job extends KeyedRevision, Result> {
   private readonly pending = new Map<string, MeshTicket<Job>>();
   private readonly wanted = new Map<string, MeshTicket<Job>>();
+  private readonly urgent = new Set<string>();
   private readonly busy = new Set<AsyncMeshWorker<Job, Result>>();
   private sequence = 0;
   private closed = false;
@@ -36,12 +37,14 @@ export class MeshQueue<Job extends KeyedRevision, Result> {
       throw new Error("Invalid terrain queue capacity");
   }
   /** False means caller must defer/retry; no implicit unbounded backlog. */
-  request(job: Job): boolean {
+  request(job: Job, urgent = false): boolean {
     if (this.closed || !Number.isSafeInteger(job.revision) || job.revision < 0) return false;
     const previous = this.wanted.get(job.key);
     if (previous && previous.job.revision > job.revision) return false;
-    if (previous && previous.job.revision === job.revision && previous.job.detail === job.detail)
+    if (previous && previous.job.revision === job.revision && previous.job.detail === job.detail) {
+      if (urgent && this.pending.has(job.key)) this.urgent.add(job.key);
       return true;
+    }
     if (!previous && this.wanted.size >= this.maxTracked) return false;
     if (
       !this.pending.has(job.key) &&
@@ -56,6 +59,7 @@ export class MeshQueue<Job extends KeyedRevision, Result> {
     const ticket = { token: ++this.sequence, job };
     this.wanted.set(job.key, ticket);
     this.pending.set(job.key, ticket);
+    if (urgent) this.urgent.add(job.key);
     this.pump();
     return true;
   }
@@ -63,6 +67,7 @@ export class MeshQueue<Job extends KeyedRevision, Result> {
   release(key: string): void {
     this.wanted.delete(key);
     this.pending.delete(key);
+    this.urgent.delete(key);
   }
   private current(ticket: MeshTicket<Job>): boolean {
     return !this.closed && this.wanted.get(ticket.job.key)?.token === ticket.token;
@@ -71,9 +76,15 @@ export class MeshQueue<Job extends KeyedRevision, Result> {
     if (this.closed) return;
     for (const worker of this.workers) {
       if (this.busy.has(worker)) continue;
-      const ticket = this.pending.values().next().value;
+      // Committed edits block drive/hand-tool readiness. Finish their exact
+      // replacement meshes ahead of queued background exploration, without
+      // increasing the backlog or cancelling a running worker.
+      const preferred = this.urgent.values().next().value;
+      const ticket =
+        preferred === undefined ? this.pending.values().next().value : this.pending.get(preferred);
       if (!ticket) break;
       this.pending.delete(ticket.job.key);
+      this.urgent.delete(ticket.job.key);
       this.busy.add(worker);
       void this.execute(worker, ticket);
     }
@@ -103,6 +114,7 @@ export class MeshQueue<Job extends KeyedRevision, Result> {
     this.closed = true;
     this.pending.clear();
     this.wanted.clear();
+    this.urgent.clear();
     this.workers.forEach((worker) => worker.dispose());
   }
 }

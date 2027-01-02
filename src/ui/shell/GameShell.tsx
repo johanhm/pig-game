@@ -215,7 +215,11 @@ export function GameShell({
             />
           )}
           {(!available || fullscreenError) && (
-            <span className="pig-fullscreen-fallback" role="status">
+            <span
+              className="pig-fullscreen-fallback"
+              data-fullscreen-error={fullscreenError}
+              role="status"
+            >
               {fullscreenError
                 ? "Helskärm inte tillgänglig. Hela webbläsarvyn används."
                 : "Webbläsarvy"}

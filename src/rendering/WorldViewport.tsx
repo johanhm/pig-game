@@ -1,4 +1,6 @@
 import { FallbackWorldActivities } from "./runtime/FallbackWorldActivities";
+import { rocketAtmosphereOpacity, rocketUsesOrbitalView } from "../domain/rocket/flight";
+import { RocketFlightScene, RocketOrbitalClock } from "./runtime/RocketFlightView";
 import type { WorldViewportProps } from "./shared/viewportTypes";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { parseOverlayDebugParams } from "./overlayDebug";
@@ -51,7 +53,7 @@ export function WorldViewport(props: WorldViewportProps) {
     return (
       <div className="rocket-experience" role="region" aria-label="Stjärnbärsraketen">
         <div className="rocket-fallback" aria-label="Textläge för rymdflygning">
-          🚀 <div>{props.rocketFlight.phase === "orbit" ? "🌍" : "☁️"}</div>
+          🚀 <div>{rocketUsesOrbitalView(props.rocketFlight) ? "🌍" : "☁️"}</div>
         </div>
         {props.rocketHud}
       </div>
@@ -116,20 +118,44 @@ export function WorldViewport(props: WorldViewportProps) {
         gl={{ antialias: true, alpha: false, powerPreference: "high-performance" }}
         camera={{ position: [0, 9, 9], fov: 44, near: 0.1, far: props.terrain ? 240 : 180 }}
       >
-        <SceneRenderer
-          key={props.scene.sceneId}
-          {...props}
-          onAnimalPopulation={(count, walking) =>
-            setPopulation((previous) =>
-              previous.count === count && previous.walking === walking
-                ? previous
-                : { count, walking },
-            )
-          }
-          overlayDebugConfig={overlayDebugConfig}
-          atmosphereClock={atmosphereClock}
-        />
+        {props.rocketFlight && rocketUsesOrbitalView(props.rocketFlight) ? (
+          <>
+            <RocketOrbitalClock
+              clock={atmosphereClock}
+              paused={!!props.atmospherePaused}
+              onSeasonChange={props.onSeasonChange}
+              onDayPhaseChange={props.onDayPhaseChange}
+              onGameDayChange={props.onGameDayChange}
+              onClockCheckpoint={props.onClockCheckpoint}
+            />
+            <RocketFlightScene
+              flight={props.rocketFlight}
+              cameraPerspective={props.cameraPerspective}
+            />
+          </>
+        ) : (
+          <SceneRenderer
+            key={props.scene.sceneId}
+            {...props}
+            onAnimalPopulation={(count, walking) =>
+              setPopulation((previous) =>
+                previous.count === count && previous.walking === walking
+                  ? previous
+                  : { count, walking },
+              )
+            }
+            overlayDebugConfig={overlayDebugConfig}
+            atmosphereClock={atmosphereClock}
+          />
+        )}
       </Canvas>
+      {props.rocketFlight ? (
+        <div
+          className="rocket-atmosphere-transition"
+          aria-hidden="true"
+          style={{ opacity: rocketAtmosphereOpacity(props.rocketFlight) }}
+        />
+      ) : null}
       {props.rocketFlight ? (
         <div
           className="rocket-world-overlay"

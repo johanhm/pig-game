@@ -245,18 +245,23 @@ export function VehicleModeHud({
           </>
         )}
         {onHorn ? (
-          <GameButton icon="vehicle.horn" onClick={onHorn}>
-            Tuta
-          </GameButton>
+          <GameButton
+            icon="vehicle.horn"
+            variant="icon"
+            aria-label="Tuta"
+            title="Tuta"
+            onClick={onHorn}
+          />
         ) : null}
         <GameButton
           icon="hud.context.exit"
+          aria-label={`Hoppa ur ${label}`}
           onClick={() => {
             releaseAll();
             onExit();
           }}
         >
-          Hoppa ur {label}
+          Kliv ur
         </GameButton>
       </div>
     </section>

@@ -77,13 +77,19 @@ export class ChunkMeshStore {
     }
     this.resident.delete(key);
   }
-  visualSamples(focus: Position, radius: number): readonly TerrainVisualSample[] {
-    return [...this.resident.values()].flatMap(({ samples }) =>
-      samples.filter(
-        ({ position }) =>
-          Math.hypot(position[0] - focus[0], position[1] - focus[1], position[2] - focus[2]) <=
-          radius,
-      ),
+  visualSamples(
+    focus: Position,
+    radius: number,
+    excluded?: ReadonlySet<string>,
+  ): readonly TerrainVisualSample[] {
+    return [...this.resident].flatMap(([key, { samples }]) =>
+      excluded?.has(key)
+        ? []
+        : samples.filter(
+            ({ position }) =>
+              Math.hypot(position[0] - focus[0], position[1] - focus[1], position[2] - focus[2]) <=
+              radius,
+          ),
     );
   }
   get readyKeys(): readonly string[] {

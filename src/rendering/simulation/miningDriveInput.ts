@@ -11,7 +11,9 @@ export function miningDriveInput(
     Math.hypot(heading[0], heading[2]) > 0.01 ? Math.atan2(heading[0], heading[2]) : lastPlanarYaw;
   const forward = Number(keys.up) - Number(keys.down);
   const turn = Number(keys.left) - Number(keys.right);
-  const yaw = planarYaw + turn * 0.2;
+  // Reverse turns the chassis in the opposite direction, just like the Volvo.
+  // Retain a slow pivot when stopped so the mole can line up in a tight tunnel.
+  const yaw = planarYaw + turn * 0.2 * (forward < 0 ? -1 : 1);
   return {
     planarYaw,
     input: {

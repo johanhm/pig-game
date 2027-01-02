@@ -28,9 +28,13 @@ export function ConversationPreview({
         <GameIcon name="detective.subtitle" size={19} /> <strong>{line.speaker}</strong> ·{" "}
         {line.text}
       </p>
-      <GameButton icon="detective.transcript" onClick={onOpen} aria-label="Öppna hela samtalet">
-        Samtal
-      </GameButton>
+      <GameButton
+        icon="detective.transcript"
+        variant="icon"
+        onClick={onOpen}
+        aria-label="Öppna hela samtalet"
+        title="Öppna hela samtalet"
+      />
     </aside>
   );
 }

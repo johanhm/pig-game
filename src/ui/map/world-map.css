@@ -9,7 +9,7 @@
   position: absolute;
   left: 50%;
   top: max(9px, env(safe-area-inset-top));
-  width: clamp(180px, 26vw, 320px);
+  width: clamp(160px, 20vw, 240px);
   transform: translateX(-50%);
   background: transparent;
   border: 0;
@@ -41,7 +41,7 @@
   position: absolute;
   right: max(10px, env(safe-area-inset-right));
   top: calc(max(10px, env(safe-area-inset-top)) + 53px);
-  width: clamp(100px, 13vw, 160px);
+  width: clamp(78px, 9vw, 108px);
   aspect-ratio: 1;
   background: none;
   border: none;
@@ -354,12 +354,12 @@
 }
 @media (max-width: 700px) {
   .pig-compass {
-    top: calc(max(7px, env(safe-area-inset-top)) + 43px);
-    width: clamp(128px, 38vw, 180px);
+    top: calc(max(7px, env(safe-area-inset-top)) + 108px);
+    width: clamp(112px, 34vw, 152px);
   }
   .pig-minimap {
     top: calc(max(8px, env(safe-area-inset-top)) + 58px);
-    width: clamp(86px, 22vw, 110px);
+    width: clamp(64px, 18vw, 80px);
     right: max(6px, env(safe-area-inset-right));
   }
   .pig-map-layout {
@@ -383,13 +383,9 @@
   }
 }
 @media (max-width: 700px) and (orientation: portrait) {
-  /* The first row is the portrait and system controls, the second is the
-     objective. Keeping the compass beneath them prevents obscured location text. */
-  .pig-compass {
-    top: calc(max(12px, env(safe-area-inset-top, 0px)) + 148px);
-  }
+  /* A single-line objective leaves room for the compass beneath the top row. */
   .pig-shell[data-large-text="true"] .pig-compass {
-    top: calc(max(12px, env(safe-area-inset-top, 0px)) + 178px);
+    top: calc(max(12px, env(safe-area-inset-top, 0px)) + 122px);
   }
   .pig-shell:has(.pig-objective--expanded) .pig-compass {
     visibility: hidden;
@@ -398,10 +394,10 @@
 @media (orientation: landscape) and (max-height: 500px) {
   .pig-compass {
     top: max(5px, env(safe-area-inset-top));
-    width: 180px;
+    width: 160px;
   }
   .pig-minimap {
-    width: 86px;
+    width: 68px;
     top: calc(max(5px, env(safe-area-inset-top)) + 48px);
   }
   .pig-map-layout {

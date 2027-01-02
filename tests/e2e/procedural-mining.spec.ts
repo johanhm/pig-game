@@ -119,6 +119,16 @@ test("real seeded App drill travels and excavates canonical stone, scanner, reca
   } finally {
     await page.keyboard.up("w");
   }
+  // Real controls must reverse, not orbit or delete terrain while driving.
+  const forwardDistance = await distanceFromDock();
+  const uncut = await nativeWorld(page);
+  await page.keyboard.down("s");
+  try {
+    await expect.poll(distanceFromDock, { timeout: 40_000 }).toBeLessThan(forwardDistance - 0.5);
+  } finally {
+    await page.keyboard.up("s");
+  }
+  expect(await nativeWorld(page)).toEqual(uncut);
   // The actual authored dock has a higher unprotected voxel step 2 m away.
   // Mine forward until the whole rotating hull clears the protected pad.
   // For seed 12345 the downward sweep still intersects protected grade cells
@@ -282,6 +292,7 @@ test("real generated tree harvest, replant, once-only wood claim, build and refu
   const claimId = `tree.${tree.id}`;
   await approach(page, feet);
   await page.screenshot({ path: testInfo.outputPath("tree-before.png") });
+  await btn(page, "Fler verktyg").click();
   await btn(page, "Samla trä").click();
   await expect
     .poll(
@@ -311,6 +322,7 @@ test("real generated tree harvest, replant, once-only wood claim, build and refu
   expect(replanted.claims).toEqual(removed.claims);
   await btn(page, "Lägg undan verktyget").click();
   await page.screenshot({ path: testInfo.outputPath("tree-replanted.png") });
+  await btn(page, "Fler verktyg").click();
   await btn(page, "Samla trä").click();
   await expect
     .poll(

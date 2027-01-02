@@ -435,6 +435,24 @@ it("turns stationary, defers vertical angle until throttle and resets controls o
   expect(h.result.current.dig).toBe(false);
 });
 
+it("resumes a waiting held drive on fresh readiness without a second full frame interval", async () => {
+  const f = await setup();
+  const h = renderHook(() => useMiningWorld(f.options));
+  const send = async (readyRevisions: Readonly<Record<string, number>>, dt = 0.1) =>
+    act(async () =>
+      h.result.current.port?.onFrame({ dt, feet: standoff, readyRevisions, input: drive }),
+    );
+  await send(f.ready());
+  act(() => h.result.current.board());
+  const before = h.result.current.view?.drill.position;
+  await send({});
+  expect(h.result.current.view?.status).toBe("waiting-chunks");
+  expect(h.result.current.view?.drill.position).toEqual(before);
+  await send(f.ready(), 0.001);
+  expect(h.result.current.view?.status).toBe("moved");
+  expect(h.result.current.view?.drill.position).not.toEqual(before);
+});
+
 it("never advertises a hand-tool target from an older committed terrain revision", async () => {
   const f = await setup();
   const h = renderHook(() => useGameTerrain(f.options.runtime, () => undefined));

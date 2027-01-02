@@ -521,32 +521,29 @@
 .detective-conversation-preview {
   position: absolute;
   left: 50%;
-  bottom: calc(var(--safe-bottom, 12px) + 115px);
+  bottom: calc(var(--safe-bottom, 12px) + 78px);
   transform: translateX(-50%);
-  width: min(580px, calc(100% - 24px));
+  width: min(420px, calc(100% - 24px));
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   pointer-events: none;
 }
-/* The raised interaction/Q row must remain fully visible and hittable when
-   the last clue is still shown. The passive preview belongs above that row. */
 .pig-shell:has(.pig-context) .detective-conversation-preview {
-  bottom: calc(var(--safe-bottom, 12px) + 220px);
+  bottom: calc(var(--safe-bottom, 12px) + 145px);
 }
 .detective-conversation-preview p {
   margin: 0;
   flex: 1;
   min-width: 0;
-  padding: 10px 12px;
+  padding: 6px 8px;
   background: #fff8e8;
   color: #2d2924;
   border: 1px solid #ba9a67;
   border-radius: 9px;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
   overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .detective-conversation-preview button {
   pointer-events: auto;
@@ -586,12 +583,7 @@
     width: 18px;
     height: 18px;
   }
-  .detective-conversation-preview {
-    bottom: calc(var(--safe-bottom, 12px) + 165px);
-  }
-  .detective-conversation-preview p {
-    -webkit-line-clamp: 2;
-  }
+
   .detective-conversation-preview button {
     min-width: 44px;
   }
@@ -602,7 +594,7 @@
      both, below the location, compass, minimap and world-status row. */
   .detective-conversation-preview,
   .pig-shell:has(.pig-context) .detective-conversation-preview {
-    top: calc(var(--safe-top, 12px) + 215px);
+    top: calc(var(--safe-top, 12px) + 170px);
     bottom: auto;
   }
   /* The full transcript remains one touch away. A single line avoids
@@ -615,7 +607,7 @@
 }
 @media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
   .pig-shell:has(.pig-context) .detective-conversation-preview {
-    bottom: calc(var(--safe-bottom, 12px) + 190px);
+    bottom: calc(var(--safe-bottom, 12px) + 136px);
     width: min(460px, calc(100% - 24px));
   }
   .detective-conversation-preview p {

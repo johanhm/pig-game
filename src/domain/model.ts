@@ -42,6 +42,7 @@ export type WorldInteractionType =
   | "hideout"
   | "vehicle"
   | "rocket"
+  | "airplane"
   | "travel"
   | "teaser"
   | "finishToilet";
@@ -369,6 +370,11 @@ export interface RocketParking {
   readonly exitPosition: Vector3Like;
   readonly yaw: number;
 }
+export interface AirplaneParking {
+  readonly position: Vector3Like;
+  readonly exitPosition: Vector3Like;
+  readonly yaw: number;
+}
 export type RoadFleetId = "ow-volvo" | "ow-volvo-amazon" | "ow-cadillac-eldorado" | "ow-scania-v8";
 export interface WorldVehiclePose {
   vehicleId?: RoadFleetId;
@@ -385,6 +391,7 @@ export interface SaveData {
   worldVehicle?: WorldVehiclePose | null;
   worldVehicles?: Partial<Record<RoadFleetId, WorldVehiclePose>>;
   worldRocket?: RocketParking;
+  worldAirplane?: AirplaneParking;
   detective?: DetectiveProgress;
   pendingStoryStageId?: DetectiveStageId | null;
   selectedCharacterId: PlayerCharacterId | null;
@@ -417,6 +424,7 @@ export interface GameState {
   worldVehicle: WorldVehiclePose | null;
   worldVehicles?: Partial<Record<RoadFleetId, WorldVehiclePose>>;
   worldRocket?: RocketParking;
+  worldAirplane?: AirplaneParking;
   detective: DetectiveProgress;
   deductionIssues: readonly DeductionIssue[];
   pendingStoryStageId: DetectiveStageId | null;
@@ -459,6 +467,7 @@ export type GameAction =
   | { type: "dismissStoryReveal" }
   | { type: "moveInWorld"; position: Vector3Like; vehicle?: WorldVehiclePose }
   | { type: "parkRocket"; parking: RocketParking }
+  | { type: "parkAirplane"; parking: AirplaneParking }
   | {
       type: "showSystemDialogue";
       sceneId: SceneId;

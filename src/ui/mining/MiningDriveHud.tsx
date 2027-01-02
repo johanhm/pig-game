@@ -135,9 +135,7 @@ export function MiningDriveHud({
             {selected.label}
           </span>
         </div>
-        <small>
-          Håll framåt för att köra och borra. Sväng på stället. WASD / pilar · B: borr av/på
-        </small>
+        <small>WASD / pilar: kör · B: borr · 1 / 2 / 3: riktning</small>
         {notice && (
           <small className="mining-drive-notice" role="status">
             {notice}

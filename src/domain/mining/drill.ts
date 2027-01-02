@@ -19,6 +19,7 @@ import {
   drillHalfHeight,
   drillSweptCells,
   settleDrillOnGround,
+  stepDrillOverBump,
 } from "./drillHull";
 import { protectedCell, removeCells } from "./resources";
 import type {
@@ -288,6 +289,24 @@ export function stepDrill(
       world,
       input.throttle === 0 ? "parked" : "moved",
     );
+  // Ordinary driving is not mining: climb a one-voxel step using proven
+  // swept clearance. Vertical aim or active excavation retains the original
+  // explicit cut-before-motion behavior and protected-cell checks.
+  if (
+    !input.dig &&
+    input.throttle !== 0 &&
+    Math.abs(state.heading[1]) < 0.01 &&
+    Math.abs(direction[1]) < 0.01
+  ) {
+    const climb = stepDrillOverBump(read, state.position, position, state.heading, direction);
+    if (climb.status === "moved")
+      return result(
+        { ...state, heading: direction, position: climb.position, mode: "driving", fallTicks: 0 },
+        world,
+        "moved",
+      );
+    if (climb.status === "waiting-chunks") return result(state, world, "waiting-chunks");
+  }
   if (
     !input.dig ||
     input.throttle <= 0 ||

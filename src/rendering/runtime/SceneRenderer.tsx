@@ -1,3 +1,5 @@
+import { airplaneId, airplaneFootprint } from "../../domain/airplane/flight";
+import { AirplaneActor, GrassAirstrip } from "../actors/airplane/AirplaneActor";
 import {
   whistleSites,
   whistleCarRoute,
@@ -162,6 +164,7 @@ export function SceneRenderer({
   tryStartNearestActivity,
   farmVehicle,
   rocketFlight,
+  airplaneFlight,
   onParkRocket,
   onAnimalPopulation,
   onAnimalCall,
@@ -282,6 +285,7 @@ export function SceneRenderer({
     [scene.navigationNodes],
   );
   const vehicleActors = useMemo(() => scene.vehicleActors ?? [], [scene.vehicleActors]);
+  const airplaneOccupied = !!airplaneFlight;
   const terrainObstacles = useMemo(() => {
     const catalog = new Map(assets.map((a) => [a.assetId, a]));
     const props = worldView.placements.flatMap((p) => {
@@ -305,9 +309,27 @@ export function SceneRenderer({
     return [
       ...props,
       ...trees,
+      ...(worldView.airplane && !airplaneOccupied
+        ? [
+            {
+              bounds: airplaneFootprint(
+                worldView.airplane.parking.position,
+                worldView.airplane.parking.yaw,
+              ),
+              groundY: worldView.airplane.parking.position.y,
+            },
+          ]
+        : []),
       ...(farmhouse ? [{ bounds: farmhouse.bounds, groundY: farmhouse.origin.y }] : []),
     ];
-  }, [assets, worldView.placements, worldView.plannedTerrain?.trees, farmhouse]);
+  }, [
+    assets,
+    worldView.placements,
+    worldView.plannedTerrain?.trees,
+    worldView.airplane,
+    airplaneOccupied,
+    farmhouse,
+  ]);
   function vehicleGroundPose(vehicle: VehicleActorState): VolvoGroundPose {
     return {
       position: toVectorLike(vehicle.position),
@@ -394,7 +416,8 @@ export function SceneRenderer({
       miningKeyboard.current.clear();
     }
   }, [miningPort?.mode, miningInputPaused]);
-  const rocketOccupied = !!rocketFlight;
+  const flightPosition = rocketFlight?.position ?? airplaneFlight?.position;
+  const flightOccupied = !!flightPosition;
   const whistleRun = useRef<
     | null
     | {
@@ -409,9 +432,9 @@ export function SceneRenderer({
   >(null);
   const rocketMotion = useRef<Vector3Like | null>(null);
   const [rocketCalling, setRocketCalling] = useState(false);
-  const previousRocketOccupied = useRef(rocketOccupied);
+  const previousFlightOccupied = useRef(flightOccupied);
   useLayoutEffect(() => {
-    if (previousRocketOccupied.current !== rocketOccupied) {
+    if (previousFlightOccupied.current !== flightOccupied) {
       // A ground command must never reappear after the flight input lease.
       terrainGroundTarget.current = null;
       movementTargetRef.current = null;
@@ -425,7 +448,7 @@ export function SceneRenderer({
       jumpVelocityRef.current = 0;
       setIsKeyboardMoving(false);
     }
-    if (previousRocketOccupied.current && !rocketOccupied) {
+    if (previousFlightOccupied.current && !flightOccupied) {
       currentPositionRef.current.copy(vec3(playerPosition));
       terrainAvatar.current = createTerrainAvatar([
         playerPosition.x,
@@ -437,8 +460,8 @@ export function SceneRenderer({
       movementTargetRef.current = null;
       pendingInteractionRef.current = null;
     }
-    previousRocketOccupied.current = rocketOccupied;
-  }, [rocketOccupied, playerPosition]);
+    previousFlightOccupied.current = flightOccupied;
+  }, [flightOccupied, playerPosition]);
   const previousFarmOccupied = useRef(farmOccupied);
   useLayoutEffect(() => {
     if (previousFarmOccupied.current !== farmOccupied) {
@@ -645,7 +668,7 @@ export function SceneRenderer({
       // App and the R3F canvas commit independently. When flight releases its
       // live input lease, the canvas may still hold the old occupied pose;
       // never let that stale frame persist the boarding position on exit.
-      rocketOccupied ||
+      flightOccupied ||
       farmOccupied ||
       !!farmVehicle?.readSession().occupied ||
       (isWorldControlsPaused?.() ?? controlsPaused)
@@ -670,7 +693,7 @@ export function SceneRenderer({
       !terrainAvatar.current.grounded ||
       worldControlsPaused() ||
       activeVehicleIdRef.current ||
-      rocketFlight
+      flightOccupied
     )
       return;
     const player = toVectorLike(currentPositionRef.current);
@@ -997,7 +1020,7 @@ export function SceneRenderer({
       activeVehicleIdRef.current ||
       farmOccupied ||
       miningOccupied ||
-      rocketFlight ||
+      flightOccupied ||
       terrain?.tool ||
       worldControlsPaused() ||
       !terrainAvatar.current.grounded
@@ -1704,14 +1727,14 @@ export function SceneRenderer({
       const feet: CoordinateTuple = [p.x, p.y, p.z];
       if (clock.elapsedTime - terrainLastTick.current >= 0.1) {
         terrainLastTick.current = clock.elapsedTime;
-        const flightGround = rocketFlight
+        const flightGround = flightPosition
           ? ([
-              rocketFlight.position.x,
+              flightPosition.x,
               terrain.authority.surfaceHeight(
-                Math.floor(rocketFlight.position.x),
-                Math.floor(rocketFlight.position.z),
+                Math.floor(flightPosition.x),
+                Math.floor(flightPosition.z),
               ),
-              rocketFlight.position.z,
+              flightPosition.z,
             ] as const)
           : null;
         const focus = flightGround ?? miningPort?.focusOverride ?? feet;
@@ -1790,6 +1813,17 @@ export function SceneRenderer({
             3.8,
             "vehicle",
           );
+        if (worldView.airplane && (!airplaneFlight || airplaneFlight.phase === "taxi")) {
+          const p = airplaneFlight?.position ?? worldView.airplane.parking.position;
+          const yaw = airplaneFlight?.yaw ?? worldView.airplane.parking.yaw;
+          const b = airplaneFootprint(p, yaw);
+          volumes.push({
+            entityId: airplaneId,
+            kind: "vehicle",
+            min: [b.minX, p.y, b.minZ],
+            max: [b.maxX, p.y + 1.8, b.maxZ],
+          });
+        }
         if (farmVehicle) {
           const farm = farmVehicle.readSession();
           for (const [id, pose, kind] of [
@@ -1889,13 +1923,15 @@ export function SceneRenderer({
           terrainInitialReady.current = true;
         terrain.onReady(
           terrainInitialReady.current &&
-            (miningOccupied && miningPort
-              ? typeof terrainController.read(
-                  miningPort.drill.position.map(Math.floor) as [number, number, number],
-                ) === "number"
-              : occupiedVehicle
-                ? vehicleSupported
-                : stand !== "unready"),
+            (airplaneFlight
+              ? terrainController.status.drawable > 0
+              : miningOccupied && miningPort
+                ? typeof terrainController.read(
+                    miningPort.drill.position.map(Math.floor) as [number, number, number],
+                  ) === "number"
+                : occupiedVehicle
+                  ? vehicleSupported
+                  : stand !== "unready"),
           terrain.subset?.journal.revision ?? -1,
           terrainController.status.drawable,
         );
@@ -2337,7 +2373,7 @@ export function SceneRenderer({
     if (
       terrain &&
       terrainController &&
-      !rocketFlight &&
+      !flightOccupied &&
       onAcceptedMapPose &&
       clock.elapsedTime - lastMapPoseAt.current >= 0.3
     ) {
@@ -2523,7 +2559,7 @@ export function SceneRenderer({
     );
     const firstPersonWalking =
       cameraPerspective === "first" &&
-      !rocketFlight &&
+      !flightOccupied &&
       !activeVehicleIdRef.current &&
       !farmOccupied &&
       !miningOccupied &&
@@ -2534,7 +2570,7 @@ export function SceneRenderer({
       scene.kind !== "reveal";
     playerGroupRef.current.visible =
       !firstPersonWalking &&
-      !rocketFlight &&
+      !flightOccupied &&
       !activeVehicleIdRef.current &&
       !farmOccupied &&
       !miningOccupied &&
@@ -2625,7 +2661,7 @@ export function SceneRenderer({
     let cameraTerrainOccluded = false;
     const firstPersonRide =
       cameraPerspective === "first" &&
-      (activeVehicleState || farmOccupied || drillCameraTarget || rocketFlight);
+      (activeVehicleState || farmOccupied || drillCameraTarget || flightOccupied);
     if (firstPersonWalking || firstPersonRide) {
       // The first-person camera is at eye level (or just above the bonnet for
       // solid, low-poly vehicle bodies). The player model never blocks it.
@@ -2645,6 +2681,13 @@ export function SceneRenderer({
         anchorPosition = rocketFlight.position;
         eye = applyYawToOffset({ x: 0, y: 4.8, z: 2.2 }, rocketFlight.orbitAngle);
         forward = applyYawToOffset({ x: 0, y: -0.12, z: 1 }, rocketFlight.orbitAngle);
+      } else if (airplaneFlight) {
+        anchorPosition = airplaneFlight.position;
+        eye = applyYawToOffset({ x: 0, y: 1.85, z: 0.65 }, airplaneFlight.yaw);
+        forward = applyYawToOffset(
+          { x: 0, y: Math.sin(airplaneFlight.pitch), z: 1 },
+          airplaneFlight.yaw,
+        );
       } else if (activeVehicleState) {
         const config = activeVehicleIdRef.current
           ? (vehicleById.get(activeVehicleIdRef.current) ?? trafficVehicleRef.current)
@@ -2684,6 +2727,43 @@ export function SceneRenderer({
       );
       cameraFollowAnchor.current = anchor;
       camera.lookAt(target.clone().add(new THREE.Vector3(0, -5, 0)));
+    } else if (airplaneFlight) {
+      if (canvas.dataset.cameraPerspective !== "third") canvas.dataset.cameraPerspective = "third";
+      const target = vec3(airplaneFlight.position);
+      const anchor = { mode: "airplane", position: toVectorLike(target) };
+      const offset = applyYawToOffset({ x: 0, y: 5.2, z: -10.5 }, airplaneFlight.yaw);
+      const wantedCamera = followCameraPosition(
+        camera.position,
+        cameraFollowAnchor.current,
+        anchor,
+        offset,
+        0.2,
+        delta,
+      );
+      // Preserve the published smooth camera and terrain boom sweep. Keep
+      // low takeoff/taxi/landing framing above the known base surface even
+      // during stream latency; nearby ready terrain also constrains the boom.
+      const surfaceY = terrain?.authority.surfaceHeight(
+        Math.floor(wantedCamera.x),
+        Math.floor(wantedCamera.z),
+      );
+      const surfaceCamera =
+        surfaceY !== undefined &&
+        airplaneFlight.phase !== "airborne" &&
+        wantedCamera.y < surfaceY + 1
+          ? { ...wantedCamera, y: surfaceY + 1 }
+          : wantedCamera;
+      const nearTerrain =
+        airplaneFlight.phase !== "airborne" ||
+        (surfaceY !== undefined && surfaceCamera.y - surfaceY <= CHUNK_SIZE);
+      const safeCamera =
+        nearTerrain && terrainController
+          ? constrainTerrainCamera(terrainController.read, airplaneFlight.position, surfaceCamera)
+          : surfaceCamera;
+      cameraTerrainOccluded = safeCamera !== wantedCamera;
+      camera.position.copy(safeCamera);
+      cameraFollowAnchor.current = anchor;
+      camera.lookAt(target.clone().add(new THREE.Vector3(0, 1.3, 0)));
     } else if (scene.kind !== "reveal") {
       if (canvas.dataset.cameraPerspective !== "third") canvas.dataset.cameraPerspective = "third";
       const anchor = {
@@ -2857,7 +2937,7 @@ export function SceneRenderer({
           onGameDayChange={onGameDayChange}
           onClockCheckpoint={onClockCheckpoint}
           onTerrainSeason={(season) => terrainController?.setSeasonVisual(season)}
-          getFocus={() => rocketFlight?.position ?? toVectorLike(currentPositionRef.current)}
+          getFocus={() => flightPosition ?? toVectorLike(currentPositionRef.current)}
         />
       ) : (
         <>
@@ -2924,9 +3004,7 @@ export function SceneRenderer({
         discoveredInteractableIds={discoveredInteractableIds}
         magnifierEnabled={magnifierEnabled}
         focusPosition={
-          rocketFlight?.position ??
-          scene.cutscene?.focusEnd ??
-          toVectorLike(currentPositionRef.current)
+          flightPosition ?? scene.cutscene?.focusEnd ?? toVectorLike(currentPositionRef.current)
         }
         focusedInteractableId={focusedInteractableId}
         nearbyInteractableId={nearbyInteractableId}
@@ -2943,14 +3021,14 @@ export function SceneRenderer({
           house={farmhouse}
           coverage={terrainController?.visualCoverage}
           clock={atmosphereClock}
-          getFocus={() => rocketFlight?.position ?? toVectorLike(currentPositionRef.current)}
+          getFocus={() => flightPosition ?? toVectorLike(currentPositionRef.current)}
         />
       )}
       {worldView.plannedTerrain?.scenicRailway && (
         <ScenicSteamRailway
           railway={worldView.plannedTerrain.scenicRailway}
-          getFocus={() => rocketFlight?.position ?? toVectorLike(currentPositionRef.current)}
-          paused={() => controlsPaused || !!isWorldControlsPaused?.() || !!rocketFlight}
+          getFocus={() => flightPosition ?? toVectorLike(currentPositionRef.current)}
+          paused={() => controlsPaused || !!isWorldControlsPaused?.() || flightOccupied}
           coverage={terrainController?.visualCoverage}
           editedColumns={terrain?.editedColumns}
           editedColumnsComplete={terrain?.editedColumnsComplete}
@@ -2960,8 +3038,8 @@ export function SceneRenderer({
       {worldView.plannedTerrain && (
         <RoadTraffic
           view={worldView}
-          getFocus={() => rocketFlight?.position ?? toVectorLike(currentPositionRef.current)}
-          paused={() => controlsPaused || !!isWorldControlsPaused?.() || !!rocketFlight}
+          getFocus={() => flightPosition ?? toVectorLike(currentPositionRef.current)}
+          paused={() => controlsPaused || !!isWorldControlsPaused?.() || flightOccupied}
           onPassBy={onTrafficPassBy}
           read={terrainController?.read}
           coverage={terrainController?.visualCoverage}
@@ -2971,7 +3049,7 @@ export function SceneRenderer({
             !activeVehicleIdRef.current &&
             !farmOccupied &&
             !miningOccupied &&
-            !rocketFlight &&
+            !flightOccupied &&
             !activityRuntime?.activeId
           }
           onCandidate={updateTrafficCandidate}
@@ -2991,7 +3069,11 @@ export function SceneRenderer({
           position={rocketFlight.position}
           yaw={rocketFlight.orbitAngle}
           onInteract={() => undefined}
-          airborne={rocketFlight.phase === "orbit" || rocketFlight.phase === "return"}
+          airborne={
+            rocketFlight.phase === "cruise" ||
+            rocketFlight.phase === "orbit" ||
+            rocketFlight.phase === "return"
+          }
         />
       ) : worldView.rocketDock ? (
         <DockedRocket
@@ -3008,6 +3090,34 @@ export function SceneRenderer({
           }}
         />
       ) : null}
+      {worldView.airplane && (
+        <>
+          {terrainController?.visualCoverage.supports([
+            worldView.airplane.strip.position.x,
+            worldView.airplane.strip.position.y,
+            worldView.airplane.strip.position.z,
+          ]) && <GrassAirstrip strip={worldView.airplane.strip} />}
+          {(airplaneFlight ||
+            terrainController?.visualCoverage.supports([
+              worldView.airplane.parking.position.x,
+              worldView.airplane.parking.position.y,
+              worldView.airplane.parking.position.z,
+            ])) && (
+            <AirplaneActor
+              parking={worldView.airplane.parking}
+              flight={airplaneFlight ?? undefined}
+              onInteract={() => {
+                if (!flightOccupied) {
+                  const item = scene.interactables.find(
+                    (i) => i.id === worldView.airplane?.interactionId,
+                  );
+                  if (item) queueMovement(item.navigationNodeId, item);
+                }
+              }}
+            />
+          )}
+        </>
+      )}
       {activityRuntime ? (
         <WorldActivities
           orchardAppleRemoved={orchardAppleRemoved}
@@ -3047,7 +3157,7 @@ export function SceneRenderer({
       (scene.kind === "farm" || scene.kind === "overworld") &&
       !activeVehicleId &&
       !farmOccupied &&
-      !rocketFlight &&
+      !flightOccupied &&
       !miningOccupied &&
       !activityRuntime?.activeId ? (
         <PetCompanionActor
@@ -3116,15 +3226,15 @@ export function SceneRenderer({
         <WorldAnimals
           plan={animalPlan}
           getFocus={() =>
-            rocketFlight
+            flightOccupied
               ? {
-                  x: rocketFlight.position.x,
+                  x: flightPosition.x,
                   y:
                     terrain?.authority.surfaceHeight(
-                      Math.floor(rocketFlight.position.x),
-                      Math.floor(rocketFlight.position.z),
-                    ) ?? rocketFlight.position.y,
-                  z: rocketFlight.position.z,
+                      Math.floor(flightPosition.x),
+                      Math.floor(flightPosition.z),
+                    ) ?? flightPosition.y,
+                  z: flightPosition.z,
                 }
               : miningPort?.focusOverride
                 ? {

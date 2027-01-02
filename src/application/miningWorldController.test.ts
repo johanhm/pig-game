@@ -246,6 +246,30 @@ it("reuses generated chunks across repeated driving ticks, invalidates on journa
   }
 });
 
+it("keeps distant exclusion identity stable across repeated edits in the same column", async () => {
+  const f = fixture();
+  await f.load();
+  const a = lane.handTarget;
+  const b = [a[0], a[1], a[2] + (a[2] % 16 === 15 || a[2] % 16 === -1 ? -1 : 1)] as const;
+  const dig = (cell: typeof a | typeof b) =>
+    f.session.dig([cell[0] + 0.5, cell[1] + 1.5, cell[2] + 0.5], cell, "shovel", f.ready());
+  expect((await dig(a)).status).toBe("removed");
+  const columns = f.session.view.editedColumns;
+  expect(columns.size).toBe(1);
+  expect(f.controller.view.inventory).not.toBeNull();
+  expect((await dig(b)).status).toBe("removed");
+  expect(f.session.view.header.terrainRevision).toBe(2);
+  expect(f.session.view.editedColumns).toBe(columns);
+  expect(f.session.view.resourceClaims).toHaveLength(2);
+  const classify = vi.spyOn(bound.authority, "classifyClaim");
+  try {
+    expect(f.controller.view.inventory).not.toBeNull();
+    expect(classify.mock.calls.map(([id]) => id)).toEqual([bound.authority.claimId(b)]);
+  } finally {
+    classify.mockRestore();
+  }
+});
+
 it("preserves drill identity for an accepted supported idle tick", async () => {
   const f = fixture();
   await f.load();

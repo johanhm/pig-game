@@ -98,3 +98,34 @@ export function settleDrillOnGround(
   }
   return offset(position, [0, -1, 0], lo);
 }
+
+/** Crawl over an ordinary voxel step like a ground vehicle. Check each local
+ * vertical and horizontal sweep independently; only accept a supported pose,
+ * never an airborne shortcut, a building collider, or unknown terrain. */
+export function stepDrillOverBump(
+  read: (cell: CellCoord) => VoxelRead,
+  from: MiningPosition,
+  to: MiningPosition,
+  heading: MiningPosition,
+  direction: MiningPosition,
+): { status: "moved"; position: MiningPosition } | { status: "blocked" | "waiting-chunks" } {
+  let raised = from;
+  for (let height = MOVEMENT_STEP; height <= 1; height += MOVEMENT_STEP) {
+    const next = offset(from, [0, 1, 0], height);
+    if (!validPosition(next)) break;
+    const lift = checkOccupancy(read, drillSweptCells(raised, next, heading));
+    if (lift.unready) return { status: "waiting-chunks" };
+    if (lift.outside || lift.solids.length) break;
+    raised = next;
+    const target = offset(to, [0, 1, 0], height);
+    if (!validPosition(target)) break;
+    const across = checkOccupancy(read, drillSweptCells(raised, target, heading, direction));
+    if (across.unready) return { status: "waiting-chunks" };
+    if (across.outside) break;
+    if (across.solids.length) continue;
+    const support = drillGroundStatus(read, target, direction);
+    if (support === "unready") return { status: "waiting-chunks" };
+    if (support === "supported") return { status: "moved", position: target };
+  }
+  return { status: "blocked" };
+}

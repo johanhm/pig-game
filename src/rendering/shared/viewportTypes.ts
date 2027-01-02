@@ -1,3 +1,4 @@
+import type { AirplaneFlight } from "../../domain/airplane/flight";
 import type { WhistleTarget } from "../../domain/world/whistle";
 import type { RocketParking } from "../../domain/model";
 import type { PetCompanion } from "../../domain/petCompanion";
@@ -85,6 +86,7 @@ export interface WorldViewportProps {
     "focusPosition" | "interaction" | "onInteractableClick" | "onLocalPose"
   >;
   rocketFlight?: RocketFlight | null;
+  airplaneFlight?: AirplaneFlight | null;
   onParkRocket?: (parking: RocketParking) => void;
   rocketHud?: ReactNode;
   onTrafficPassBy?: () => void;

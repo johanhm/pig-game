@@ -701,8 +701,12 @@ test("resident Jennie starts at Äppelgläntan and opens an actual local househo
   expect(
     distance(initial.story.worldPosition!, resolvePlannedInitialPose(bound.plan!).position),
   ).toBeLessThan(0.2);
+  const moreActivities = page.getByRole("button", { name: "Fler aktiviteter" });
+  await expect(page.getByRole("button", { name: "Gårdsdagbok" })).toHaveCount(0);
+  await moreActivities.click();
   await expect(page.getByRole("button", { name: "Gårdsdagbok" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Sidouppdrag" })).toBeVisible();
+  await moreActivities.click();
   const house = materializePlannedFacilities(bound.plan!).activities.targets.find(
     (t) => t.id === "squeaky-drawer",
   )!;

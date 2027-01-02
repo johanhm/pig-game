@@ -92,6 +92,28 @@ describe("pinned composed graded terrain", () => {
     ).toThrow();
   });
 
+  it("retains immutable canonical base buffers through generation, mutation, and readback", () => {
+    const filled = plan.gradeColumns.find((c) => c.targetY > c.naturalY)!;
+    const cell: CellCoord = [filled.x, filled.targetY - 1, filled.z];
+    const { chunk, index } = splitCell(cell);
+    const first = base.generateBase(chunk);
+    const pristine = first.slice();
+    expect(first[index]).toBe(TerrainMaterial.Grass);
+    first.fill(TerrainMaterial.Air);
+    expect(base.sampleBase(cell)).toBe(TerrainMaterial.Grass);
+    const second = base.generateBase(chunk);
+    expect(second).toEqual(pristine);
+    expect(second).not.toBe(first);
+    const journal = {
+      revision: 1,
+      chunks: { [chunkKey(chunk)]: { revision: 1, cells: { [index]: TerrainMaterial.Air } } },
+    };
+    expect(codec.validateJournal(base.identity, journal)).toBe(true);
+    expect(base.sample(cell, journal)).toBe(TerrainMaterial.Air);
+    expect(base.generateBase(chunk)).toEqual(pristine);
+    expect(base.sampleBase(cell)).toBe(TerrainMaterial.Grass);
+  });
+
   it("reports road and quest obstruction in actual composed terrain without changing semantic sites", () => {
     const edge = plan.roads.edges.find(
       (e) => e.kind === "approach" && e.id === "approach.solglantan",

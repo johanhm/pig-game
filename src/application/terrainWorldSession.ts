@@ -109,12 +109,20 @@ export class TerrainWorldSession {
   }
   private setEditedChunks(keys: readonly string[]) {
     this.editedChunkKeys = new Set(keys);
-    this.editedColumns = new Set(
+    const columns = new Set(
       keys.flatMap((key) => {
         const coord = parseChunkKey(key);
         return coord ? [`${coord[0]},${coord[2]}`] : [];
       }),
     );
+    // Repeated excavation in an already-edited column does not change the
+    // distant terrain exclusion mask. Preserve its identity so the renderer
+    // needn't recompute the full distant mesh coverage on every voxel cut.
+    if (
+      columns.size !== this.editedColumns.size ||
+      [...columns].some((id) => !this.editedColumns.has(id))
+    )
+      this.editedColumns = columns;
     this.editIndexComplete = true;
   }
   private sameHeader(header: Header): boolean {

@@ -250,6 +250,12 @@ export function createSiteTerrainBase(
     if (y >= grade.naturalY && y < grade.targetY - 1) return TerrainMaterial.Soil;
     return undefined;
   }
+  // The composed base is immutable for this pinned world identity. A bounded
+  // pristine material cache amortizes overlapping mesh halos, collision and
+  // journal validation. Keep scalar sampling independent of chunk generation
+  // so canonical material parity remains directly testable. Never expose arrays.
+  const pristine = new Map<string, Uint8Array>();
+  const baseCacheCapacity = 160;
   function sampleBase(cell: CellCoord): TerrainMaterial {
     if (!isCellCoord(cell)) throw new RangeError("Cell outside planned terrain lattice");
     const [x, y, z] = cell;
@@ -259,7 +265,7 @@ export function createSiteTerrainBase(
   }
   /** Raw base computed once in its optimized chunk generator; grade lookup once
    * per XZ column, with the exact same override used by scalar sampling. */
-  function generateBase(coord: ChunkCoord): Uint8Array {
+  function uncachedBase(coord: ChunkCoord): Uint8Array {
     const materials = generateRawBase(plan.spec, coord);
     const [ox, oy, oz] = chunkOrigin(coord);
     if (oy + CHUNK_SIZE - 1 < minGradeY || oy > maxGradeY) return materials;
@@ -273,6 +279,16 @@ export function createSiteTerrainBase(
         }
       }
     return materials;
+  }
+  function generateBase(coord: ChunkCoord): Uint8Array {
+    const key = chunkKey(coord);
+    const previous = pristine.get(key);
+    const materials = previous ?? uncachedBase(coord);
+    if (previous) pristine.delete(key);
+    pristine.set(key, materials);
+    if (pristine.size > baseCacheCapacity) pristine.delete(pristine.keys().next().value!);
+    // generateChunkForBase applies sparse deltas to its own buffer.
+    return materials.slice();
   }
   function sample(cell: CellCoord, journal?: TerrainJournal): TerrainMaterial {
     const { chunk, index } = splitCell(cell);

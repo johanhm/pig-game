@@ -23,9 +23,16 @@ it("offers safe playable text fallback, keyboard steering and exact return", () 
   fireEvent.keyDown(window, { key: "ArrowRight" });
   act(() => vi.advanceTimersByTime(500));
   fireEvent.keyUp(window, { key: "ArrowRight" });
-  expect(screen.getByText(/^Riktning: [1-9]/)).toBeVisible();
+  expect(
+    Number(screen.getByLabelText("Flygvärden").getAttribute("data-flight-turn")),
+  ).toBeGreaterThan(0);
+  fireEvent.click(screen.getByRole("button", { name: "Till rymden" }));
+  act(() => vi.advanceTimersByTime(8300));
+  expect(screen.getByRole("heading", { name: "I omloppsbana" })).toBeVisible();
+  expect(screen.getByText("Höjd: 120 km")).toBeVisible();
+  expect(screen.getByLabelText("Flygvärden")).toHaveAttribute("data-flight-phase", "orbit");
   fireEvent.click(screen.getByRole("button", { name: "Åk hem" }));
-  act(() => vi.advanceTimersByTime(4300));
+  act(() => vi.advanceTimersByTime(12300));
   expect(screen.getByRole("heading", { name: "Tryggt tillbaka" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Stig ur" }));
   expect(exit).toHaveBeenCalledOnce();

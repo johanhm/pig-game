@@ -101,6 +101,34 @@ describe("bounded terrain worker queue", () => {
     expect(accepted).toEqual(["y", "x"]);
     q.dispose();
   });
+  it("serves dirty committed remesh before background jobs without exceeding the queue", async () => {
+    const a = new FakeWorker(),
+      accepted: string[] = [];
+    const q = new MeshQueue(
+      [a],
+      (t) => accepted.push(t.job.key),
+      () => {},
+      3,
+      4,
+    );
+    q.request(job("active"));
+    q.request(job("far-1"));
+    q.request(job("far-2"));
+    expect(q.request(job("edit", 1), true)).toBe(true);
+    expect(q.status).toEqual({ pending: 3, inFlight: 1, tracked: 4 });
+    expect(q.request(job("overflow"), true)).toBe(false);
+    a.resolve("active");
+    await tick();
+    expect(a.jobs.map((t) => t.job.key)).toEqual(["active", "edit"]);
+    a.resolve("edit");
+    await tick();
+    a.resolve("far-1");
+    await tick();
+    a.resolve("far-2");
+    await tick();
+    expect(accepted).toEqual(["active", "edit", "far-1", "far-2"]);
+    q.dispose();
+  });
   it("does not reuse same revision with changed detail", async () => {
     const a = new FakeWorker(),
       accepted: string[] = [];

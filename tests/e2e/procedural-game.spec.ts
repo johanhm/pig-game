@@ -105,6 +105,7 @@ test("actual fresh seeded mountain game boots, walks and reloads one exact nativ
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await newGame(page, 12345, true);
+  await expect(page.locator(".terrain-tool-hud")).toBeHidden();
   const initial = await snapshot(page);
   expect(initial.status).toBe("ready");
   expect(initial.link.identity.generatorVersion).toBe(4);
@@ -274,6 +275,8 @@ test("real game shovel edits the actual native world once and retains the exact 
   await expect(hacka).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("2");
   await expect(spade).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".terrain-tool-hud")).toBeVisible();
+  await expect(page.locator(".terrain-tool-hud")).toContainText("Fynd: 0");
   await expect(page.getByRole("button", { name: "Gräv", exact: true })).toBeEnabled({
     timeout: 60000,
   });
@@ -373,23 +376,37 @@ test.describe("real mobile", () => {
     expect(geometry.scroll).toBeLessThanOrEqual(geometry.innerH + 1);
     await expectHudDisjoint(page, ".pig-location", ".pig-compass");
     await expectHudDisjoint(page, ".pig-objective", ".pig-compass");
-    await expectHudDisjoint(page, ".pig-touch-actions", ".pig-hud-bottom-right");
+    await expectHudDisjoint(page, ".pig-location", ".pig-hud-top-right");
+    await expectHudDisjoint(page, ".pig-context, .pig-touch-actions", ".pig-hud-bottom-right");
     await expectHudDisjoint(page, ".pig-touch-pad", ".pig-hud-bottom-right");
     await expectHudDisjoint(page, ".pig-hotbar", ".pig-hud-bottom-right");
-    await expectHudTargets(page, ".pig-touch-actions button, .pig-hud-bottom-right button");
-    // All dynamic farm actions must remain individually usable, including on
-    // narrower phones. No fixed-size stack may cover the interaction button.
-    await expect(
-      page.locator(".pig-hud-bottom-right").getByRole("button", { name: "Gårdsdagbok" }),
-    ).toBeVisible();
+    await expectHudTargets(
+      page,
+      ".pig-context button, .pig-touch-actions button, .pig-hud-bottom-right button",
+    );
+    // Secondary farm actions no longer occupy the viewport until requested.
+    // The disclosure remains a real, individually hittable native target.
+    const moreActions = page.getByRole("button", { name: "Fler aktiviteter" });
+    await expect(page.getByRole("button", { name: "Gårdsdagbok" })).toHaveCount(0);
+    await expect(moreActions).toHaveAttribute("aria-expanded", "false");
+    await page.screenshot({ path: "test-results/v4-streamlined-hud-mobile.png" });
+    await moreActions.tap();
+    await expect(page.getByRole("button", { name: "Gårdsdagbok" })).toBeVisible();
+    await expectHudTargets(page, ".pig-hud-more-panel button");
+    await page.screenshot({ path: "test-results/v4-streamlined-more-mobile.png" });
+    await moreActions.tap();
     await page.setViewportSize({ width: 320, height: 720 });
-    await expectHudDisjoint(page, ".pig-touch-actions", ".pig-hud-bottom-right");
+    await expectHudDisjoint(page, ".pig-context, .pig-touch-actions", ".pig-hud-bottom-right");
     await expectHudDisjoint(page, ".pig-touch-pad", ".pig-hud-bottom-right");
     await expectHudDisjoint(page, ".pig-hotbar", ".pig-hud-bottom-right");
-    await expectHudTargets(page, ".pig-touch-actions button, .pig-hud-bottom-right button");
+    await expectHudTargets(
+      page,
+      ".pig-context button, .pig-touch-actions button, .pig-hud-bottom-right button",
+    );
     await expectHudTargets(page, ".pig-hotbar .game-tool-slot--compact");
-    const compactTools = page.locator(".pig-hotbar .game-tool-slot--compact");
+    const compactTools = page.locator(".pig-hotbar .game-tool-slot--compact[aria-keyshortcuts]");
     await expect(compactTools).toHaveCount(4);
+    await expect(page.getByRole("button", { name: "Vissla på bilen", exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "Fler verktyg", exact: true }).tap();
     await expect(page.getByRole("button", { name: "Vissla på bilen", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Fler verktyg", exact: true }).tap();
@@ -403,6 +420,15 @@ test.describe("real mobile", () => {
       "aria-pressed",
       "true",
     );
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expectHudDisjoint(page, ".pig-location", ".pig-compass");
+    await expectHudDisjoint(page, ".pig-hotbar", ".pig-touch-pad");
+    await expectHudDisjoint(page, ".pig-hotbar", ".pig-hud-bottom-right");
+    await expectHudTargets(
+      page,
+      ".pig-camera-toggle, .pig-hud-bottom-right button, .pig-hotbar button",
+    );
+    await page.screenshot({ path: "test-results/v4-streamlined-hud-landscape.png" });
     await page.setViewportSize({ width: 390, height: 844 });
     const original = await page.locator("canvas").evaluate((el) => {
       el.dataset.testIdentity = "original";

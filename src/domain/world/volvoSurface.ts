@@ -8,8 +8,14 @@ import { avatarStandStatus } from "./terrainCollision";
 export const VOLVO_HALF_WIDTH = 1.6,
   VOLVO_HALF_LENGTH = 2.75,
   VOLVO_CLEARANCE_HEIGHT = 1.9;
-const WHEEL_BASE = 3.34,
-  WHEEL_TRACK = 2.36;
+// Arcade off-road grades are stepped voxels, not a physical suspension rig.
+// A full-size chassis may straddle several adjacent one-metre rises, but
+// never a single two-metre cliff, unsupported gap, or excessively tilted plane.
+const VEHICLE_SURFACE_RANGE = 3,
+  MAX_SURFACE_SPREAD = 3,
+  MAX_GRADE = 0.8,
+  MAX_SIDE_GRADE = 0.64,
+  MAX_PLANE_RELIEF = 1.8;
 export interface VolvoGroundPose {
   readonly position: Vector3Like;
   readonly yaw: number;
@@ -40,6 +46,109 @@ function surface(read: TerrainReader, x: number, z: number, referenceY: number):
   }
   return null;
 }
+/** Find the attached ground surface from the current vertical neighborhood.
+ * Do not select the top of a ceiling simply because it is inside a taller
+ * search window: start at the expected height and follow the current air/solid
+ * column to its adjacent surface. Unknown cells always stop the search. */
+function vehicleSurface(read: TerrainReader, x: number, z: number, referenceY: number) {
+  const lower = Math.ceil(referenceY - VEHICLE_SURFACE_RANGE),
+    upper = Math.floor(referenceY + VEHICLE_SURFACE_RANGE);
+  const sample = (atY: number) => {
+    const cell: CellCoord = [x, atY, z];
+    return isCellCoord(cell) ? read(cell) : "outside";
+  };
+  let y = Math.floor(referenceY);
+  let material = sample(y);
+  if (typeof material !== "number") return null;
+  if (material === TerrainMaterial.Air) {
+    while (y >= lower) {
+      material = sample(y - 1);
+      if (typeof material !== "number") return null;
+      if (material !== TerrainMaterial.Air) return sample(y + 1) === TerrainMaterial.Air ? y : null;
+      y--;
+    }
+  } else {
+    while (++y <= upper) {
+      material = sample(y);
+      if (typeof material !== "number") return null;
+      if (material === TerrainMaterial.Air) return sample(y + 1) === TerrainMaterial.Air ? y : null;
+    }
+  }
+  return null;
+}
+interface GroundPoint {
+  readonly x: number;
+  readonly z: number;
+  readonly y: number;
+  readonly cellX: number;
+  readonly cellZ: number;
+}
+
+/** A bounded suspension plane over every actual supported footprint column.
+ * This distinguishes ordinary consecutive steps from the old max-minus-min
+ * cliff rule, which refused even two individually traversable stairs. */
+function fitVehicleSupport(points: readonly GroundPoint[]) {
+  let sx = 0,
+    sz = 0,
+    sy = 0,
+    low = Infinity,
+    high = -Infinity;
+  for (const p of points) {
+    sx += p.x;
+    sz += p.z;
+    sy += p.y;
+    low = Math.min(low, p.y);
+    high = Math.max(high, p.y);
+  }
+  if (high - low > MAX_SURFACE_SPREAD) return null;
+  if (high - low > 1) {
+    const heights = new Map(points.map((p) => [`${p.cellX},${p.cellZ}`, p.y]));
+    for (const p of points) {
+      const nextX = heights.get(`${p.cellX + 1},${p.cellZ}`),
+        nextZ = heights.get(`${p.cellX},${p.cellZ + 1}`);
+      if (
+        (nextX !== undefined && Math.abs(nextX - p.y) > 1) ||
+        (nextZ !== undefined && Math.abs(nextZ - p.y) > 1)
+      )
+        return null;
+    }
+  }
+  const mx = sx / points.length,
+    mz = sz / points.length,
+    my = sy / points.length;
+  let xx = 0,
+    zz = 0,
+    xz = 0,
+    xy = 0,
+    zy = 0;
+  for (const p of points) {
+    const x = p.x - mx,
+      z = p.z - mz,
+      y = p.y - my;
+    xx += x * x;
+    zz += z * z;
+    xz += x * z;
+    xy += x * y;
+    zy += z * y;
+  }
+  const determinant = xx * zz - xz * xz;
+  if (determinant < 1e-8) return null;
+  const gx = (xy * zz - zy * xz) / determinant,
+    gz = (zy * xx - xy * xz) / determinant;
+  if (Math.hypot(gx, gz) > MAX_GRADE || Math.abs(gx) > MAX_SIDE_GRADE) return null;
+  let y = my - gx * mx - gz * mz,
+    minResidual = Infinity,
+    maxResidual = -Infinity;
+  for (const p of points) {
+    const residual = p.y - (gx * p.x + gz * p.z);
+    minResidual = Math.min(minResidual, residual);
+    maxResidual = Math.max(maxResidual, residual);
+  }
+  // Avoid bridging a sharp ridge or depression with a levitating hull.
+  if (maxResidual - minResidual > MAX_PLANE_RELIEF) return null;
+  y = Math.max(y, maxResidual - 0.22);
+  return { y, pitch: -Math.atan(gz) || 0, roll: Math.atan(gx) || 0, high };
+}
 function cellIntersectsVehicle(
   cx: number,
   cz: number,
@@ -60,10 +169,9 @@ function cellIntersectsVehicle(
       (VOLVO_HALF_WIDTH * Math.abs(s) + VOLVO_HALF_LENGTH * Math.abs(c)) * footprintScale + 0.5
   );
 }
-/** Conservative full chassis sweep. Unknown columns, excavated gaps deeper
- * than one metre, overhangs, steep steps and registered obstacles all refuse.
- * One-voxel grades are arcade steps with a bounded pitch/roll from actual
- * support across the entire front/rear footprint, never arbitrary Y=0. */
+/** Conservative full chassis sweep. Unknown columns, abrupt cliffs or deep
+ * excavated gaps, overhangs and registered obstacles all refuse. Consecutive
+ * individually traversable voxel steps can support a bounded off-road grade. */
 export function solveVolvoGround(
   read: TerrainReader,
   pose: { position: Vector3Like; yaw: number },
@@ -84,7 +192,7 @@ export function solveVolvoGround(
     s = Math.sin(pose.yaw),
     halfX = (VOLVO_HALF_WIDTH * Math.abs(c) + VOLVO_HALF_LENGTH * Math.abs(s)) * footprintScale,
     halfZ = (VOLVO_HALF_WIDTH * Math.abs(s) + VOLVO_HALF_LENGTH * Math.abs(c)) * footprintScale;
-  const points: { x: number; z: number; y: number }[] = [];
+  const points: GroundPoint[] = [];
   for (let x = Math.floor(pose.position.x - halfX); x <= Math.floor(pose.position.x + halfX); x++)
     for (
       let z = Math.floor(pose.position.z - halfZ);
@@ -92,7 +200,7 @@ export function solveVolvoGround(
       z++
     ) {
       if (!cellIntersectsVehicle(x, z, pose, footprintScale)) continue;
-      const y = surface(read, x + 0.5, z + 0.5, referenceY);
+      const y = vehicleSurface(read, x, z, referenceY);
       if (y === null) return null;
       if (
         obstacles.some(
@@ -107,34 +215,22 @@ export function solveVolvoGround(
         return null;
       const dx = x + 0.5 - pose.position.x,
         dz = z + 0.5 - pose.position.z;
-      points.push({ x: dx * c - dz * s, z: dx * s + dz * c, y });
+      points.push({ x: dx * c - dz * s, z: dx * s + dz * c, y, cellX: x, cellZ: z });
     }
   if (!points.length) return null;
-  const low = Math.min(...points.map((p) => p.y)),
-    high = Math.max(...points.map((p) => p.y));
-  if (high - low > 1) return null;
-  const front = Math.max(...points.filter((p) => p.z >= 0).map((p) => p.y)),
-    rear = Math.max(...points.filter((p) => p.z < 0).map((p) => p.y)),
-    left = Math.max(...points.filter((p) => p.x < 0).map((p) => p.y)),
-    right = Math.max(...points.filter((p) => p.x >= 0).map((p) => p.y));
-  const pitch = -Math.atan2(front - rear, WHEEL_BASE * footprintScale) || 0,
-    roll = Math.atan2(right - left, WHEEL_TRACK * footprintScale);
-  if (![pitch, roll].every(Number.isFinite) || Math.abs(roll) > 0.44 || Math.abs(pitch) > 0.34)
-    return null;
-  let y = (front + rear) / 2;
-  // Raise the center only to clear an actual supported step under the hull.
-  // No cliff bridging: every sampling column is positively supported and its
-  // surface range has already passed the one-voxel bound.
-  y = Math.max(y, ...points.map((p) => p.y - Math.tan(-pitch) * p.z - Math.tan(roll) * p.x - 0.22));
+  const support = fitVehicleSupport(points);
+  if (!support) return null;
+  const { y, pitch, roll, high } = support;
   if (Math.abs(y - referenceY) > 1.1 || y > high + 0.45) return null;
   // Check conservative cabin/headroom at every footprint against real voxels.
+  const forwardGrade = Math.tan(-pitch),
+    sideGrade = Math.tan(roll);
   for (const p of points) {
-    const actual = transform(pose, p.x, p.z);
-    const roof = Math.ceil(y + Math.tan(-pitch) * p.z + Math.tan(roll) * p.x + clearanceHeight);
-    const x = Math.floor(actual.x),
-      z = Math.floor(actual.z);
+    const roof = Math.ceil(y + forwardGrade * p.z + sideGrade * p.x + clearanceHeight);
     for (let h = p.y; h < roof; h++) {
-      if (read([x, h, z]) !== TerrainMaterial.Air || blockedCell?.([x, h, z])) return null;
+      const cell: CellCoord = [p.cellX, h, p.cellZ];
+      if (!isCellCoord(cell) || read(cell) !== TerrainMaterial.Air || blockedCell?.(cell))
+        return null;
     }
   }
   return { position: { ...pose.position, y }, yaw: pose.yaw, pitch, roll };

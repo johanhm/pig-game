@@ -1,3 +1,9 @@
+import {
+  airplaneInteractionId,
+  airplaneLabel,
+  airplaneNodeId,
+  airplaneStandoff,
+} from "../domain/airplane/flight";
 import { homeFarmStart } from "../content/world/homeFarm";
 import { scenicRailway } from "../domain/world/scenicRailway";
 import type {
@@ -575,6 +581,38 @@ export function selectPlannedOpenWorldView(
     null,
     "overworld",
   );
+  // Reuse a clear graded portion of the village's existing west grass pad.
+  // Airplane placement is a runtime actor, not a change to the pinned V4 terrain.
+  const stripPosition = relocateAuthoredPosition(d.semantic.hub, { x: -7.5, y: 0, z: 7 });
+  const stripYaw = Math.PI + d.semantic.hub.record.yaw;
+  const strip = {
+    position: stripPosition,
+    yaw: stripYaw,
+    exitPosition: airplaneStandoff(stripPosition, stripYaw),
+  };
+  const parking = state.worldAirplane ?? strip;
+  const airplane = { strip, parking, interactionId: airplaneInteractionId };
+  addNavigationNode(navigation, { id: airplaneNodeId, position: parking.exitPosition, links: [] });
+  const airplaneAnchor = findNearestNodeId(
+    [...navigation.values()].filter((n) => n.id !== airplaneNodeId),
+    parking.exitPosition,
+  );
+  if (airplaneAnchor) linkNavigationNodes(navigation, airplaneNodeId, airplaneAnchor);
+  append(
+    {
+      id: airplane.interactionId,
+      label: airplaneLabel,
+      prompt: `Stig ombord på ${airplaneLabel}`,
+      description: "Ett litet propellerplan för att utforska världen från luften.",
+      position: parking.exitPosition,
+      navigationNodeId: airplaneNodeId,
+      radius: 2.2,
+      interactionType: "airplane",
+      sceneId: "overworld",
+    },
+    null,
+    "overworld",
+  );
   const footpaths: WorldFootpath[] = [];
   for (const n of d.facilities.mining.walkway)
     addNavigationNode(navigation, { id: n.id, position: n.position, links: [] });
@@ -725,6 +763,7 @@ export function selectPlannedOpenWorldView(
   const view: OpenWorldRenderView = {
     worldScene,
     rocketDock,
+    airplane,
     roadNavigationNodes: roads,
     footpaths,
     regions: d.regions,

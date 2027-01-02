@@ -3,6 +3,7 @@ import type { Vector3Like } from "../domain/model";
 import {
   advanceRocket,
   rocketExit,
+  rocketUsesOrbitalView,
   type RocketFlight,
   type RocketAction,
 } from "../domain/rocket/flight";
@@ -57,7 +58,7 @@ export function RocketFlightExperience({
           <RocketFlightView flight={flight} />
         ) : (
           <div className="rocket-fallback" aria-label="Textläge för rymdflygning">
-            🚀<div>{flight.phase === "orbit" ? "🌍" : "☁️"}</div>
+            🚀<div>{rocketUsesOrbitalView(flight) ? "🌍" : "☁️"}</div>
           </div>
         )}
         <RocketInstruments flight={flight} />
@@ -66,6 +67,7 @@ export function RocketFlightExperience({
         phase={flight.phase}
         input={input}
         onLaunch={() => send({ type: "launch" })}
+        onClimb={() => send({ type: "climb" })}
         onReturn={() => send({ type: "return" })}
         onExit={exit}
       />

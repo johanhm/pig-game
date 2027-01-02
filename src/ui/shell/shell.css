@@ -452,34 +452,38 @@ body:has(.pig-shell),
   top: var(--safe-top);
   left: var(--safe-left);
   display: grid;
-  gap: 7px;
-  max-width: min(300px, calc(100% - 135px));
-}
-.pig-camera-toggle {
-  justify-self: start;
-  min-width: 44px;
+  justify-items: start;
+  gap: 5px;
+  max-width: min(250px, calc(100% - var(--safe-left) - var(--safe-right) - 154px));
 }
 .pig-location {
   display: flex;
-  gap: 9px;
+  gap: 7px;
   align-items: center;
   background: var(--pig-panel);
   border: 1px solid #d0a76e88;
   border-radius: 8px;
-  padding: 5px 10px 5px 5px;
-  max-width: max-content;
+  padding: 4px 8px 4px 4px;
+  max-width: 100%;
+  min-width: 0;
+}
+.pig-location > div:last-child {
+  min-width: 0;
 }
 .pig-location strong,
 .pig-location span {
   display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .pig-location span {
   font-size: 0.78em;
   color: var(--pig-muted);
 }
 .pig-avatar {
-  width: 38px;
-  height: 38px;
+  width: 30px;
+  height: 30px;
   overflow: hidden;
   border-radius: 50%;
   background: #c9a765;
@@ -493,33 +497,45 @@ body:has(.pig-shell),
 .pig-objective {
   display: grid;
   text-align: left;
-  gap: 2px;
+  gap: 0;
   max-width: 100%;
-  font-size: 0.88em;
+  font-size: 0.82em;
+  padding: 4px 8px;
 }
 .pig-objective span {
-  font-size: 0.78em;
+  font-size: 0.75em;
   color: var(--pig-brass);
 }
 .pig-objective strong {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  display: block;
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .pig-objective--expanded strong {
-  -webkit-line-clamp: unset;
-  max-height: 40dvh;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-height: 32dvh;
   overflow: auto;
 }
 .pig-hud-top-right {
   position: absolute;
   top: var(--safe-top);
+  right: var(--safe-right);
+  display: flex;
+  gap: 5px;
+}
+.pig-shell:has(.pig-system-controls button) .pig-hud-top-right {
   right: calc(var(--safe-right) + 52px);
 }
-.pig-hud-top-right .pig-button {
-  min-width: 60px;
+.pig-hud-top-right .game-button {
+  min-width: 44px;
+  min-height: 44px;
+  width: 44px;
   height: 44px;
+  padding: 5px;
+  font-weight: 700;
+  font-size: 0.83em;
 }
 .pig-hotbar {
   position: absolute;
@@ -528,21 +544,44 @@ body:has(.pig-shell),
   transform: translateX(-50%);
   display: flex;
   gap: 6px;
-  max-width: calc(100% - 24px);
+  max-width: calc(100% - var(--safe-left) - var(--safe-right));
   overflow: visible;
   pointer-events: auto;
   overscroll-behavior: contain;
 }
-.pig-hotbar .pig-button {
-  white-space: nowrap;
-}
 .pig-hud-bottom-right {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  justify-content: end;
+}
+.pig-hud-bottom-right .game-button--icon,
+.pig-touch-actions .game-button--icon {
+  min-width: 44px;
+  min-height: 44px;
+  width: 44px;
+  height: 44px;
+  padding: 5px;
+}
+.pig-hud-more-panel {
   position: absolute;
-  bottom: var(--safe-bottom);
-  right: var(--safe-right);
+  z-index: 4;
+  right: 0;
+  bottom: calc(100% + 6px);
+  width: min(220px, calc(100vw - var(--safe-left) - var(--safe-right)));
+  max-height: min(40dvh, 300px);
+  overflow: auto;
+  padding: 7px;
   display: grid;
-  gap: 7px;
-  max-width: 180px;
+  gap: 5px;
+  pointer-events: auto;
+  overscroll-behavior: contain;
+}
+.pig-hud-more-panel .game-button {
+  width: 100%;
+  justify-content: start;
+  text-align: left;
+  overflow-wrap: anywhere;
 }
 .pig-hud-help {
   position: absolute;
@@ -561,7 +600,7 @@ body:has(.pig-shell),
   gap: 5px;
   position: absolute;
   left: 50%;
-  bottom: calc(var(--safe-bottom) + 110px);
+  bottom: calc(var(--safe-bottom) + 78px);
   transform: translateX(-50%);
   max-width: calc(100% - 28px);
 }
@@ -593,35 +632,12 @@ body:has(.pig-shell),
   .pig-modal {
     max-height: 100%;
   }
-  .pig-hud-bottom-right {
-    bottom: calc(var(--safe-bottom) + 56px);
-    max-width: 50%;
-  }
-  .pig-hotbar {
-    bottom: var(--safe-bottom);
-  }
   .pig-hud-help {
     display: none;
-  }
-  .pig-context {
-    bottom: calc(var(--safe-bottom) + 110px);
   }
   .pig-fullscreen-fallback {
     max-width: 80px;
     font-size: 0.62em;
-  }
-  .pig-hud-top-left {
-    max-width: calc(100% - 132px);
-  }
-  .pig-objective {
-    font-size: 0.8em;
-  }
-  .pig-location {
-    padding: 4px 6px;
-  }
-  .pig-avatar {
-    width: 31px;
-    height: 31px;
   }
 }
 @media (max-height: 500px) {
@@ -647,21 +663,6 @@ body:has(.pig-shell),
   }
   .pig-character-card :is(svg, img) {
     height: 54px;
-  }
-  .pig-objective {
-    max-width: 260px;
-  }
-  .pig-objective strong {
-    -webkit-line-clamp: 1;
-  }
-  .pig-objective--expanded strong {
-    -webkit-line-clamp: unset;
-  }
-  .pig-hud-bottom-right {
-    bottom: var(--safe-bottom);
-  }
-  .pig-context {
-    bottom: calc(var(--safe-bottom) + 50px);
   }
 }
 
@@ -744,25 +745,11 @@ body:has(.pig-shell),
   min-width: 44px;
   min-height: 44px;
 }
-.pig-shell .pig-hud-top-right .game-button {
-  padding: 6px;
-  min-width: 70px;
-  gap: 4px;
-}
 .pig-shell .pig-location.game-panel {
-  padding: 5px 10px 5px 5px;
+  padding: 4px 8px 4px 4px;
 }
 .pig-shell .pig-objective .game-icon {
   vertical-align: middle;
-}
-@media (max-width: 620px) {
-  .pig-shell .pig-hud-top-right .game-button .game-icon {
-    width: 18px;
-    height: 18px;
-  }
-  .pig-shell .pig-hud-top-left {
-    max-width: calc(100% - 146px);
-  }
 }
 /* Fullscreen status must not shift the actual button into the pause control. */
 .pig-system-controls .pig-fullscreen-fallback {
@@ -770,6 +757,15 @@ body:has(.pig-shell),
   right: var(--safe-right);
   top: calc(var(--safe-top) + 52px);
   max-width: 145px;
+}
+.pig-shell[data-screen="world"] .pig-fullscreen-fallback:not([data-fullscreen-error="true"]) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  padding: 0;
+  white-space: nowrap;
 }
 .pig-shell[data-large-text="true"] .game-panel {
   font-size: 1em;
@@ -827,92 +823,69 @@ body:has(.pig-shell),
   grid-area: 2/3;
 }
 .pig-hud-right-column {
-  display: contents;
-}
-.pig-touch-actions {
   position: absolute;
   right: var(--safe-right);
-  bottom: calc(var(--safe-bottom) + 102px);
-  display: none;
+  bottom: var(--safe-bottom);
+  display: grid;
+  justify-items: end;
   gap: 6px;
+  pointer-events: none;
+}
+.pig-touch-actions {
+  display: none;
 }
 @media (pointer: coarse) {
-  .pig-touch-movement {
+  .pig-touch-movement,
+  .pig-touch-actions {
     display: block;
   }
-  /* The interaction target is separate from the three ordinary quick actions.
-     Leave a full target and gutter above their stack, rather than overlay Hoppa. */
-  .pig-touch-actions {
-    display: grid;
-    bottom: calc(var(--safe-bottom) + 170px);
-  }
 }
-@media (pointer: coarse) and (max-width: 620px) and (orientation: portrait) {
-  /* The farm can add or remove actions as the player walks between places.
-     Stack interaction and the other buttons in normal layout, not guessed
-     fixed offsets based on the number of farm actions. */
+@media (max-width: 700px) and (orientation: portrait) {
+  /* Compact top row, then a short objective and still-visible compass. */
+  .pig-objective {
+    width: min(232px, calc(100vw - var(--safe-left) - var(--safe-right) - 82px));
+    max-width: none;
+  }
   .pig-hud-right-column {
+    bottom: calc(var(--safe-bottom) + 65px);
+  }
+  .pig-hud-bottom-right {
     display: grid;
-    position: absolute;
-    right: var(--safe-right);
-    bottom: calc(var(--safe-bottom) + 72px);
-    width: max-content;
-    max-width: calc(50% - var(--safe-right) - 6px);
-    gap: 7px;
-    pointer-events: none;
+    grid-template-columns: repeat(2, 44px);
+    justify-items: end;
   }
-  .pig-hud-right-column :is(.pig-hud-bottom-right, .pig-touch-actions) {
-    position: static;
-    max-width: 100%;
-    min-width: 0;
-  }
-  .pig-hud-right-column .pig-touch-actions {
-    justify-self: end;
-  }
-  .pig-hud-right-column .game-button {
-    min-width: 44px;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-  /* Context actions occupy the other column above the movement pad. This
-     keeps them actionable if a marker is nearby while the quick stack is shown. */
   .pig-context {
     left: var(--safe-left);
-    bottom: calc(var(--safe-bottom) + 168px);
-    max-width: calc(50% - var(--safe-left) - var(--safe-right) - 8px);
+    bottom: calc(var(--safe-bottom) + 169px);
+    max-width: calc(50% - var(--safe-left) - 6px);
     transform: none;
     justify-content: flex-start;
   }
   .pig-context .game-button {
     flex: 1 1 100%;
-    min-width: 0;
+    min-width: 44px;
+    min-height: 44px;
     white-space: normal;
-  }
-}
-@media (pointer: coarse) and (max-width: 360px) and (orientation: portrait) {
-  .pig-shell[data-large-text="false"] :is(.pig-context, .pig-hud-bottom-right) .game-button {
-    font-size: 12px;
-    padding: 5px 7px;
-    gap: 5px;
-  }
-  .pig-shell[data-large-text="false"] :is(.pig-context, .pig-hud-bottom-right) .game-icon {
-    width: 20px;
-    height: 20px;
+    overflow-wrap: anywhere;
+    padding: 6px 8px;
+    font-size: 0.85em;
   }
 }
 @media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
-  /* On short landscape screens, use the space alongside the movement pad.
-     Stacking another right-side target above the map and actions is too tall. */
-  .pig-touch-actions {
-    left: calc(var(--safe-left) + 148px);
-    right: auto;
-    bottom: calc(var(--safe-bottom) + 84px);
+  .pig-hud-right-column {
+    bottom: var(--safe-bottom);
   }
-  .pig-hotbar {
-    left: calc(50% - 8px);
+  .pig-hud-bottom-right {
+    display: grid;
+    grid-template-columns: repeat(2, 44px);
+    justify-items: end;
+  }
+  .pig-touch-pad {
+    bottom: var(--safe-bottom);
   }
   .pig-context {
-    bottom: calc(var(--safe-bottom) + 88px);
+    bottom: calc(var(--safe-bottom) + 66px);
+    max-width: min(48vw, 350px);
   }
 }
 
@@ -936,18 +909,13 @@ body:has(.pig-shell),
   }
 }
 
-/* World-space HTML belongs to the world stacking context, never above modal UI. */
+/* Notifications yield to the smaller map; errors still remain visible. */
 .pig-shell:has(.pig-minimap) .pig-game-notice-stack {
-  top: calc(var(--safe-top) + 225px);
+  top: calc(var(--safe-top) + 145px);
 }
 @media (max-width: 700px) {
   .pig-shell:has(.pig-minimap) .pig-game-notice-stack {
-    top: calc(var(--safe-top) + 176px);
-  }
-}
-@media (orientation: landscape) and (max-height: 500px) {
-  .pig-shell:has(.pig-minimap) .pig-game-notice-stack {
-    top: calc(var(--safe-top) + 145px);
+    top: calc(var(--safe-top) + 132px);
   }
 }
 

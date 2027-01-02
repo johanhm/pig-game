@@ -41,6 +41,9 @@ export class TerrainStream {
   } | null = null;
   private readonly requested = new Map<string, { detail: MeshDetail; revision: number }>();
   private readonly failures = new Map<string, string>();
+  /** Exact dirty edits are visually replaced atomically. Old geometry may be
+   * drawn while waiting, but it never attests current collision/readiness. */
+  private readonly stale = new Set<string>();
   private lastRevision = -1;
   private closed = false;
   constructor(
@@ -72,10 +75,12 @@ export class TerrainStream {
             throw Error("Unexpected terrain mesh result identity");
           if (!this.store.replace(result.key, result.revision, result.origin, result.buffers))
             throw new Error("Impossible terrain mesh capacity or revision");
+          this.stale.delete(result.key);
         }
       },
       (ticket, error) => {
         this.requested.delete(ticket.job.key);
+        if (this.stale.has(ticket.job.key)) this.store.release(ticket.job.key);
         this.failures.set(
           ticket.job.key,
           error instanceof Error ? error.message : "Terrain mesh failed",
@@ -89,7 +94,7 @@ export class TerrainStream {
     return this.store.material;
   }
   visualSamples(focus: readonly [number, number, number], radius: number) {
-    return this.store.visualSamples(focus, radius);
+    return this.store.visualSamples(focus, radius, this.stale);
   }
   get group() {
     return this.store.group;
@@ -105,7 +110,11 @@ export class TerrainStream {
   /** Visual-only attestation: unchanged residents remain current after a complete
    * dirty-key notification. Collision/simulation readiness must be proven separately. */
   get visualReadyRevisions(): Readonly<Record<string, number>> {
-    return Object.fromEntries(this.store.readyKeys.map((key) => [key, this.lastRevision]));
+    return Object.fromEntries(
+      this.store.readyKeys
+        .filter((key) => !this.stale.has(key))
+        .map((key) => [key, this.lastRevision]),
+    );
   }
   get nearColumns(): ReadonlySet<string> {
     return new Set([...this.selected.values()].map(({ coord }) => `${coord[0]},${coord[2]}`));
@@ -151,14 +160,16 @@ export class TerrainStream {
     // If a notification skips an earlier revision, conservatively invalidate all tracked keys.
     const changed = journal.revision !== this.lastRevision;
     if (changed && this.lastRevision >= 0) {
-      const dirty = new Set(
-        journal.revision === this.lastRevision + 1 && dirtyKeys !== undefined
-          ? dirtyKeys
-          : this.selected.keys(),
-      );
+      const exactEdit = journal.revision === this.lastRevision + 1 && dirtyKeys !== undefined;
+      const dirty = new Set(exactEdit ? dirtyKeys : this.selected.keys());
       for (const key of dirty) {
+        if (!this.selected.has(key)) continue;
         this.queue.release(key);
-        this.store.release(key);
+        if (exactEdit) this.stale.add(key);
+        else {
+          this.store.release(key);
+          this.stale.delete(key);
+        }
         this.requested.delete(key);
         this.failures.delete(key);
       }
@@ -170,6 +181,7 @@ export class TerrainStream {
       if (!selection.has(key)) {
         this.queue.release(key);
         this.store.release(key);
+        this.stale.delete(key);
         this.requested.delete(key);
         this.failures.delete(key);
       }
@@ -178,13 +190,20 @@ export class TerrainStream {
       targets.some((target) => this.selected.get(target.key)?.detail !== target.detail)
     )
       this.selected = selection;
-    for (const target of targets) {
+    const order = this.stale.size
+      ? [
+          ...targets.filter((target) => this.stale.has(target.key)),
+          ...targets.filter((target) => !this.stale.has(target.key)),
+        ]
+      : targets;
+    for (const target of order) {
       if (
         knownKeys &&
         terrainMeshNeighbors(target.coord).some((coord) => !knownKeys.has(chunkKey(coord)))
       ) {
         this.queue.release(target.key);
         this.store.release(target.key);
+        this.stale.delete(target.key);
         this.requested.delete(target.key);
         this.failures.delete(target.key);
         continue;
@@ -192,7 +211,7 @@ export class TerrainStream {
       const current = this.requested.get(target.key);
       if (current?.detail === target.detail || this.failures.has(target.key)) continue;
       const job = terrainMeshJob(this.spec, target.coord, journal, target.detail);
-      if (this.queue.request(job))
+      if (this.queue.request(job, this.stale.has(target.key)))
         this.requested.set(target.key, { detail: target.detail, revision: journal.revision });
       else this.requested.delete(target.key);
     }
@@ -206,5 +225,6 @@ export class TerrainStream {
     this.planned = null;
     this.requested.clear();
     this.failures.clear();
+    this.stale.clear();
   }
 }

@@ -260,6 +260,44 @@ describe("arcade drill bounded occupancy and resource transactions", () => {
     expect(reverse.world).toBe(moved.world);
     expect(stepDrill(w, access, state, forward)).toEqual(cut);
   });
+  it("drives over a one-voxel terrace, never cutting or climbing a taller wall or obstacle", () => {
+    const floor: TerrainEdit[] = [];
+    for (let x = -6; x <= 6; x++)
+      for (let z = -6; z <= 6; z++) {
+        floor.push({ cell: [x, 63, z], material: TerrainMaterial.Stone });
+        if (z >= 3) floor.push({ cell: [x, 64, z], material: TerrainMaterial.Stone });
+      }
+    const w = edited(world(), floor);
+    const input = { ...forward, dig: false };
+    const pose = createDrillState([0, 64 + DRILL_SUPPORT_HEIGHT, 0]);
+    const access = ready(w, [0, 64, 0]);
+    const boarded = boardDrill(w, access, pose, [4, 64.8, 0]);
+    expect(boarded.status).toBe("boarded");
+    const climbed = stepDrill(w, access, boarded.state, input);
+    expect(climbed.status).toBe("moved");
+    expect(climbed.state.position).toEqual([0, 65 + DRILL_SUPPORT_HEIGHT, MOVEMENT_STEP]);
+    expect(climbed.world).toBe(w);
+    expect(climbed.changedCells).toEqual([]);
+    expect(isDrillBodyClear(w, access, climbed.state)).toBe(true);
+    const wall: TerrainEdit[] = [];
+    for (let x = -6; x <= 6; x++) wall.push({ cell: [x, 65, 3], material: TerrainMaterial.Stone });
+    const taller = edited(w, wall);
+    const refused = stepDrill(taller, ready(taller, [0, 64, 0]), boarded.state, input);
+    expect(refused.status).toBe("blocked");
+    expect(refused.state).toBe(boarded.state);
+    expect(refused.world).toBe(taller);
+    expect(
+      stepDrill(
+        w,
+        { ...access, blockedCell: (cell) => cell[2] === 3 && cell[1] >= 64 },
+        boarded.state,
+        input,
+      ).status,
+    ).toBe("blocked");
+    const cutting = stepDrill(w, access, boarded.state, forward);
+    expect(cutting.status).toBe("excavating");
+    expect(cutting.state.position).toEqual(boarded.state.position);
+  });
   it("does not alter terrain when any swept cell is protected or not ready", () => {
     const { w, state, access } = parkedTunnel();
     const key = terrainCellId(spec, [0, -80, 0]);
