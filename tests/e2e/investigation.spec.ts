@@ -64,7 +64,14 @@ test("real campaign evidence interview and fair deduction in themed notebook", a
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await openFixture(page);
-  await page.getByRole("button", { name: "Prata med Märta" }).tap();
+  // The actual compact HUD exposes optional conversations through the
+  // secondary activities disclosure, not a permanent quick-action button.
+  const more = page.getByRole("button", { name: "Fler aktiviteter" });
+  const talk = page.getByRole("button", { name: "Prata med Märta" });
+  await expect(talk).toHaveCount(0);
+  await more.tap();
+  await expect(more).toHaveAttribute("aria-expanded", "true");
+  await talk.tap();
   await expect(page.getByRole("dialog", { name: "Samtal med Märta Mjölk" })).toBeVisible();
   await page.locator('[data-interview-id="ask-sol-echo"]').tap();
   await expect(page.getByRole("region", { name: "Vad som sagts" })).toContainText(

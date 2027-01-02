@@ -14,7 +14,7 @@ import {
   farmhouseWorld,
   farmhouseZone,
 } from "../../src/domain/world/farmhouse";
-import { expect, test, type Page, type Locator } from "@playwright/test";
+import { expect, test, type Page, type Locator, type Route } from "@playwright/test";
 import {
   createNewComposedTerrain,
   sameTerrainIdentity,
@@ -70,21 +70,48 @@ async function distantWalkingCheckpoint(
   point: Vector3Like,
   bound: ReturnType<typeof createNewComposedTerrain>,
 ) {
-  const before = await snapshot(page);
+  const active = await snapshot(page);
   expect(avatarStandStatus(bound.authority.sampleBase, [point.x, point.y, point.z])).toBe("safe");
-  await page.evaluate((position) => {
-    const id = localStorage.getItem("find-the-onki-v4-active-world");
-    const key = `find-the-onki-v4-checkpoint:${id}`;
-    const save = JSON.parse(localStorage.getItem(key)!);
-    save.story.worldPosition = position;
-    localStorage.setItem(key, JSON.stringify(save));
-  }, point);
-  const written = await snapshot(page);
-  expect(written).toEqual({ ...before, story: { ...before.story, worldPosition: point } });
-  await page.reload();
-  await page.getByRole("button", { name: /^Fortsätt/ }).click();
-  await ready(page);
-  expect((await snapshot(page)).link).toEqual(before.link);
+  const gameUrl = page.url();
+  const fixtureUrl = new URL("__pig-game-pose-checkpoint.html", gameUrl).href;
+  const serveFixture = (route: Route) =>
+    route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Pose fixture</title>" });
+  await page.route(fixtureUrl, serveFixture);
+  try {
+    // Leave the active game document first: its normal frame/map checkpoint
+    // writes must not race a test-only pose edit before reload. This inert
+    // same-origin fixture has access to the exact same saved world, no app.
+    await page.goto(fixtureUrl);
+    const before = await snapshot(page);
+    expect(before.worldId).toBe(active.worldId);
+    expect(before.link).toEqual(active.link);
+    expect(before.story.detective).toEqual(active.story.detective);
+    await page.evaluate((position) => {
+      const id = localStorage.getItem("find-the-onki-v4-active-world");
+      const key = `find-the-onki-v4-checkpoint:${id}`;
+      const save = JSON.parse(localStorage.getItem(key)!);
+      save.story.worldPosition = position;
+      localStorage.setItem(key, JSON.stringify(save));
+    }, point);
+    expect(await snapshot(page)).toEqual({
+      ...before,
+      story: { ...before.story, worldPosition: point },
+    });
+    await page.goto(gameUrl);
+    await page.getByRole("button", { name: /^Fortsätt/ }).click();
+    await ready(page);
+    const resumed = await snapshot(page);
+    expect(resumed.worldId).toBe(before.worldId);
+    expect(resumed.link).toEqual(before.link);
+    expect(resumed.story.detective).toEqual(before.story.detective);
+    expect(resumed.story.worldPosition).not.toBeNull();
+    const position = resumed.story.worldPosition!;
+    expect(
+      Math.hypot(position.x - point.x, position.y - point.y, position.z - point.z),
+    ).toBeLessThan(0.25);
+  } finally {
+    await page.unroute(fixtureUrl, serveFixture);
+  }
 }
 async function clickWorldMarker(page: Page, marker: Locator) {
   await expect(marker).toBeVisible({ timeout: 45_000 });
