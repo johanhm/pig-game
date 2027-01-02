@@ -1,4 +1,6 @@
 import type { Vector3Like } from "../../domain/model";
+import { TerrainMaterial } from "../../domain/terrain";
+import type { TerrainReader } from "../../domain/world/terrainCollision";
 
 export type WalkingCameraOrbit = { yaw: number; tilt: number; revision: number };
 export const initialWalkingCameraOrbit: WalkingCameraOrbit = { yaw: 0, tilt: 0, revision: 0 };
@@ -62,6 +64,45 @@ export function followCameraPosition(
   const y = camera.y + (continuous ? dy : 0);
   const z = camera.z + (continuous ? dz : 0);
   return { x: x + (goal.x - x) * alpha, y: y + (goal.y - y) * alpha, z: z + (goal.z - z) * alpha };
+}
+
+/** Retract the chase camera before it can enter a visible, solid terrain cell.
+ * The boom starts inside the avatar's verified standing clearance, not at its
+ * feet. A small swept box also protects the camera's near plane at a corner.
+ * Missing/unready cells do not invent a wall: they have no verified mesh.
+ * Repeated probes of the same voxel cost only one occupancy read per frame. */
+export function constrainTerrainCamera(
+  read: TerrainReader,
+  feet: Vector3Like,
+  wanted: Vector3Like,
+): Vector3Like {
+  const start = { x: feet.x, y: feet.y + 1.15, z: feet.z };
+  const dx = wanted.x - start.x,
+    dy = wanted.y - start.y,
+    dz = wanted.z - start.z;
+  const distance = Math.hypot(dx, dy, dz);
+  if (!Number.isFinite(distance) || distance === 0) return wanted;
+  // Ordinary chase booms are under 16 m. A mode transition can be a little
+  // longer, but never let corrupt camera state produce an unbounded sweep.
+  const steps = Math.min(256, Math.ceil(distance / 0.2));
+  const padding = 0.25;
+  const checked = new Set<string>();
+  let previous = start;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const point = { x: start.x + dx * t, y: start.y + dy * t, z: start.z + dz * t };
+    for (let x = Math.floor(point.x - padding); x <= Math.floor(point.x + padding); x++)
+      for (let y = Math.floor(point.y - padding); y <= Math.floor(point.y + padding); y++)
+        for (let z = Math.floor(point.z - padding); z <= Math.floor(point.z + padding); z++) {
+          const key = `${x},${y},${z}`;
+          if (checked.has(key)) continue;
+          checked.add(key);
+          const cell = read([x, y, z]);
+          if (typeof cell === "number" && cell !== TerrainMaterial.Air) return previous;
+        }
+    previous = point;
+  }
+  return wanted;
 }
 
 // R3F click handlers still own taps. Only a genuine canvas drag captures the

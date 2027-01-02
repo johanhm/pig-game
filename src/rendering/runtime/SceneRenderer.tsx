@@ -76,6 +76,7 @@ import { RoadTraffic, DrivenTrafficCar } from "./RoadTraffic";
 import { FarmVehicleLayer } from "./FarmVehicleLayer";
 import {
   attachWalkingCameraInput,
+  constrainTerrainCamera,
   followCameraPosition,
   type FollowAnchor,
   initialWalkingCameraOrbit,
@@ -2621,6 +2622,7 @@ export function SceneRenderer({
       z: -Math.max(4.8, scene.camera.distance * 0.72),
     };
 
+    let cameraTerrainOccluded = false;
     const firstPersonRide =
       cameraPerspective === "first" &&
       (activeVehicleState || farmOccupied || drillCameraTarget || rocketFlight);
@@ -2700,16 +2702,20 @@ export function SceneRenderer({
                     : "walking",
         position: safeCameraTarget,
       };
-      camera.position.copy(
-        followCameraPosition(
-          camera.position,
-          cameraFollowAnchor.current,
-          anchor,
-          cameraOffset,
-          scene.camera.lerp,
-          delta,
-        ),
+      const wantedCamera = followCameraPosition(
+        camera.position,
+        cameraFollowAnchor.current,
+        anchor,
+        cameraOffset,
+        scene.camera.lerp,
+        delta,
       );
+      const safeCamera =
+        anchor.mode === "walking" && terrainController
+          ? constrainTerrainCamera(terrainController.read, safeCameraTarget, wantedCamera)
+          : wantedCamera;
+      cameraTerrainOccluded = safeCamera !== wantedCamera;
+      camera.position.copy(safeCamera);
       cameraFollowAnchor.current = anchor;
       if (activeVehicleState) {
         const lookAhead = vec3(safeCameraTarget).add(
@@ -2761,6 +2767,9 @@ export function SceneRenderer({
         camera.lookAt(lookTarget);
       }
     }
+    const occlusion = String(cameraTerrainOccluded);
+    if (canvas.dataset.cameraTerrainOccluded !== occlusion)
+      canvas.dataset.cameraTerrainOccluded = occlusion;
   });
 
   const vehicleActorsRendered = vehicleActors.map((vehicle) => {
